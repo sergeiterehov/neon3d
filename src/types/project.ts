@@ -25,7 +25,17 @@ export interface Subpath {
   seamOffset: number;
   /** Overrides the global hole template for open subpaths. */
   holeMode?: SubpathHoleMode;
+  /** Optional group membership; groups can be nested. */
+  groupId?: string | null;
 }
+
+export interface PathGroup {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export type SceneNodeKind = 'path' | 'group';
 
 export type BaseMethod = 'rect' | 'stroke' | 'contour';
 
@@ -99,6 +109,7 @@ export interface ProjectDoc {
   base: BaseSettings;
   frame: FrameSettings;
   subpaths: Subpath[];
+  groups: PathGroup[];
 }
 
 export interface BuildHole {

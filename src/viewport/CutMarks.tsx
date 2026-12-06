@@ -4,7 +4,15 @@ import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { computeStripMetrics } from '../path/strip';
 
-function Segments({ vertices, color }: { vertices: Float32Array; color: string }) {
+function Segments({
+  vertices,
+  color,
+  opacity,
+}: {
+  vertices: Float32Array;
+  color: string;
+  opacity: number;
+}) {
   const geometry = useMemo(() => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
@@ -14,7 +22,7 @@ function Segments({ vertices, color }: { vertices: Float32Array; color: string }
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <lineSegments geometry={geometry} renderOrder={30}>
-      <lineBasicMaterial color={color} transparent opacity={0.95} depthTest={false} />
+      <lineBasicMaterial color={color} transparent opacity={opacity} depthTest={false} />
     </lineSegments>
   );
 }
@@ -22,6 +30,7 @@ function Segments({ vertices, color }: { vertices: Float32Array; color: string }
 export function CutMarks() {
   const doc = useProjectStore((state) => state.doc);
   const show = useUIStore((state) => state.show.cutMarks);
+  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const z = doc.base.thickness + 0.14;
 
   const data = useMemo(() => {
@@ -54,8 +63,12 @@ export function CutMarks() {
   if (!show) return null;
   return (
     <group>
-      {data.cuts.length > 0 ? <Segments vertices={data.cuts} color="#f6a623" /> : null}
-      {data.seams.length > 0 ? <Segments vertices={data.seams} color="#2ee6c5" /> : null}
+      {data.cuts.length > 0 ? (
+        <Segments vertices={data.cuts} color="#f6a623" opacity={0.95 * overlayOpacity} />
+      ) : null}
+      {data.seams.length > 0 ? (
+        <Segments vertices={data.seams} color="#2ee6c5" opacity={0.95 * overlayOpacity} />
+      ) : null}
     </group>
   );
 }

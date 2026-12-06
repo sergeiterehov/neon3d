@@ -7,6 +7,7 @@ import { computeHoles } from '../path/strip';
 export function HoleMarkers() {
   const doc = useProjectStore((state) => state.doc);
   const show = useUIStore((state) => state.show.holes);
+  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const z = doc.base.thickness + 0.18;
   const radius = Math.max(0.2, doc.tape.holeDiameter / 2);
 
@@ -45,7 +46,12 @@ export function HoleMarkers() {
   if (!show || !geometry || vertices.length === 0) return null;
   return (
     <lineSegments geometry={geometry} renderOrder={31}>
-      <lineBasicMaterial color="#ff8b7a" transparent opacity={0.95} depthTest={false} />
+      <lineBasicMaterial
+        color="#ff8b7a"
+        transparent
+        opacity={0.95 * overlayOpacity}
+        depthTest={false}
+      />
     </lineSegments>
   );
 }

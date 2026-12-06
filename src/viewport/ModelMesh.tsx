@@ -10,9 +10,18 @@ interface ModelMeshProps {
   display: DisplayMode;
   offsetZ?: number;
   showEdges: boolean;
+  opacity?: number;
 }
 
-export function ModelMesh({ data, color, edgeColor, display, offsetZ = 0, showEdges }: ModelMeshProps) {
+export function ModelMesh({
+  data,
+  color,
+  edgeColor,
+  display,
+  offsetZ = 0,
+  showEdges,
+  opacity = 1,
+}: ModelMeshProps) {
   const geometry = useMemo(() => {
     if (!data) return null;
     const geo = new THREE.BufferGeometry();
@@ -44,6 +53,7 @@ export function ModelMesh({ data, color, edgeColor, display, offsetZ = 0, showEd
 
   if (!data || !geometry || display === 'hidden') return null;
   const ghost = display === 'ghost';
+  const alpha = ghost ? 0.22 * opacity : opacity;
 
   return (
     <group position={[0, 0, offsetZ]}>
@@ -53,9 +63,9 @@ export function ModelMesh({ data, color, edgeColor, display, offsetZ = 0, showEd
           metalness={0.12}
           roughness={0.62}
           side={THREE.DoubleSide}
-          transparent={ghost}
-          opacity={ghost ? 0.22 : 1}
-          depthWrite={!ghost}
+          transparent={ghost || alpha < 1}
+          opacity={alpha}
+          depthWrite={!ghost && alpha >= 1}
           polygonOffset
           polygonOffsetFactor={1}
           polygonOffsetUnits={1}
@@ -66,7 +76,7 @@ export function ModelMesh({ data, color, edgeColor, display, offsetZ = 0, showEd
           <lineBasicMaterial
             color={edgeColor}
             transparent
-            opacity={ghost ? 0.8 : 0.45}
+            opacity={(ghost ? 0.8 : 0.45) * opacity}
             depthTest={!ghost}
           />
         </lineSegments>

@@ -60,7 +60,15 @@ function BuildStatus() {
 function Hint() {
   const { t } = useTranslation();
   const tool = useUIStore((state) => state.tool);
-  const text = tool === 'pen' ? t('path.editHint') : t('viewport.zoomHint');
+  const mode = useUIStore((state) => state.mode);
+  const text =
+    tool === 'pen'
+      ? t('path.editHint')
+      : tool === 'arc'
+        ? t('viewport.arcHint')
+        : mode === '2d'
+          ? t('viewport.navigate2d')
+          : t('viewport.zoomHint');
   return (
     <div className="overlay overlay-bottom-left">
       <Paper className="glass" px="sm" py={6} radius="md">

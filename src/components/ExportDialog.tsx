@@ -16,6 +16,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { useModelStore } from '../store/modelStore';
 import { geometryClient } from '../geometry/client';
+import { ensureModelBuilt } from '../geometry/useModelBuild';
 import { downloadBlob, sanitizeFilename } from '../lib/download';
 import { saveProjectFile } from '../lib/projectFile';
 
@@ -49,6 +50,7 @@ export function ExportDialog() {
     }
     setBusy(true);
     try {
+      await ensureModelBuilt(doc);
       const tolerance = QUALITY[quality].tolerance;
       const buffer = await geometryClient.exportPart(part, format, tolerance);
       const extension = format === 'step' ? 'step' : 'stl';

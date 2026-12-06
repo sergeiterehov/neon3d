@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
-import type { ProjectDoc, Subpath } from '../types/project';
+import type { PathGroup, ProjectDoc, Subpath } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
 import {
   deleteNode,
@@ -13,8 +13,12 @@ import {
   setNodeHandle,
   setNodePosition,
   setSubpathClosed,
+  translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
+import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
+import { pathToString } from '../path/parse';
+import { makeId } from '../lib/id';
 
 type Recipe = (draft: ProjectDoc) => void;
 
@@ -28,6 +32,9 @@ interface ProjectStore {
   past: ProjectDoc[];
   future: ProjectDoc[];
   selection: NodeSelection | null;
+  selectedPathIds: string[];
+  selectedGroupIds: string[];
+  clipboard: Subpath[];
   activeSubpathId: string | null;
   mutate: (recipe: Recipe, history?: boolean) => void;
   commit: (recipe: Recipe) => void;
@@ -36,8 +43,18 @@ interface ProjectStore {
   redo: () => void;
   replaceDoc: (doc: ProjectDoc, resetHistory?: boolean) => void;
   selectNode: (subpathId: string, nodeIndex: number) => void;
+  selectPath: (id: string, additive?: boolean) => void;
+  selectGroup: (id: string, additive?: boolean) => void;
+  selectPaths: (ids: string[]) => void;
   clearSelection: () => void;
   setActiveSubpath: (id: string | null) => void;
+  copySelection: () => void;
+  pasteClipboard: () => void;
+  duplicateSelection: () => void;
+  deleteSelection: () => void;
+  groupSelection: () => void;
+  ungroupSelection: () => void;
+  moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   setNodePosition: (id: string, index: number, x: number, y: number, history?: boolean) => void;
   setNodeHandle: (id: string, index: number, which: 'in' | 'out', x: number, y: number) => void;
   deleteNodeAt: (id: string, index: number) => void;
@@ -77,6 +94,9 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   past: [],
   future: [],
   selection: null,
+  selectedPathIds: [],
+  selectedGroupIds: [],
+  clipboard: [],
   activeSubpathId: null,
   mutate: (recipe, history = false) =>
     set((state) => {
@@ -104,6 +124,8 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         past: state.past.slice(0, -1),
         future: [cloneProject(state.doc), ...state.future].slice(0, 80),
         selection: null,
+        selectedPathIds: [],
+        selectedGroupIds: [],
       };
     }),
   redo: () =>
@@ -115,6 +137,8 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         past: [...state.past, cloneProject(state.doc)].slice(-80),
         future: state.future.slice(1),
         selection: null,
+        selectedPathIds: [],
+        selectedGroupIds: [],
       };
     }),
   replaceDoc: (doc, resetHistory = true) =>
@@ -123,12 +147,222 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       past: resetHistory ? [] : state.past,
       future: resetHistory ? [] : state.future,
       selection: null,
+      selectedPathIds: [],
+      selectedGroupIds: [],
       activeSubpathId: doc.subpaths[0]?.id ?? null,
     })),
   selectNode: (subpathId, nodeIndex) =>
-    set({ selection: { subpathId, nodeIndex }, activeSubpathId: subpathId }),
-  clearSelection: () => set({ selection: null }),
+    set({
+      selection: { subpathId, nodeIndex },
+      activeSubpathId: subpathId,
+      selectedPathIds: [subpathId],
+      selectedGroupIds: [],
+    }),
+  selectPath: (id, additive = false) =>
+    set((state) => {
+      if (!state.doc.subpaths.some((subpath) => subpath.id === id)) return {};
+      const pathIds = additive
+        ? state.selectedPathIds.includes(id)
+          ? state.selectedPathIds.filter((current) => current !== id)
+          : [...state.selectedPathIds, id]
+        : [id];
+      return {
+        selectedPathIds: pathIds,
+        selectedGroupIds: additive ? state.selectedGroupIds : [],
+        selection: null,
+        activeSubpathId: id,
+      };
+    }),
+  selectGroup: (id, additive = false) =>
+    set((state) => {
+      const group = state.doc.groups.find((item) => item.id === id);
+      if (!group) return {};
+      const groupIds = additive
+        ? state.selectedGroupIds.includes(id)
+          ? state.selectedGroupIds.filter((current) => current !== id)
+          : [...state.selectedGroupIds, id]
+        : [id];
+      const firstPath = descendantPathIds(state.doc.groups, state.doc.subpaths, id)[0] ?? null;
+      return {
+        selectedGroupIds: groupIds,
+        selectedPathIds: additive ? state.selectedPathIds : [],
+        selection: null,
+        activeSubpathId: firstPath ?? state.activeSubpathId,
+      };
+    }),
+  selectPaths: (ids) =>
+    set((state) => {
+      const valid = ids.filter((id) => state.doc.subpaths.some((subpath) => subpath.id === id));
+      return {
+        selectedPathIds: valid,
+        selectedGroupIds: [],
+        selection: null,
+        activeSubpathId: valid[0] ?? state.activeSubpathId,
+      };
+    }),
+  clearSelection: () => set({ selection: null, selectedPathIds: [], selectedGroupIds: [] }),
   setActiveSubpath: (activeSubpathId) => set({ activeSubpathId }),
+  copySelection: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const paths = doc.subpaths.filter((subpath) => ids.includes(subpath.id));
+    if (!paths.length) return;
+    set({ clipboard: structuredClone(paths) });
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(pathToString(paths)).catch(() => undefined);
+    }
+  },
+  pasteClipboard: () => {
+    const { clipboard, doc, selectedGroupIds } = get();
+    if (!clipboard.length) return;
+    const targetGroup =
+      selectedGroupIds.length === 1 &&
+      doc.groups.some((group) => group.id === selectedGroupIds[0])
+        ? selectedGroupIds[0]
+        : null;
+    const clones = clipboard.map((subpath) => offsetClone(subpath, MOVE_STEP, -MOVE_STEP, targetGroup));
+    get().commit((draft) => {
+      draft.subpaths = [...draft.subpaths, ...clones];
+    });
+    set({
+      selectedPathIds: clones.map((subpath) => subpath.id),
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: clones[0]?.id ?? null,
+    });
+  },
+  duplicateSelection: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    if (!selectedPathIds.length && !selectedGroupIds.length) return;
+    const groupOnly =
+      selectedGroupIds.length === 1 && selectedPathIds.length === 0
+        ? doc.groups.find((group) => group.id === selectedGroupIds[0])
+        : undefined;
+    if (groupOnly) {
+      const clone = cloneGroupTree(doc, groupOnly.id, MOVE_STEP, -MOVE_STEP);
+      get().commit((draft) => {
+        draft.groups = [...draft.groups, ...clone.groups];
+        draft.subpaths = [...draft.subpaths, ...clone.subpaths];
+      });
+      set({
+        selectedGroupIds: [clone.rootId],
+        selectedPathIds: [],
+        selection: null,
+        activeSubpathId: clone.subpaths[0]?.id ?? null,
+      });
+      return;
+    }
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const originals = doc.subpaths.filter((subpath) => ids.includes(subpath.id));
+    if (!originals.length) return;
+    const clones = originals.map((subpath) =>
+      offsetClone(subpath, MOVE_STEP, -MOVE_STEP, subpath.groupId ?? null),
+    );
+    get().commit((draft) => {
+      draft.subpaths = [...draft.subpaths, ...clones];
+    });
+    set({
+      selectedPathIds: clones.map((subpath) => subpath.id),
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: clones[0]?.id ?? null,
+    });
+  },
+  deleteSelection: () => {
+    const { doc, selectedPathIds, selectedGroupIds, selection } = get();
+    if (selection) {
+      get().deleteNodeAt(selection.subpathId, selection.nodeIndex);
+      return;
+    }
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    if (!ids.length && !selectedGroupIds.length) return;
+    const removedGroups = new Set<string>();
+    for (const groupId of selectedGroupIds) {
+      for (const id of descendantGroupIds(doc.groups, groupId)) removedGroups.add(id);
+    }
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths.filter((subpath) => !ids.includes(subpath.id));
+      if (removedGroups.size) {
+        draft.groups = draft.groups.filter((group) => !removedGroups.has(group.id));
+        draft.subpaths = draft.subpaths.map((subpath) =>
+          subpath.groupId && removedGroups.has(subpath.groupId)
+            ? { ...subpath, groupId: null }
+            : subpath,
+        );
+      }
+    });
+    set((state) => ({
+      selectedPathIds: [],
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId:
+        state.activeSubpathId && !ids.includes(state.activeSubpathId)
+          ? (state.doc.subpaths.find((subpath) => !ids.includes(subpath.id))?.id ?? null)
+          : state.activeSubpathId,
+    }));
+  },
+  groupSelection: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const topGroups = topLevelGroups(doc.groups, selectedGroupIds);
+    const pathIds = selectedPathIds.filter((id) => !topGroups.some((groupId) =>
+      descendantPathIds(doc.groups, doc.subpaths, groupId).includes(id),
+    ));
+    if (!topGroups.length && !pathIds.length) return;
+    const id = makeId('group');
+    let index = 1;
+    while (doc.groups.some((group) => group.name === `Group ${index}`)) index += 1;
+    const name = `Group ${index}`;
+    get().commit((draft) => {
+      draft.groups.push({ id, name, parentId: null });
+      for (const group of draft.groups) {
+        if (topGroups.includes(group.id)) group.parentId = id;
+      }
+      for (const subpath of draft.subpaths) {
+        if (pathIds.includes(subpath.id)) subpath.groupId = id;
+      }
+    });
+    const firstPath =
+      pathIds[0] ??
+      useProjectStore.getState().doc.subpaths.find((subpath) => subpath.groupId === id)?.id ??
+      null;
+    set({
+      selectedGroupIds: [id],
+      selectedPathIds: [],
+      selection: null,
+      activeSubpathId: firstPath,
+    });
+  },
+  ungroupSelection: () => {
+    const { doc, selectedGroupIds } = get();
+    const groups = topLevelGroups(doc.groups, selectedGroupIds);
+    if (!groups.length) return;
+    get().commit((draft) => {
+      for (const groupId of groups) {
+        const group = draft.groups.find((item) => item.id === groupId);
+        if (!group) continue;
+        const parentId = group.parentId;
+        for (const child of draft.groups) {
+          if (child.parentId === groupId) child.parentId = parentId;
+        }
+        for (const subpath of draft.subpaths) {
+          if (subpath.groupId === groupId) subpath.groupId = parentId;
+        }
+      }
+      draft.groups = draft.groups.filter((group) => !groups.includes(group.id));
+    });
+    set({ selectedGroupIds: [], selectedPathIds: [], selection: null });
+  },
+  moveSelectionBy: (dx, dy, history = true) => {
+    if (!dx && !dy) return;
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    if (!ids.length) return;
+    get().mutate((draft) => {
+      draft.subpaths = draft.subpaths.map((subpath) =>
+        ids.includes(subpath.id) ? translateSubpath(subpath, dx, dy) : subpath,
+      );
+    }, history);
+  },
   setNodePosition: (id, index, x, y, history = false) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
     if (!subpath) return;
@@ -214,6 +448,8 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
           ? state.activeSubpathId
           : subpaths[0]?.id ?? null,
       selection: null,
+      selectedPathIds: [],
+      selectedGroupIds: [],
     }));
   },
   fitPathsToWorkArea: () => {
@@ -242,5 +478,49 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     return true;
   },
 }));
+
+const MOVE_STEP = 10;
+
+function offsetClone(
+  subpath: Subpath,
+  dx: number,
+  dy: number,
+  groupId: string | null,
+): Subpath {
+  const moved = translateSubpath(structuredClone(subpath), dx, dy);
+  moved.id = makeId('path');
+  moved.groupId = groupId;
+  return moved;
+}
+
+function cloneGroupTree(
+  doc: ProjectDoc,
+  rootGroupId: string,
+  dx: number,
+  dy: number,
+): { rootId: string; groups: PathGroup[]; subpaths: Subpath[] } {
+  const groupIds = descendantGroupIds(doc.groups, rootGroupId);
+  const idMap = new Map<string, string>();
+  for (const id of groupIds) idMap.set(id, makeId('group'));
+  const root = doc.groups.find((group) => group.id === rootGroupId);
+  const groups: PathGroup[] = doc.groups
+    .filter((group) => groupIds.has(group.id))
+    .map((group) => ({
+      id: idMap.get(group.id) as string,
+      name: group.id === rootGroupId ? `${group.name} copy` : group.name,
+      parentId:
+        group.id === rootGroupId
+          ? root?.parentId ?? null
+          : group.parentId
+            ? idMap.get(group.parentId) ?? null
+            : null,
+    }));
+  const subpaths = doc.subpaths
+    .filter((subpath) => subpath.groupId && groupIds.has(subpath.groupId))
+    .map((subpath) =>
+      offsetClone(subpath, dx, dy, idMap.get(subpath.groupId as string) ?? null),
+    );
+  return { rootId: idMap.get(rootGroupId) as string, groups, subpaths };
+}
 
 export { loadInitial };

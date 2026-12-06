@@ -13,6 +13,7 @@ export function StatusBar() {
   const activeId = useProjectStore((state) => state.activeSubpathId);
   const cursor = useUIStore((state) => state.cursor);
   const zoom = useUIStore((state) => state.zoom);
+  const mode = useUIStore((state) => state.mode);
   const savedAt = useUIStore((state) => state.savedAt);
   const building = useModelStore((state) => state.building);
   const occtReady = useModelStore((state) => state.occtReady);
@@ -70,6 +71,10 @@ export function StatusBar() {
         </>
       ) : null}
       <Box style={{ flex: 1 }} />
+      <Text size="xs" c="dimmed" className="mono">
+        {t('status.mode')}: {mode.toUpperCase()}
+      </Text>
+      <span className="sep" />
       <Text size="xs" c="dimmed" className="mono" visibleFrom="sm">
         {t('status.zoom')}: {zoom.toFixed(2)}
       </Text>

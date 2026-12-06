@@ -11,6 +11,7 @@ import { SceneGrid } from './SceneGrid';
 import { CutMarks } from './CutMarks';
 import { HoleMarkers } from './HoleMarkers';
 import { PathEditor } from './PathEditor';
+import { TwoDGeometry } from './TwoDGeometry';
 
 export function Scene() {
   const scheme = useComputedColorScheme('dark');
@@ -22,6 +23,8 @@ export function Scene() {
   const showBase = useUIStore((state) => state.show.base);
   const showFrame = useUIStore((state) => state.show.frame);
   const explode = useUIStore((state) => state.explode);
+  const mode = useUIStore((state) => state.mode);
+  const modelOpacity = useUIStore((state) => state.modelOpacity);
   const frameDepth = useProjectStore((state) => state.doc.frame.depth);
 
   const dark = scheme === 'dark';
@@ -42,16 +45,18 @@ export function Scene() {
       <SceneGrid />
       <WorkAreaGuides />
       <ReferencePlane />
-      {showBase ? (
+      <TwoDGeometry />
+      {mode === '3d' && showBase ? (
         <ModelMesh
           data={base}
           color={baseColor}
           edgeColor={edgeColor}
           display={baseDisplay}
           showEdges={showEdges}
+          opacity={modelOpacity}
         />
       ) : null}
-      {showFrame ? (
+      {mode === '3d' && showFrame ? (
         <ModelMesh
           data={frame}
           color={frameColor}
@@ -59,6 +64,7 @@ export function Scene() {
           display={frameDisplay}
           offsetZ={explodeOffset}
           showEdges={showEdges}
+          opacity={modelOpacity}
         />
       ) : null}
       <CutMarks />

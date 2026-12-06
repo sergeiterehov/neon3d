@@ -54,6 +54,7 @@ export function TopBar() {
   const building = useModelStore((state) => state.building);
   const error = useModelStore((state) => state.error);
   const buildMs = useModelStore((state) => state.lastBuildMs);
+  const buildKey = useModelStore((state) => state.buildKey);
   const { setColorScheme } = useMantineColorScheme();
   const computed = useComputedColorScheme('dark');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -191,7 +192,9 @@ export function TopBar() {
               ? t('model.waiting')
               : building
                 ? t('model.building')
-                : `${t('model.ready')}${buildMs ? ` · ${(buildMs / 1000).toFixed(1)} ${t('units.sec')}` : ''}`}
+                : buildKey
+                  ? `${t('model.ready')}${buildMs ? ` · ${(buildMs / 1000).toFixed(1)} ${t('units.sec')}` : ''}`
+                  : t('model.notBuilt')}
         </Badge>
 
         <Menu position="bottom-end" withArrow>

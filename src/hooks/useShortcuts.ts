@@ -39,8 +39,30 @@ export function useShortcuts(): void {
         notifications.show({ message: i18n.t('notifications.projectDownloaded'), color: 'teal' });
         return;
       }
+      if (mod && key === 'c') {
+        event.preventDefault();
+        project.copySelection();
+        return;
+      }
+      if (mod && key === 'v') {
+        event.preventDefault();
+        project.pasteClipboard();
+        return;
+      }
+      if (mod && key === 'd') {
+        event.preventDefault();
+        project.duplicateSelection();
+        return;
+      }
+      if (mod && key === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) project.ungroupSelection();
+        else project.groupSelection();
+        return;
+      }
       if (key === 'escape') {
         finishDrawing();
+        ui.resetArc();
         project.clearSelection();
         return;
       }
@@ -49,15 +71,37 @@ export function useShortcuts(): void {
         return;
       }
       if (key === 'delete' || key === 'backspace') {
+        event.preventDefault();
         if (project.selection) {
-          event.preventDefault();
           project.deleteNodeAt(project.selection.subpathId, project.selection.nodeIndex);
+        } else {
+          project.deleteSelection();
+        }
+        return;
+      }
+      if (key.startsWith('arrow')) {
+        event.preventDefault();
+        const step = (ui.snapGrid ? project.doc.workArea.gridStep : 1) * (event.shiftKey ? 10 : 1);
+        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
+        const dy = key === 'arrowdown' ? -step : key === 'arrowup' ? step : 0;
+        const selection = project.selection;
+        if (selection) {
+          const subpath = project.doc.subpaths.find((sp) => sp.id === selection.subpathId);
+          const node = subpath?.nodes[selection.nodeIndex];
+          if (subpath && node) {
+            project.setNodePosition(subpath.id, selection.nodeIndex, node.x + dx, node.y + dy, true);
+          }
+        } else {
+          project.moveSelectionBy(dx, dy);
         }
         return;
       }
       if (key === 'v') ui.setTool('select');
       if (key === 'p') ui.setTool('pen');
+      if (key === 'a') ui.setTool('arc');
       if (key === 'h') ui.setTool('pan');
+      if (key === '2') ui.setMode('2d');
+      if (key === '3') ui.setMode('3d');
       if (key === 'f') ui.setView(ui.view);
     };
     window.addEventListener('keydown', onKeyDown);

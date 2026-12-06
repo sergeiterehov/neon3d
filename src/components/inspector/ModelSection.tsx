@@ -1,5 +1,6 @@
 import {
   Alert,
+  Button,
   Group,
   Loader,
   SegmentedControl,
@@ -8,12 +9,15 @@ import {
   Switch,
   Text,
 } from '@mantine/core';
-import { IconAlertCircle, IconBox } from '@tabler/icons-react';
+import { IconAlertCircle, IconBox, IconRefresh } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
 import { SectionCard } from '../SectionCard';
 import { useModelStore } from '../../store/modelStore';
 import { useUIStore } from '../../store/uiStore';
+import { useProjectStore } from '../../store/projectStore';
+import { createBuildRequest, geometryRequestKey } from '../../geometry/request';
+import { ensureModelBuilt } from '../../geometry/useModelBuild';
 
 
 export function ModelSection() {
@@ -24,6 +28,7 @@ export function ModelSection() {
   );
   const stats = useModelStore((state) => state.stats);
   const building = useModelStore((state) => state.building);
+  const occtReady = useModelStore((state) => state.occtReady);
   const error = useModelStore((state) => state.error);
   const explode = useUIStore((state) => state.explode);
   const setExplode = useUIStore((state) => state.setExplode);
@@ -33,6 +38,15 @@ export function ModelSection() {
   const setFrameDisplay = useUIStore((state) => state.setFrameDisplay);
   const showEdges = useUIStore((state) => state.showEdges);
   const setShowEdges = useUIStore((state) => state.setShowEdges);
+  const mode = useUIStore((state) => state.mode);
+  const modelOpacity = useUIStore((state) => state.modelOpacity);
+  const setModelOpacity = useUIStore((state) => state.setModelOpacity);
+  const doc = useProjectStore((state) => state.doc);
+  const buildKey = useModelStore((state) => state.buildKey);
+  const dirty = useMemo(
+    () => geometryRequestKey(createBuildRequest(doc)) !== buildKey,
+    [doc, buildKey],
+  );
 
   const bbox = stats?.bbox;
   const dims = bbox
@@ -125,10 +139,44 @@ export function ModelSection() {
         </Stack>
       ) : (
         <Text size="xs" c="dimmed">
-          {building ? t('model.building') : t('model.waiting')}
+          {building ? t('model.building') : occtReady ? t('model.notBuilt') : t('model.waiting')}
         </Text>
       )}
 
+      <Group justify="space-between">
+        <Text size="xs" c="dimmed">
+          {t('status.mode')}: {mode.toUpperCase()}
+          {dirty ? ` · ${t('model.dirty')}` : ''}
+        </Text>
+        <Button
+          size="compact-xs"
+          variant="light"
+          leftSection={<IconRefresh size={13} />}
+          loading={building}
+          disabled={mode === '2d'}
+          onClick={() => {
+            void ensureModelBuilt(doc).catch(() => undefined);
+          }}
+        >
+          {t('model.buildNow')}
+        </Button>
+      </Group>
+      <div>
+        <Group justify="space-between">
+          <Text size="xs">{t('model.opacity')}</Text>
+          <Text size="xs" c="dimmed" className="mono">
+            {Math.round(modelOpacity * 100)}%
+          </Text>
+        </Group>
+        <Slider
+          size="xs"
+          min={0.1}
+          max={1}
+          step={0.01}
+          value={modelOpacity}
+          onChange={setModelOpacity}
+        />
+      </div>
       <div>
         <Group justify="space-between">
           <Text size="xs">{t('model.explode')}</Text>

@@ -3,10 +3,10 @@ import { flattenSubpath } from '../path/segments';
 import { computeHoles } from '../path/strip';
 import type { BuildPath, BuildRequest } from './types';
 
-export function createBuildRequest(doc: ProjectDoc): BuildRequest {
+export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequest {
   const paths: BuildPath[] = doc.subpaths
     .map((subpath) => {
-      const flat = flattenSubpath(subpath, 0.03);
+      const flat = flattenSubpath(subpath, tolerance);
       let points: [number, number][] = flat.points.map((p) => [p.x, p.y]);
       if (subpath.closed && points.length > 1) {
         const first = points[0];

@@ -11,12 +11,19 @@ export function HelpDialog() {
     [t('help.redo'), '⌘/Ctrl + Shift + Z'],
     [t('help.selectTool'), 'V'],
     [t('help.penTool'), 'P'],
+    [t('help.arcTool'), 'A'],
     [t('help.panTool'), 'H'],
     [t('help.delete'), 'Delete / Backspace'],
     [t('help.escape'), 'Esc'],
     [t('help.enter'), 'Enter'],
+    [t('help.mode2d'), '2'],
+    [t('help.mode3d'), '3'],
     [t('help.fitView'), 'F'],
     [t('help.save'), '⌘/Ctrl + S'],
+    [t('help.copySelection'), '⌘/Ctrl + C / V'],
+    [t('help.duplicate'), '⌘/Ctrl + D'],
+    [t('help.group'), '⌘/Ctrl + G / ⇧G'],
+    [t('help.nudge'), 'Arrows / ⇧ + Arrows'],
   ];
 
   return (

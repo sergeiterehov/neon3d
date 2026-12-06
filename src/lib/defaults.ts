@@ -57,6 +57,7 @@ export function createDefaultProject(): ProjectDoc {
       cableHolePosition: 0.25,
     },
     subpaths: [createSampleSubpath()],
+    groups: [],
   };
 }
 
@@ -69,7 +70,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
   const base = createDefaultProject();
   if (!input || typeof input !== 'object') return base;
   const doc = input as Partial<ProjectDoc>;
-  return {
+  const result: ProjectDoc = {
     ...base,
     ...doc,
     schemaVersion: 1,
@@ -87,6 +88,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
             closed: !!s.closed,
             seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
             holeMode: s.holeMode,
+            groupId: typeof s.groupId === 'string' ? s.groupId : null,
             nodes: s.nodes.map((n) => ({
               x: Number(n.x) || 0,
               y: Number(n.y) || 0,
@@ -96,5 +98,45 @@ export function normalizeProject(input: unknown): ProjectDoc {
             })),
           }))
       : base.subpaths,
+    groups: normalizeGroups(doc.groups),
   };
+
+  const groupIds = new Set(result.groups.map((group) => group.id));
+  result.subpaths = result.subpaths.map((subpath) =>
+    subpath.groupId && !groupIds.has(subpath.groupId)
+      ? { ...subpath, groupId: null }
+      : subpath,
+  );
+  return result;
+}
+
+function normalizeGroups(input: unknown): ProjectDoc['groups'] {
+  if (!Array.isArray(input)) return [];
+  const groups = input
+    .filter(
+      (group): group is NonNullable<typeof group> =>
+        !!group && typeof group === 'object' && typeof group.id === 'string',
+    )
+    .map((group) => ({
+      id: group.id,
+      name: typeof group.name === 'string' && group.name.trim() ? group.name : 'Group',
+      parentId: typeof group.parentId === 'string' ? group.parentId : null,
+    }));
+  const ids = new Set(groups.map((group) => group.id));
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  for (const group of groups) {
+    if (group.parentId && !ids.has(group.parentId)) group.parentId = null;
+    // Break cycles by walking up the parent chain.
+    const seen = new Set<string>([group.id]);
+    let parent = group.parentId;
+    while (parent) {
+      if (seen.has(parent)) {
+        group.parentId = null;
+        break;
+      }
+      seen.add(parent);
+      parent = byId.get(parent)?.parentId ?? null;
+    }
+  }
+  return groups;
 }

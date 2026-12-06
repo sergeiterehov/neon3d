@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useProjectStore } from '../store/projectStore';
+import { createDefaultProject } from '../lib/defaults';
+import type { ProjectDoc, Subpath } from '../types/project';
+
+const path = (id: string, x: number, y: number): Subpath => ({
+  id,
+  closed: false,
+  seamOffset: 0,
+  groupId: null,
+  nodes: [
+    { x, y },
+    { x: x + 20, y },
+  ],
+});
+
+function seed(): ProjectDoc {
+  const base = createDefaultProject();
+  return {
+    ...base,
+    groups: [],
+    subpaths: [path('p1', 0, 0), path('p2', 0, 30), path('p3', 0, 60)],
+  };
+}
+
+beforeEach(() => {
+  useProjectStore.getState().replaceDoc(seed());
+});
+
+describe('selection and grouping', () => {
+  it('groups selected paths and nests groups', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    store.groupSelection();
+    let state = useProjectStore.getState();
+    expect(state.doc.groups).toHaveLength(1);
+    const outer = state.doc.groups[0].id;
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.groupId).toBe(outer);
+    expect(state.selectedGroupIds).toEqual([outer]);
+
+    useProjectStore.getState().selectGroup(outer);
+    useProjectStore.getState().groupSelection();
+    state = useProjectStore.getState();
+    expect(state.doc.groups).toHaveLength(2);
+    const parent = state.doc.groups.find((item) => item.id !== outer);
+    expect(state.doc.groups.find((item) => item.id === outer)?.parentId).toBe(parent?.id);
+  });
+
+  it('ungroups and returns paths to the parent', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+    store.selectGroup(groupId);
+    store.ungroupSelection();
+    const state = useProjectStore.getState();
+    expect(state.doc.groups).toHaveLength(0);
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.groupId).toBeNull();
+  });
+
+  it('copies and pastes with an offset and new ids', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.copySelection();
+    store.pasteClipboard();
+    const state = useProjectStore.getState();
+    expect(state.doc.subpaths).toHaveLength(4);
+    const pasted = state.doc.subpaths[3];
+    expect(pasted.id).not.toBe('p1');
+    expect(pasted.nodes[0].x).toBeCloseTo(10, 6);
+    expect(pasted.nodes[0].y).toBeCloseTo(-10, 6);
+    expect(state.selectedPathIds).toEqual([pasted.id]);
+  });
+
+  it('duplicates a whole group with its paths', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+    store.selectGroup(groupId);
+    store.duplicateSelection();
+    const state = useProjectStore.getState();
+    expect(state.doc.groups).toHaveLength(2);
+    expect(state.doc.subpaths).toHaveLength(5);
+    const clone = state.doc.groups.find((item) => item.id !== groupId);
+    expect(state.doc.subpaths.filter((item) => item.groupId === clone?.id)).toHaveLength(2);
+  });
+
+  it('deletes groups with their paths', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+    store.selectGroup(groupId);
+    store.deleteSelection();
+    const state = useProjectStore.getState();
+    expect(state.doc.groups).toHaveLength(0);
+    expect(state.doc.subpaths.map((item) => item.id)).toEqual(['p3']);
+  });
+
+  it('moves the current selection', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.moveSelectionBy(5, -5);
+    const moved = useProjectStore.getState().doc.subpaths.find((item) => item.id === 'p1');
+    expect(moved?.nodes[0].x).toBeCloseTo(5, 6);
+    expect(moved?.nodes[0].y).toBeCloseTo(-5, 6);
+    expect(useProjectStore.getState().past.length).toBeGreaterThan(0);
+  });
+
+  it('moves every path of a selected group', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+    store.selectGroup(groupId);
+    store.moveSelectionBy(0, 12);
+    const doc = useProjectStore.getState().doc;
+    expect(doc.subpaths.find((item) => item.id === 'p1')?.nodes[0].y).toBeCloseTo(12, 6);
+    expect(doc.subpaths.find((item) => item.id === 'p2')?.nodes[0].y).toBeCloseTo(42, 6);
+    expect(doc.subpaths.find((item) => item.id === 'p3')?.nodes[0].y).toBeCloseTo(60, 6);
+  });
+});

@@ -7,13 +7,24 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { flattenSubpath, nearestOnSubpath } from '../path/segments';
+import { translateSubpath } from '../path/edit';
+import { arcThroughPoints } from '../path/arc';
+import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { makeId } from '../lib/id';
+import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
 
 type DragState =
   | { kind: 'node'; subpathId: string; index: number }
   | { kind: 'handle'; subpathId: string; index: number; which: 'in' | 'out' }
-  | { kind: 'pen-new'; subpathId: string; index: number; moved: boolean };
+  | { kind: 'pen-new'; subpathId: string; index: number; moved: boolean }
+  | {
+      kind: 'move';
+      start: Vec2;
+      originals: Subpath[];
+      ids: string[];
+      started: boolean;
+    };
 
 interface NodeDotProps {
   position: [number, number, number];
@@ -21,10 +32,19 @@ interface NodeDotProps {
   size?: number;
   selected?: boolean;
   hollow?: boolean;
+  opacity?: number;
   onPointerDown?: (event: ThreeEvent<PointerEvent>) => void;
 }
 
-function NodeDot({ position, color, size = 7, selected, hollow, onPointerDown }: NodeDotProps) {
+function NodeDot({
+  position,
+  color,
+  size = 7,
+  selected,
+  hollow,
+  opacity = 1,
+  onPointerDown,
+}: NodeDotProps) {
   const ref = useRef<THREE.Mesh>(null);
   const camera = useThree((state) => state.camera);
   useFrame(() => {
@@ -50,7 +70,7 @@ function NodeDot({ position, color, size = 7, selected, hollow, onPointerDown }:
         color={color}
         depthTest={false}
         transparent
-        opacity={hollow ? 0.6 : selected ? 1 : 0.92}
+        opacity={(hollow ? 0.6 : selected ? 1 : 0.92) * opacity}
         side={THREE.DoubleSide}
       />
     </mesh>
@@ -62,11 +82,19 @@ export function PathEditor() {
   const doc = useProjectStore((state) => state.doc);
   const selection = useProjectStore((state) => state.selection);
   const activeId = useProjectStore((state) => state.activeSubpathId);
+  const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
+  const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const tool = useUIStore((state) => state.tool);
+  const mode = useUIStore((state) => state.mode);
   const showPath = useUIStore((state) => state.show.path);
+  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const controls = useThree((state) => state.controls) as unknown as { enabled: boolean } | null;
+
+  const arc = useUIStore((state) => state.arc);
+  const setArc = useUIStore((state) => state.setArc);
+  const { start: arcStart, end: arcEnd, cursor: arcCursor, appendId: arcAppendId } = arc;
 
   const zPlane = doc.base.thickness + 0.4;
   const zLine = doc.base.thickness + 0.24;
@@ -88,6 +116,10 @@ export function PathEditor() {
   }, [camera, gl, controls, zPlane]);
 
   const activeSubpath = doc.subpaths.find((subpath) => subpath.id === activeId) ?? doc.subpaths[0];
+  const selectedSet = useMemo(
+    () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
+    [doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds],
+  );
 
   const paths = useMemo(
     () =>
@@ -100,8 +132,50 @@ export function PathEditor() {
     [doc.subpaths, zLine],
   );
 
+  const arcPreview = useMemo(() => {
+    if (!arcStart || !arcEnd || !arcCursor) return null;
+    const { nodes } = arcThroughPoints(arcStart, arcEnd, arcCursor);
+    const preview: Subpath = { id: 'arc-preview', nodes, closed: false, seamOffset: 0 };
+    const flat = flattenSubpath(preview, 0.15);
+    if (flat.points.length < 2) return null;
+    return flat.points.map((p) => [p.x, p.y, zLine] as [number, number, number]);
+  }, [arcStart, arcEnd, arcCursor, zLine]);
+
   const getWorld = (clientX: number, clientY: number) =>
     pointerToWorld(clientX, clientY, glRef.current.domElement, cameraRef.current, zRef.current);
+
+  const zoomLevel = () => Math.max((cameraRef.current as THREE.OrthographicCamera).zoom || 1, 1e-6);
+
+  const pickPath = (world: Vec2, tolerancePx = 11): string | null => {
+    const subpaths = useProjectStore.getState().doc.subpaths;
+    const limit = tolerancePx / zoomLevel();
+    let best: { id: string; distance: number } | null = null;
+    for (const subpath of subpaths) {
+      const nearest = nearestOnSubpath(subpath, world);
+      if (!nearest || nearest.distance > limit) continue;
+      if (!best || nearest.distance < best.distance) best = { id: subpath.id, distance: nearest.distance };
+    }
+    return best?.id ?? null;
+  };
+
+  const startMove = (world: Vec2, pointerId: number) => {
+    const project = useProjectStore.getState();
+    const ids = effectivePathIds(
+      project.doc.groups,
+      project.doc.subpaths,
+      project.selectedGroupIds,
+      project.selectedPathIds,
+    );
+    const originals = project.doc.subpaths.filter((subpath) => ids.includes(subpath.id));
+    if (!originals.length) return;
+    dragRef.current = { kind: 'move', start: world, originals, ids, started: false };
+    if (controlsRef.current) controlsRef.current.enabled = false;
+    try {
+      glRef.current.domElement.setPointerCapture(pointerId);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -111,6 +185,31 @@ export function PathEditor() {
       if (!world) return;
       const project = useProjectStore.getState();
       const ui = useUIStore.getState();
+      if (drag.kind === 'move') {
+        let dx = world.x - drag.start.x;
+        let dy = world.y - drag.start.y;
+        if (event.shiftKey) {
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
+        const step = project.doc.workArea.gridStep;
+        if (ui.snapGrid && step > 0) {
+          dx = Math.round(dx / step) * step;
+          dy = Math.round(dy / step) * step;
+        }
+        if (!drag.started) {
+          if (Math.hypot(dx, dy) < 0.5) return;
+          drag.started = true;
+          project.beginHistory();
+        }
+        project.mutate((draft) => {
+          for (const original of drag.originals) {
+            const index = draft.subpaths.findIndex((subpath) => subpath.id === original.id);
+            if (index >= 0) draft.subpaths[index] = translateSubpath(original, dx, dy);
+          }
+        });
+        return;
+      }
       const current = project.doc;
       const subpath = current.subpaths.find((sp) => sp.id === drag.subpathId);
       if (!subpath) return;
@@ -135,10 +234,10 @@ export function PathEditor() {
             const target = draft.subpaths.find((sp) => sp.id === drag.subpathId);
             const targetNode = target?.nodes[drag.index];
             if (!target || !targetNode) return;
-            const dx = snapped.x - targetNode.x;
-            const dy = snapped.y - targetNode.y;
-            targetNode.out = { x: targetNode.x + dx, y: targetNode.y + dy };
-            targetNode.in = { x: targetNode.x - dx, y: targetNode.y - dy };
+            const ddx = snapped.x - targetNode.x;
+            const ddy = snapped.y - targetNode.y;
+            targetNode.out = { x: targetNode.x + ddx, y: targetNode.y + ddy };
+            targetNode.in = { x: targetNode.x - ddx, y: targetNode.y - ddy };
             targetNode.smooth = true;
           });
         }
@@ -208,27 +307,115 @@ export function PathEditor() {
   };
 
   const onPlaneMove = (event: ThreeEvent<PointerEvent>) => {
-    if (dragRef.current) return;
     const world = getWorld(event.nativeEvent.clientX, event.nativeEvent.clientY);
     if (!world) return;
     const key = `${world.x.toFixed(2)}:${world.y.toFixed(2)}`;
-    if (key === cursorRef.current) return;
-    cursorRef.current = key;
-    useUIStore.getState().setCursor({ x: world.x, y: world.y });
+    if (key !== cursorRef.current) {
+      cursorRef.current = key;
+      useUIStore.getState().setCursor({ x: world.x, y: world.y });
+    }
+    if (tool === 'arc' && arcStart && arcEnd) {
+      setArc({ cursor: world });
+    }
+  };
+
+  const arcClick = (world: Vec2) => {
+    const project = useProjectStore.getState();
+    const current = project.doc;
+    const snapped = snapPoint(world, {
+      gridStep: current.workArea.gridStep,
+      snapGrid: useUIStore.getState().snapGrid,
+      snapAngle: false,
+      shift: false,
+    });
+    if (!arcStart) {
+      const active = current.subpaths.find(
+        (subpath) => subpath.id === project.activeSubpathId && !subpath.closed,
+      );
+      const last = active?.nodes[active.nodes.length - 1];
+      if (active && last) {
+        const limit = 12 / zoomLevel();
+        if (Math.hypot(snapped.x - last.x, snapped.y - last.y) <= limit) {
+          setArc({ start: { x: last.x, y: last.y }, appendId: active.id });
+          return;
+        }
+      }
+      setArc({ start: snapped, appendId: null });
+      return;
+    }
+    if (!arcEnd) {
+      if (Math.hypot(snapped.x - arcStart.x, snapped.y - arcStart.y) < 1e-6) return;
+      setArc({ end: snapped, cursor: snapped });
+      return;
+    }
+    const { nodes } = arcThroughPoints(arcStart, arcEnd, snapped);
+    if (nodes.length < 2) return;
+    const append =
+      arcAppendId != null
+        ? current.subpaths.find(
+            (subpath) => subpath.id === arcAppendId && !subpath.closed && subpath.nodes.length > 0,
+          )
+        : undefined;
+    const last = append?.nodes[append.nodes.length - 1];
+    const connects =
+      !!append && !!last && Math.hypot(last.x - nodes[0].x, last.y - nodes[0].y) < 1e-3;
+    let pathId = append?.id ?? null;
+    project.beginHistory();
+    if (append && connects) {
+      project.mutate((draft) => {
+        const target = draft.subpaths.find((subpath) => subpath.id === append.id);
+        if (!target) return;
+        const lastNode = target.nodes[target.nodes.length - 1];
+        target.nodes[target.nodes.length - 1] = { ...lastNode, out: nodes[0].out };
+        target.nodes.push(...nodes.slice(1).map((node) => ({ ...node })));
+      });
+    } else {
+      pathId = makeId('path');
+      project.mutate((draft) => {
+        draft.subpaths.push({ id: pathId as string, nodes, closed: false, seamOffset: 0 });
+      });
+      project.setActiveSubpath(pathId);
+    }
+    if (pathId) {
+      const updated = useProjectStore.getState().doc.subpaths.find((subpath) => subpath.id === pathId);
+      if (updated) project.selectNode(pathId, updated.nodes.length - 1);
+    }
+    setArc({ start: { ...arcEnd }, appendId: pathId, end: null, cursor: null });
   };
 
   const onPlaneDown = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return;
     const ui = useUIStore.getState();
     const project = useProjectStore.getState();
+    const world = getWorld(event.nativeEvent.clientX, event.nativeEvent.clientY);
+    if (!world) return;
+    if (ui.tool === 'arc') {
+      event.stopPropagation();
+      arcClick(world);
+      return;
+    }
     if (ui.tool === 'select') {
-      project.clearSelection();
+      const hit = pickPath(world);
+      if (!hit) {
+        project.clearSelection();
+        return;
+      }
+      const hitGroup = project.doc.subpaths.find((subpath) => subpath.id === hit)?.groupId;
+      const insideSelectedGroup =
+        !!hitGroup &&
+        project.selectedGroupIds.some((groupId) =>
+          descendantGroupIds(project.doc.groups, groupId).has(hitGroup),
+        );
+      if (event.shiftKey) {
+        project.selectPath(hit, true);
+      } else if (!insideSelectedGroup && !project.selectedPathIds.includes(hit)) {
+        project.selectPath(hit);
+      }
+      startMove(world, event.nativeEvent.pointerId);
       return;
     }
     if (ui.tool !== 'pen') return;
     event.stopPropagation();
-    const world = getWorld(event.nativeEvent.clientX, event.nativeEvent.clientY);
-    if (!world) return;
     const current = project.doc;
     const snapped = snapPoint(world, {
       gridStep: current.workArea.gridStep,
@@ -251,7 +438,7 @@ export function PathEditor() {
     }
     if (subpath.nodes.length >= 2) {
       const first = subpath.nodes[0];
-      const tolerance = 11 / Math.max((cameraRef.current as THREE.OrthographicCamera).zoom, 0.001);
+      const tolerance = 11 / zoomLevel();
       if (Math.hypot(snapped.x - first.x, snapped.y - first.y) <= tolerance) {
         project.toggleClosed(subpath.id);
         const updated = useProjectStore
@@ -290,7 +477,7 @@ export function PathEditor() {
     if (!world) return;
     const nearest = nearestOnSubpath(subpath, world);
     if (!nearest) return;
-    const tolerance = 10 / Math.max((cameraRef.current as THREE.OrthographicCamera).zoom, 0.001);
+    const tolerance = 10 / zoomLevel();
     if (nearest.distance > tolerance) return;
     event.stopPropagation();
     project.insertNodeAt(subpath.id, nearest.point.x, nearest.point.y);
@@ -318,14 +505,16 @@ export function PathEditor() {
         ? paths.map(({ id, points }) => {
             if (points.length < 2) return null;
             const active = id === activeId;
+            const selected = active || selectedSet.has(id);
+            const dimmed = mode === '2d' && selectedSet.size > 0 && !selected;
             return (
               <Line
                 key={id}
                 points={points}
-                color={active ? '#2ee6c5' : '#93a4b8'}
-                lineWidth={active ? 2.4 : 1.4}
+                color={selected ? '#2ee6c5' : '#93a4b8'}
+                lineWidth={selected ? 2.4 : 1.4}
                 transparent
-                opacity={active ? 1 : 0.7}
+                opacity={(dimmed ? 0.45 : selected ? 1 : 0.7) * overlayOpacity}
                 depthTest={false}
                 renderOrder={25}
               />
@@ -345,11 +534,33 @@ export function PathEditor() {
                 color={selected ? '#2ee6c5' : isFirst && tool === 'pen' ? '#f6c445' : '#d8e2ec'}
                 selected={selected}
                 hollow={!selected && !(isFirst && tool === 'pen')}
+                opacity={overlayOpacity}
                 onPointerDown={(event) => onNodeDown(event, activeSubpath.id, index)}
               />
             );
           })
         : null}
+
+      {arcPreview ? (
+        <Line
+          points={arcPreview}
+          color="#f6c445"
+          lineWidth={1.6}
+          dashed
+          dashSize={2.4}
+          gapSize={1.6}
+          transparent
+          opacity={0.95}
+          depthTest={false}
+          renderOrder={27}
+        />
+      ) : null}
+      {arcStart && tool === 'arc' ? (
+        <NodeDot position={[arcStart.x, arcStart.y, zNode]} color="#f6c445" size={6} />
+      ) : null}
+      {arcEnd && tool === 'arc' ? (
+        <NodeDot position={[arcEnd.x, arcEnd.y, zNode]} color="#f6c445" size={6} hollow />
+      ) : null}
 
       {selectedNode && selection ? (
         <>

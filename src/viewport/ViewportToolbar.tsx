@@ -17,6 +17,7 @@ import {
 import {
   IconAngle,
   IconCamera,
+  IconCircleOff,
   IconDownload,
   IconFocusCentered,
   IconGridDots,
@@ -25,14 +26,23 @@ import {
   IconPencil,
   IconPointer2,
   IconStack2,
+  IconVectorBezier2,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/uiStore';
+import { useProjectStore } from '../store/projectStore';
 
 export function ViewportToolbar() {
   const { t } = useTranslation();
   const tool = useUIStore((state) => state.tool);
   const setTool = useUIStore((state) => state.setTool);
+  const mode = useUIStore((state) => state.mode);
+  const setMode = useUIStore((state) => state.setMode);
+  const modelOpacity = useUIStore((state) => state.modelOpacity);
+  const setModelOpacity = useUIStore((state) => state.setModelOpacity);
+  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const setOverlayOpacity = useUIStore((state) => state.setOverlayOpacity);
+  const resetArc = useUIStore((state) => state.resetArc);
   const snapGrid = useUIStore((state) => state.snapGrid);
   const snapAngle = useUIStore((state) => state.snapAngle);
   const magnet = useUIStore((state) => state.magnet);
@@ -53,7 +63,11 @@ export function ViewportToolbar() {
   const setExplode = useUIStore((state) => state.setExplode);
   const openModal = useUIStore((state) => state.openModal);
 
-  const toolButton = (value: 'select' | 'pen' | 'pan', icon: ReactNode, label: string) => (
+  const toolButton = (
+    value: 'select' | 'pen' | 'arc' | 'pan',
+    icon: ReactNode,
+    label: string,
+  ) => (
     <Tooltip label={label} withArrow openDelay={250} key={value}>
       <ActionIcon
         variant={tool === value ? 'filled' : 'subtle'}
@@ -90,9 +104,33 @@ export function ViewportToolbar() {
     <>
       <div className="overlay overlay-top-left">
         <Paper className="glass viewport-toolbar">
+          <SegmentedControl
+            size="xs"
+            value={mode}
+            onChange={(value) => setMode(value as '2d' | '3d')}
+            data={[
+              { value: '2d', label: '2D' },
+              { value: '3d', label: '3D' },
+            ]}
+          />
+          <Divider orientation="vertical" mx={2} />
           {toolButton('select', <IconPointer2 size={17} />, t('viewport.select'))}
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
+          {toolButton('arc', <IconVectorBezier2 size={17} />, t('viewport.arc'))}
           {toolButton('pan', <IconHandMove size={17} />, t('viewport.pan'))}
+          <Tooltip label={t('viewport.deselect')} withArrow openDelay={250}>
+            <ActionIcon
+              size="md"
+              variant="subtle"
+              aria-label={t('viewport.deselect')}
+              onClick={() => {
+                resetArc();
+                useProjectStore.getState().clearSelection();
+              }}
+            >
+              <IconCircleOff size={17} />
+            </ActionIcon>
+          </Tooltip>
           <Divider orientation="vertical" mx={2} />
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
             setSnapGrid(!snapGrid),
@@ -174,6 +212,8 @@ export function ViewportToolbar() {
                     ['guides', t('viewport.guides')],
                     ['reference', t('viewport.reference')],
                     ['path', t('viewport.path')],
+                    ['baseContour', t('viewport.baseContour')],
+                    ['channelContour', t('viewport.channelContour')],
                     ['cutMarks', t('viewport.cutMarks')],
                     ['holes', t('viewport.holes')],
                   ] as const
@@ -191,6 +231,38 @@ export function ViewportToolbar() {
                     onChange={(event) => setShowEdges(event.currentTarget.checked)}
                   />
                 </Group>
+                <div>
+                  <Group justify="space-between">
+                    <Text size="xs">{t('model.opacity')}</Text>
+                    <Text size="xs" c="dimmed" className="mono">
+                      {Math.round(modelOpacity * 100)}%
+                    </Text>
+                  </Group>
+                  <Slider
+                    size="xs"
+                    min={0.1}
+                    max={1}
+                    step={0.01}
+                    value={modelOpacity}
+                    onChange={setModelOpacity}
+                  />
+                </div>
+                <div>
+                  <Group justify="space-between">
+                    <Text size="xs">{t('viewport.overlayOpacity')}</Text>
+                    <Text size="xs" c="dimmed" className="mono">
+                      {Math.round(overlayOpacity * 100)}%
+                    </Text>
+                  </Group>
+                  <Slider
+                    size="xs"
+                    min={0.1}
+                    max={1}
+                    step={0.01}
+                    value={overlayOpacity}
+                    onChange={setOverlayOpacity}
+                  />
+                </div>
                 <div>
                   <Group justify="space-between">
                     <Text size="xs">{t('model.explode')}</Text>

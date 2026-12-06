@@ -15,15 +15,13 @@ import opencascade from 'replicad-opencascadejs';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import type { BuildWarning, MeshData, ModelStats } from '../types/project';
 import type { BuildRequest, WorkerRequest, WorkerResponse } from './types';
+import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import {
   areaOfFaces,
   differenceFaces,
   facesToRings,
   insetFaces,
-  outsetFaces,
   ringPointAt,
-  roundedRectRing,
-  strokePath,
   unionRings,
   type FacePoly,
 } from './clipper';
@@ -195,42 +193,6 @@ function meshVolume(mesh: MeshData | undefined): number {
   return Math.abs(volume / 6);
 }
 
-function buildBaseFaces(request: BuildRequest, warnings: BuildWarning[]): FacePoly[] {
-  const { base, workArea, paths } = request;
-  if (base.method === 'rect') {
-    const width = base.followWorkArea ? workArea.width : base.rectWidth;
-    const height = base.followWorkArea ? workArea.height : base.rectHeight;
-    return unionRings([roundedRectRing(width, height, base.rectRadius)]);
-  }
-  if (base.method === 'stroke') {
-    const bands: FacePoly[] = [];
-    for (const path of paths) {
-      if (path.points.length < 2) continue;
-      bands.push(
-        ...strokePath(
-          path.points.map(([x, y]) => ({ x, y })),
-          base.strokeWidth,
-          path.closed,
-          'round',
-        ),
-      );
-    }
-    return unionRings(facesToRings(bands));
-  }
-  // contour: fill closed paths and grow outwards
-  const closed = paths.filter((p) => p.closed);
-  if (closed.length < paths.length) {
-    warnings.push({
-      code: 'openContourIgnored',
-      severity: 'warning',
-      message: 'Contour base mode ignores open subpaths',
-    });
-  }
-  if (closed.length === 0) return [];
-  const filled = unionRings(closed.map((p) => p.points.map(([x, y]) => ({ x, y }))));
-  return base.contourOffset > 0 ? outsetFaces(filled, base.contourOffset) : filled;
-}
-
 function build(request: BuildRequest): {
   base: Shape3D;
   frame: Shape3D | null;
@@ -260,22 +222,8 @@ function build(request: BuildRequest): {
     baseShape = safeCut(baseShape, grooveTool, warnings, 'the frame groove');
   }
 
-  const channelWidth =
-    base.channelWidthMode === 'auto'
-      ? tape.width + tape.channelClearance * 2
-      : base.channelWidth;
-  const channelFaces: FacePoly[] = [];
-  for (const path of paths) {
-    if (path.points.length < 2) continue;
-    channelFaces.push(
-      ...strokePath(
-        path.points.map(([x, y]) => ({ x, y })),
-        channelWidth,
-        path.closed,
-        'butt',
-      ),
-    );
-  }
+  const channelWidth = channelWidthFor(base, tape);
+  const channelFaces = buildChannelFaces(paths, channelWidth);
   let channelTool: Shape3D | null = null;
   if (channelFaces.length > 0) {
     channelTool = extrudeFaces(

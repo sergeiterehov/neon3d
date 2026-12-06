@@ -1,6 +1,17 @@
 import { create } from 'zustand';
+import type { Vec2 } from '../types/project';
 
-export type Tool = 'select' | 'pen' | 'pan';
+export type Tool = 'select' | 'pen' | 'arc' | 'pan';
+export type EditorMode = '2d' | '3d';
+
+export interface ArcState {
+  start: Vec2 | null;
+  end: Vec2 | null;
+  cursor: Vec2 | null;
+  appendId: string | null;
+}
+
+const emptyArc = (): ArcState => ({ start: null, end: null, cursor: null, appendId: null });
 export type CameraView = 'front' | 'top' | 'iso';
 export type DisplayMode = 'solid' | 'ghost' | 'hidden';
 
@@ -13,10 +24,14 @@ export interface ShowFlags {
   path: boolean;
   cutMarks: boolean;
   holes: boolean;
+  baseContour: boolean;
+  channelContour: boolean;
 }
 
 interface UIStore {
+  mode: EditorMode;
   tool: Tool;
+  arc: ArcState;
   view: CameraView;
   viewRequest: number;
   ortho: boolean;
@@ -24,6 +39,8 @@ interface UIStore {
   baseDisplay: DisplayMode;
   frameDisplay: DisplayMode;
   showEdges: boolean;
+  modelOpacity: number;
+  overlayOpacity: number;
   explode: number;
   snapGrid: boolean;
   snapAngle: boolean;
@@ -33,7 +50,12 @@ interface UIStore {
   savedAt: number | null;
   hint: string | null;
   zoom: number;
+  setMode: (mode: EditorMode) => void;
   setTool: (tool: Tool) => void;
+  setArc: (patch: Partial<ArcState>) => void;
+  resetArc: () => void;
+  setModelOpacity: (value: number) => void;
+  setOverlayOpacity: (value: number) => void;
   setView: (view: CameraView) => void;
   setOrtho: (ortho: boolean) => void;
   toggleShow: (key: keyof ShowFlags) => void;
@@ -53,7 +75,9 @@ interface UIStore {
 }
 
 export const useUIStore = create<UIStore>()((set) => ({
+  mode: '3d',
   tool: 'select',
+  arc: emptyArc(),
   view: 'front',
   viewRequest: 0,
   ortho: true,
@@ -66,10 +90,14 @@ export const useUIStore = create<UIStore>()((set) => ({
     path: true,
     cutMarks: true,
     holes: true,
+    baseContour: true,
+    channelContour: true,
   },
   baseDisplay: 'solid',
   frameDisplay: 'solid',
   showEdges: true,
+  modelOpacity: 1,
+  overlayOpacity: 0.9,
   explode: 0,
   snapGrid: true,
   snapAngle: true,
@@ -79,7 +107,18 @@ export const useUIStore = create<UIStore>()((set) => ({
   savedAt: null,
   hint: null,
   zoom: 1,
-  setTool: (tool) => set({ tool }),
+  setMode: (mode) =>
+    set((state) => ({
+      mode,
+      ...(mode === '2d'
+        ? { view: 'front' as CameraView, viewRequest: state.viewRequest + 1, ortho: true }
+        : {}),
+    })),
+  setTool: (tool) => set({ tool, arc: emptyArc() }),
+  setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
+  resetArc: () => set({ arc: emptyArc() }),
+  setModelOpacity: (modelOpacity) => set({ modelOpacity }),
+  setOverlayOpacity: (overlayOpacity) => set({ overlayOpacity }),
   setView: (view) => set((state) => ({ view, viewRequest: state.viewRequest + 1 })),
   setOrtho: (ortho) => set({ ortho }),
   toggleShow: (key) =>
