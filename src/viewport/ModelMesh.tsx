@@ -1,0 +1,76 @@
+import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import type { MeshData } from '../types/project';
+import type { DisplayMode } from '../store/uiStore';
+
+interface ModelMeshProps {
+  data?: MeshData;
+  color: string;
+  edgeColor: string;
+  display: DisplayMode;
+  offsetZ?: number;
+  showEdges: boolean;
+}
+
+export function ModelMesh({ data, color, edgeColor, display, offsetZ = 0, showEdges }: ModelMeshProps) {
+  const geometry = useMemo(() => {
+    if (!data) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    if (data.normals.length === data.positions.length) {
+      geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    }
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    if (data.normals.length !== data.positions.length) geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }, [data]);
+
+  const edges = useMemo(() => {
+    if (!data?.edges || data.edges.length === 0) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.edges, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  }, [data]);
+
+  useEffect(
+    () => () => {
+      geometry?.dispose();
+      edges?.dispose();
+    },
+    [geometry, edges],
+  );
+
+  if (!data || !geometry || display === 'hidden') return null;
+  const ghost = display === 'ghost';
+
+  return (
+    <group position={[0, 0, offsetZ]}>
+      <mesh geometry={geometry} renderOrder={ghost ? 4 : 2}>
+        <meshStandardMaterial
+          color={color}
+          metalness={0.12}
+          roughness={0.62}
+          side={THREE.DoubleSide}
+          transparent={ghost}
+          opacity={ghost ? 0.22 : 1}
+          depthWrite={!ghost}
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+        />
+      </mesh>
+      {showEdges && edges ? (
+        <lineSegments geometry={edges} renderOrder={ghost ? 5 : 3}>
+          <lineBasicMaterial
+            color={edgeColor}
+            transparent
+            opacity={ghost ? 0.8 : 0.45}
+            depthTest={!ghost}
+          />
+        </lineSegments>
+      ) : null}
+    </group>
+  );
+}

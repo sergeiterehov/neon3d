@@ -1,0 +1,104 @@
+import { Badge, Button, Group, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
+import { IconTrash, IconVectorBezier2 } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { SectionCard } from '../SectionCard';
+import { NumberField } from '../NumberField';
+import { useProjectStore } from '../../store/projectStore';
+
+export function NodeSection() {
+  const { t } = useTranslation();
+  const doc = useProjectStore((state) => state.doc);
+  const selection = useProjectStore((state) => state.selection);
+  const setNodePosition = useProjectStore((state) => state.setNodePosition);
+  const setNodeSmooth = useProjectStore((state) => state.setNodeSmooth);
+  const deleteNodeAt = useProjectStore((state) => state.deleteNodeAt);
+  const toggleClosed = useProjectStore((state) => state.toggleClosed);
+  const reverse = useProjectStore((state) => state.reverse);
+
+  const subpathIndex = selection
+    ? doc.subpaths.findIndex((sp) => sp.id === selection.subpathId)
+    : -1;
+  const subpath = subpathIndex >= 0 ? doc.subpaths[subpathIndex] : null;
+  const node = selection && subpath ? subpath.nodes[selection.nodeIndex] : null;
+
+  return (
+    <SectionCard title={t('sections.node')} icon={<IconVectorBezier2 size={13} />}>
+      {!node || !subpath || !selection ? (
+        <Text size="xs" c="dimmed">
+          {t('node.noSelection')}
+        </Text>
+      ) : (
+        <Stack gap="xs">
+          <Group justify="space-between">
+            <Badge size="xs" variant="light">
+              {t('node.subpath')} {subpathIndex + 1}
+            </Badge>
+            <Text size="xs" c="dimmed" className="mono">
+              {t('node.index')} {selection.nodeIndex + 1} / {subpath.nodes.length}
+            </Text>
+          </Group>
+          <Group grow gap="xs">
+            <NumberField
+              label={t('node.x')}
+              value={node.x}
+              min={-100000}
+              max={100000}
+              step={0.5}
+              precision={2}
+              suffix=" mm"
+              onChange={(value) =>
+                setNodePosition(selection.subpathId, selection.nodeIndex, value, node.y, true)
+              }
+            />
+            <NumberField
+              label={t('node.y')}
+              value={node.y}
+              min={-100000}
+              max={100000}
+              step={0.5}
+              precision={2}
+              suffix=" mm"
+              onChange={(value) =>
+                setNodePosition(selection.subpathId, selection.nodeIndex, node.x, value, true)
+              }
+            />
+          </Group>
+          <SegmentedControl
+            size="xs"
+            fullWidth
+            value={node.smooth ? 'smooth' : 'corner'}
+            onChange={(value) =>
+              setNodeSmooth(selection.subpathId, selection.nodeIndex, value === 'smooth')
+            }
+            data={[
+              { value: 'corner', label: t('node.corner') },
+              { value: 'smooth', label: t('node.smooth') },
+            ]}
+          />
+          <Group grow gap={4}>
+            <Button
+              size="compact-xs"
+              variant="light"
+              color="red"
+              leftSection={<IconTrash size={13} />}
+              onClick={() => deleteNodeAt(selection.subpathId, selection.nodeIndex)}
+            >
+              {t('node.delete')}
+            </Button>
+            <Button size="compact-xs" variant="light" onClick={() => toggleClosed(subpath.id)}>
+              {subpath.closed ? t('path.openPath') : t('path.closePath')}
+            </Button>
+            <Button size="compact-xs" variant="light" onClick={() => reverse(subpath.id)}>
+              {t('path.reverse')}
+            </Button>
+          </Group>
+          <Paper p={5} radius="sm" style={{ background: 'var(--mantine-color-default-hover)' }}>
+            <Text size="xs" c="dimmed">
+              {t('path.editHint')}
+            </Text>
+          </Paper>
+        </Stack>
+      )}
+    </SectionCard>
+  );
+}

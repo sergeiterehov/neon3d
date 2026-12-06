@@ -1,0 +1,50 @@
+import type {
+  BaseSettings,
+  BuildHole,
+  BuildWarning,
+  FrameSettings,
+  MeshData,
+  ModelStats,
+  TapeSettings,
+  WorkAreaSettings,
+} from '../types/project';
+
+export interface BuildPath {
+  id: string;
+  closed: boolean;
+  points: [number, number][];
+}
+
+export interface BuildRequest {
+  workArea: WorkAreaSettings;
+  base: BaseSettings;
+  tape: TapeSettings;
+  frame: FrameSettings;
+  paths: BuildPath[];
+  holes: BuildHole[];
+}
+
+export interface BuildPayload {
+  base?: MeshData;
+  frame?: MeshData;
+  stats?: ModelStats;
+  warnings: BuildWarning[];
+}
+
+export type WorkerRequest =
+  | { type: 'init' }
+  | { type: 'build'; requestId: number; request: BuildRequest }
+  | {
+      type: 'export';
+      requestId: number;
+      part: 'base' | 'frame' | 'assembly';
+      format: 'step' | 'stl';
+      tolerance?: number;
+    };
+
+export type WorkerResponse =
+  | { type: 'ready' }
+  | { type: 'build-result'; requestId: number; payload: BuildPayload }
+  | { type: 'build-error'; requestId: number; message: string }
+  | { type: 'export-result'; requestId: number; buffer: ArrayBuffer }
+  | { type: 'export-error'; requestId: number; message: string };

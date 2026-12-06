@@ -1,0 +1,150 @@
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+/**
+ * Node of a subpath. Handles are absolute coordinates. A segment between two
+ * nodes is a cubic Bezier that uses the outgoing handle of the first node and
+ * the incoming handle of the second one. Missing handles mean a straight line.
+ */
+export interface PathNode extends Vec2 {
+  in?: Vec2;
+  out?: Vec2;
+  smooth?: boolean;
+}
+
+export type HoleMode = 'both' | 'start';
+export type SubpathHoleMode = 'start' | 'end' | 'both';
+
+export interface Subpath {
+  id: string;
+  nodes: PathNode[];
+  closed: boolean;
+  /** Phase of the cut grid for closed loops, mm from the subpath start. */
+  seamOffset: number;
+  /** Overrides the global hole template for open subpaths. */
+  holeMode?: SubpathHoleMode;
+}
+
+export type BaseMethod = 'rect' | 'stroke' | 'contour';
+
+export interface WorkAreaSettings {
+  width: number;
+  height: number;
+  lockAspect: boolean;
+  gridStep: number;
+}
+
+export interface ReferenceSettings {
+  dataUrl?: string;
+  fileName?: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  opacity: number;
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  visible: boolean;
+}
+
+export interface TapeSettings {
+  width: number;
+  height: number;
+  cutPitch: number;
+  holeDiameter: number;
+  /** Radial clearance between the strip and the channel walls, mm per side. */
+  channelClearance: number;
+  defaultHoleMode: HoleMode;
+  snapTolerance: number;
+}
+
+export interface BaseSettings {
+  method: BaseMethod;
+  thickness: number;
+  followWorkArea: boolean;
+  rectWidth: number;
+  rectHeight: number;
+  rectRadius: number;
+  strokeWidth: number;
+  contourOffset: number;
+  channelWidthMode: 'auto' | 'manual';
+  channelWidth: number;
+  channelDepth: number;
+}
+
+export interface FrameSettings {
+  enabled: boolean;
+  thickness: number;
+  /** How far the frame extends behind the back face of the base, mm. */
+  depth: number;
+  /** Lip left on the base between its outer edge and the glue groove, mm. */
+  edgeLip: number;
+  /** Depth of the glue groove / frame tongue, mm. */
+  lapDepth: number;
+  glueGap: number;
+  cableHoleEnabled: boolean;
+  cableHoleDiameter: number;
+  /** Position along the outer boundary, 0..1. */
+  cableHolePosition: number;
+}
+
+export interface ProjectDoc {
+  schemaVersion: 1;
+  name: string;
+  units: 'mm';
+  workArea: WorkAreaSettings;
+  reference: ReferenceSettings;
+  tape: TapeSettings;
+  base: BaseSettings;
+  frame: FrameSettings;
+  subpaths: Subpath[];
+}
+
+export interface BuildHole {
+  subpathId: string;
+  x: number;
+  y: number;
+  /** Position along the subpath, mm. */
+  at: number;
+}
+
+export interface Bounds2 {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export interface ModelStats {
+  baseVolume: number;
+  frameVolume: number;
+  baseArea: number;
+  innerArea: number;
+  cavityVolume: number;
+  bbox: { min: [number, number, number]; max: [number, number, number] };
+  triangles: number;
+  buildMs: number;
+}
+
+export interface BuildWarning {
+  code: string;
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+}
+
+export interface MeshData {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  edges?: Float32Array;
+}
+
+export interface BuildResult {
+  requestId: number;
+  base?: MeshData;
+  frame?: MeshData;
+  holes: BuildHole[];
+  stats?: ModelStats;
+  warnings: BuildWarning[];
+}

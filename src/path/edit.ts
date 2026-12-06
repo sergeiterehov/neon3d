@@ -1,0 +1,218 @@
+import type { PathNode, Subpath, Vec2 } from '../types/project';
+import {
+  boundsOfSubpaths,
+  dist,
+  EPS,
+  flattenSubpath,
+  nearestOnSubpath,
+  segmentsOf,
+  splitCubic,
+} from './segments';
+
+export function setNodePosition(subpath: Subpath, index: number, x: number, y: number): Subpath {
+  const node = subpath.nodes[index];
+  if (!node) return subpath;
+  const dx = x - node.x;
+  const dy = y - node.y;
+  const nodes = subpath.nodes.slice();
+  nodes[index] = {
+    ...node,
+    x,
+    y,
+    in: node.in ? { x: node.in.x + dx, y: node.in.y + dy } : undefined,
+    out: node.out ? { x: node.out.x + dx, y: node.out.y + dy } : undefined,
+  };
+  return { ...subpath, nodes };
+}
+
+export function setNodeHandle(
+  subpath: Subpath,
+  index: number,
+  which: 'in' | 'out',
+  point: Vec2,
+): Subpath {
+  const node = subpath.nodes[index];
+  if (!node) return subpath;
+  const nodes = subpath.nodes.slice();
+  const isStraight = dist(point, node) < 0.05;
+  const next: PathNode = { ...node };
+  if (isStraight) {
+    if (which === 'in') next.in = undefined;
+    else next.out = undefined;
+  } else {
+    next[which] = { x: point.x, y: point.y };
+    if (next.smooth) {
+      const other = which === 'in' ? 'out' : 'in';
+      const mirrored = { x: node.x * 2 - point.x, y: node.y * 2 - point.y };
+      if (next[other] && dist(next[other], node) > EPS) {
+        next[other] = mirrored;
+      }
+    }
+  }
+  nodes[index] = next;
+  return { ...subpath, nodes };
+}
+
+export function makeCorner(subpath: Subpath, index: number): Subpath {
+  const nodes = subpath.nodes.slice();
+  const node = nodes[index];
+  if (!node) return subpath;
+  nodes[index] = { ...node, smooth: false };
+  return { ...subpath, nodes };
+}
+
+export function makeSmooth(subpath: Subpath, index: number): Subpath {
+  const nodes = subpath.nodes.slice();
+  const node = nodes[index];
+  if (!node) return subpath;
+  const next: PathNode = { ...node, smooth: true };
+  if (next.in && !next.out) {
+    next.out = { x: node.x * 2 - next.in.x, y: node.y * 2 - next.in.y };
+  } else if (next.out && !next.in) {
+    next.in = { x: node.x * 2 - next.out.x, y: node.y * 2 - next.out.y };
+  } else if (!next.in && !next.out) {
+    const nodesRef = subpath.nodes;
+    const n = nodesRef.length;
+    const prev = nodesRef[(index - 1 + n) % n] ?? node;
+    const follow = nodesRef[(index + 1) % n] ?? node;
+    const dir = { x: follow.x - prev.x, y: follow.y - prev.y };
+    const len = Math.hypot(dir.x, dir.y) || 1;
+    const k = Math.min(dist(node, prev), dist(node, follow)) * 0.25 || 5;
+    next.in = { x: node.x - (dir.x / len) * k, y: node.y - (dir.y / len) * k };
+    next.out = { x: node.x + (dir.x / len) * k, y: node.y + (dir.y / len) * k };
+  }
+  nodes[index] = next;
+  return { ...subpath, nodes };
+}
+
+export function splitSegment(subpath: Subpath, segmentIndex: number, t: number): Subpath {
+  const segs = segmentsOf(subpath);
+  const seg = segs[segmentIndex];
+  if (!seg) return subpath;
+  const clamped = Math.max(0.001, Math.min(0.999, t));
+  const split = splitCubic(seg, clamped);
+  const nodes = subpath.nodes.slice();
+  const a = { ...nodes[seg.index] };
+  const b = { ...nodes[seg.nextIndex] };
+  if (!seg.isLine) {
+    a.out = { x: split.left.c1.x, y: split.left.c1.y };
+    b.in = { x: split.right.c2.x, y: split.right.c2.y };
+  }
+  const newNode: PathNode = {
+    x: split.point.x,
+    y: split.point.y,
+    in: seg.isLine ? undefined : { x: split.right.c1.x, y: split.right.c1.y },
+    out: seg.isLine ? undefined : { x: split.left.c2.x, y: split.left.c2.y },
+    smooth: !seg.isLine,
+  };
+  nodes[seg.index] = a;
+  nodes[seg.nextIndex] = b;
+  if (subpath.closed && seg.index === subpath.nodes.length - 1) {
+    nodes.push(newNode);
+  } else {
+    nodes.splice(seg.index + 1, 0, newNode);
+  }
+  return { ...subpath, nodes };
+}
+
+export function insertNodeAtPoint(subpath: Subpath, point: Vec2): { subpath: Subpath; index: number } | null {
+  const nearest = nearestOnSubpath(subpath, point);
+  if (!nearest) return null;
+  const next = splitSegment(subpath, nearest.seg, nearest.t);
+  if (next === subpath) return null;
+  const inserted = next.nodes.findIndex(
+    (node) => Math.abs(node.x - nearest.point.x) < 1e-6 && Math.abs(node.y - nearest.point.y) < 1e-6,
+  );
+  return { subpath: next, index: inserted >= 0 ? inserted : 0 };
+}
+
+export function deleteNode(subpath: Subpath, index: number): Subpath | null {
+  if (subpath.nodes.length <= 2) return null;
+  const nodes = subpath.nodes.slice();
+  nodes.splice(index, 1);
+  return { ...subpath, nodes };
+}
+
+export function reverseSubpath(subpath: Subpath): Subpath {
+  const nodes = subpath.nodes
+    .slice()
+    .reverse()
+    .map((node) => ({
+      ...node,
+      in: node.out ? { ...node.out } : undefined,
+      out: node.in ? { ...node.in } : undefined,
+    }));
+  return { ...subpath, nodes, seamOffset: 0 };
+}
+
+export function setSubpathClosed(subpath: Subpath, closed: boolean): Subpath {
+  if (!closed) return { ...subpath, closed: false };
+  if (subpath.nodes.length < 2) return subpath;
+  const nodes = subpath.nodes.slice();
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  if (nodes.length > 2 && dist(first, last) < 1e-6) {
+    nodes[0] = { ...first, in: last.in ?? first.in };
+    nodes.pop();
+  }
+  return { ...subpath, closed: true, nodes };
+}
+
+export function translateSubpath(subpath: Subpath, dx: number, dy: number): Subpath {
+  return {
+    ...subpath,
+    nodes: subpath.nodes.map((node) => ({
+      ...node,
+      x: node.x + dx,
+      y: node.y + dy,
+      in: node.in ? { x: node.in.x + dx, y: node.in.y + dy } : undefined,
+      out: node.out ? { x: node.out.x + dx, y: node.out.y + dy } : undefined,
+    })),
+  };
+}
+
+export function scaleSubpath(subpath: Subpath, factor: number, center: Vec2): Subpath {
+  const transform = (p: Vec2): Vec2 => ({
+    x: center.x + (p.x - center.x) * factor,
+    y: center.y + (p.y - center.y) * factor,
+  });
+  return {
+    ...subpath,
+    nodes: subpath.nodes.map((node) => ({
+      ...transform(node),
+      in: node.in ? transform(node.in) : undefined,
+      out: node.out ? transform(node.out) : undefined,
+      smooth: node.smooth,
+    })),
+  };
+}
+
+export function fitSubpathsToArea(
+  subpaths: Subpath[],
+  width: number,
+  height: number,
+  margin = 0.04,
+): Subpath[] {
+  const bounds = boundsOfSubpaths(subpaths);
+  if (!bounds) return subpaths;
+  const bw = Math.max(bounds.maxX - bounds.minX, 1e-6);
+  const bh = Math.max(bounds.maxY - bounds.minY, 1e-6);
+  const factor = Math.min((width * (1 - margin * 2)) / bw, (height * (1 - margin * 2)) / bh);
+  if (!Number.isFinite(factor) || factor <= 0) return subpaths;
+  const center = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+  const scaled = subpaths.map((sp) => scaleSubpath(sp, factor, center));
+  const newBounds = boundsOfSubpaths(scaled);
+  if (!newBounds) return subpaths;
+  const dx = (newBounds.minX + newBounds.maxX) / 2;
+  const dy = (newBounds.minY + newBounds.maxY) / 2;
+  return scaled.map((sp) => translateSubpath(sp, -dx, -dy));
+}
+
+export function scaleSubpathToLength(subpath: Subpath, targetLength: number): Subpath {
+  const length = flattenSubpath(subpath).length;
+  if (length < EPS || targetLength <= 0) return subpath;
+  const bounds = boundsOfSubpaths([subpath]);
+  if (!bounds) return subpath;
+  const center = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+  return scaleSubpath(subpath, targetLength / length, center);
+}

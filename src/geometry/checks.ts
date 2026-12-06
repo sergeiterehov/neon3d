@@ -1,0 +1,148 @@
+import type { BuildHole, BuildWarning, ProjectDoc, Subpath } from '../types/project';
+import { boundsOfSubpaths, flattenSubpath, nearestOnSubpath } from '../path/segments';
+import type { StripMetrics } from '../path/strip';
+
+function pointInRing(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+    const a = points[i];
+    const b = points[j];
+    if (
+      a.y > p.y !== b.y > p.y &&
+      p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y || 1e-12) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distanceToPaths(subpaths: Subpath[], point: { x: number; y: number }): number {
+  let best = Infinity;
+  for (const subpath of subpaths) {
+    const nearest = nearestOnSubpath(subpath, point);
+    if (nearest && nearest.distance < best) best = nearest.distance;
+  }
+  return best;
+}
+
+export interface CheckBundle {
+  warnings: BuildWarning[];
+  holes: BuildHole[];
+  metrics: StripMetrics[];
+}
+
+export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: StripMetrics[]): BuildWarning[] {
+  const warnings: BuildWarning[] = [];
+  const add = (code: string, severity: BuildWarning['severity'], message: string) => {
+    warnings.push({ code, severity, message });
+  };
+  const channelWidth =
+    doc.base.channelWidthMode === 'auto'
+      ? doc.tape.width + doc.tape.channelClearance * 2
+      : doc.base.channelWidth;
+
+  if (doc.subpaths.length === 0) {
+    add('noPath', 'warning', 'No path. Add an SVG path or draw one.');
+    return warnings;
+  }
+  for (const subpath of doc.subpaths) {
+    if (subpath.nodes.length < 2) add('emptyPath', 'error', 'A subpath has no drawable segments.');
+  }
+  if (doc.base.method === 'contour' && doc.subpaths.some((sp) => !sp.closed)) {
+    add('openContourIgnored', 'warning', 'Contour base ignores open subpaths.');
+  }
+  if (doc.base.method === 'stroke') {
+    const wall = (doc.base.strokeWidth - channelWidth) / 2;
+    if (wall <= 0) {
+      add('channelTooWide', 'error', 'Channel is wider than the base band.');
+    } else if (doc.frame.enabled && wall < doc.frame.thickness + 1) {
+      add('channelTooWide', 'warning', 'The channel leaves very little material near the frame walls.');
+    }
+  }
+  if (doc.base.thickness - doc.base.channelDepth < 1.2) {
+    add('thinBottom', 'warning', 'Less than 1.2 mm of material is left under the channel.');
+  }
+  if (doc.tape.holeDiameter > channelWidth + 1e-6) {
+    add('holeTooBig', 'warning', 'The wire hole is wider than the LED channel.');
+  }
+  if (doc.tape.holeDiameter > 0) {
+    for (const hole of holes) {
+      let outside = false;
+      let inGroove = false;
+      if (doc.base.method === 'rect') {
+        const width = doc.base.followWorkArea ? doc.workArea.width : doc.base.rectWidth;
+        const height = doc.base.followWorkArea ? doc.workArea.height : doc.base.rectHeight;
+        outside = Math.abs(hole.x) > width / 2 || Math.abs(hole.y) > height / 2;
+        const edgeDistance = Math.min(width / 2 - Math.abs(hole.x), height / 2 - Math.abs(hole.y));
+        inGroove = doc.frame.enabled && edgeDistance < doc.frame.edgeLip + doc.frame.thickness;
+      } else if (doc.base.method === 'stroke') {
+        const distance = distanceToPaths(doc.subpaths, hole);
+        outside = distance > doc.base.strokeWidth / 2;
+        inGroove =
+          doc.frame.enabled &&
+          doc.base.strokeWidth / 2 - distance < doc.frame.edgeLip + doc.frame.thickness;
+      } else {
+        const closed = doc.subpaths.filter((sp) => sp.closed);
+        outside =
+          closed.length > 0 &&
+          !closed.some((sp) => pointInRing(flattenSubpath(sp).points, hole));
+      }
+      if (outside) add('holeOutside', 'warning', `Wire hole at ${hole.x.toFixed(1)}, ${hole.y.toFixed(1)} is outside the base.`);
+      if (inGroove) add('holeInGroove', 'warning', 'A wire hole intersects the frame glue groove.');
+    }
+  }
+
+  for (let i = 0; i < doc.subpaths.length; i += 1) {
+    const subpath = doc.subpaths[i];
+    const strip = metrics[i];
+    if (!strip || strip.length < 1e-6) continue;
+    if (!strip.fits) {
+      add(
+        'notMultiple',
+        'warning',
+        `Subpath ${i + 1}: length ${strip.length.toFixed(2)} mm is not a multiple of ${strip.pitch} mm (Δ ${strip.remainder.toFixed(2)} mm).`,
+      );
+    }
+    for (const mark of strip.marks) {
+      for (const bend of strip.bends) {
+        let d = Math.abs(mark.at - bend.at);
+        if (subpath.closed) d = Math.min(d, strip.length - d);
+        if (d < 5) {
+          add('cutNearBend', 'warning', `A cut mark is ${d.toFixed(1)} mm from a bend.`);
+          break;
+        }
+      }
+    }
+  }
+
+  const bounds = boundsOfSubpaths(doc.subpaths);
+  if (bounds) {
+    const pad = doc.base.method === 'stroke' ? doc.base.strokeWidth / 2 : doc.base.contourOffset;
+    const halfW = doc.workArea.width / 2;
+    const halfH = doc.workArea.height / 2;
+    if (
+      bounds.minX - pad < -halfW - 0.01 ||
+      bounds.maxX + pad > halfW + 0.01 ||
+      bounds.minY - pad < -halfH - 0.01 ||
+      bounds.maxY + pad > halfH + 0.01
+    ) {
+      add('outsideArea', 'info', 'The path or base extends outside the work area.');
+    }
+  }
+  if (!doc.frame.enabled) {
+    add('frameOff', 'info', 'Frame is disabled; there is no wiring cavity.');
+  } else {
+    const innerWidth = doc.workArea.width - 2 * (doc.frame.edgeLip + doc.frame.thickness);
+    const innerHeight = doc.workArea.height - 2 * (doc.frame.edgeLip + doc.frame.thickness);
+    if (Math.min(innerWidth, innerHeight) < 40) {
+      add('cavitySmall', 'info', 'The frame cavity is small; check that the power supply fits.');
+    }
+  }
+  const unique = new Map<string, BuildWarning>();
+  for (const warning of warnings) {
+    const key = `${warning.code}:${warning.message}`;
+    if (!unique.has(key)) unique.set(key, warning);
+  }
+  return Array.from(unique.values());
+}

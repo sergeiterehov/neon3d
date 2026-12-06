@@ -1,0 +1,215 @@
+import { Divider, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
+import { IconLayoutBoard } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { SectionCard } from '../SectionCard';
+import { NumberField } from '../NumberField';
+import { ProfileDiagram } from './ProfileDiagram';
+import { useProjectStore } from '../../store/projectStore';
+
+export function BaseSection() {
+  const { t } = useTranslation();
+  const doc = useProjectStore((state) => state.doc);
+  const commit = useProjectStore((state) => state.commit);
+  const base = doc.base;
+  const autoChannel = doc.tape.width + doc.tape.channelClearance * 2;
+  const channelWidth = base.channelWidthMode === 'auto' ? autoChannel : base.channelWidth;
+
+  return (
+    <SectionCard title={t('sections.base')} icon={<IconLayoutBoard size={13} />}>
+      <SegmentedControl
+        size="xs"
+        fullWidth
+        value={base.method}
+        onChange={(value) =>
+          commit((draft) => {
+            draft.base.method = value as 'rect' | 'stroke' | 'contour';
+          })
+        }
+        data={[
+          { value: 'rect', label: t('base.rect') },
+          { value: 'stroke', label: t('base.stroke') },
+          { value: 'contour', label: t('base.contour') },
+        ]}
+      />
+      <Text size="xs" c="dimmed" lh={1.35}>
+        {t(`base.methodHint.${base.method}`)}
+      </Text>
+      <NumberField
+        label={t('base.thickness')}
+        value={base.thickness}
+        min={1}
+        max={60}
+        step={0.5}
+        precision={1}
+        suffix=" mm"
+        onChange={(value) =>
+          commit((draft) => {
+            draft.base.thickness = value;
+          })
+        }
+      />
+      {base.method === 'rect' ? (
+        <>
+          <Switch
+            size="xs"
+            label={t('base.followWorkArea')}
+            checked={base.followWorkArea}
+            onChange={(event) =>
+              commit((draft) => {
+                draft.base.followWorkArea = event.currentTarget.checked;
+              })
+            }
+          />
+          <Group grow gap="xs">
+            <NumberField
+              label={t('base.rectWidth')}
+              value={base.followWorkArea ? doc.workArea.width : base.rectWidth}
+              min={10}
+              max={20000}
+              step={10}
+              precision={1}
+              suffix=" mm"
+              disabled={base.followWorkArea}
+              onChange={(value) =>
+                commit((draft) => {
+                  draft.base.rectWidth = value;
+                })
+              }
+            />
+            <NumberField
+              label={t('base.rectHeight')}
+              value={base.followWorkArea ? doc.workArea.height : base.rectHeight}
+              min={10}
+              max={20000}
+              step={10}
+              precision={1}
+              suffix=" mm"
+              disabled={base.followWorkArea}
+              onChange={(value) =>
+                commit((draft) => {
+                  draft.base.rectHeight = value;
+                })
+              }
+            />
+          </Group>
+          <NumberField
+            label={t('base.cornerRadius')}
+            value={base.rectRadius}
+            min={0}
+            max={200}
+            step={1}
+            precision={1}
+            suffix=" mm"
+            onChange={(value) =>
+              commit((draft) => {
+                draft.base.rectRadius = value;
+              })
+            }
+          />
+        </>
+      ) : null}
+      {base.method === 'stroke' ? (
+        <NumberField
+          label={t('base.strokeWidth')}
+          value={base.strokeWidth}
+          min={2}
+          max={200}
+          step={1}
+          precision={1}
+          suffix=" mm"
+          onChange={(value) =>
+            commit((draft) => {
+              draft.base.strokeWidth = value;
+            })
+          }
+        />
+      ) : null}
+      {base.method === 'contour' ? (
+        <NumberField
+          label={t('base.contourOffset')}
+          value={base.contourOffset}
+          min={0}
+          max={50}
+          step={0.5}
+          precision={1}
+          suffix=" mm"
+          onChange={(value) =>
+            commit((draft) => {
+              draft.base.contourOffset = value;
+            })
+          }
+        />
+      ) : null}
+      <Divider
+        label={
+          <Text fz={10} c="dimmed" fw={600}>
+            {t('base.channelMode')}
+          </Text>
+        }
+        labelPosition="left"
+      />
+      <SegmentedControl
+        size="xs"
+        fullWidth
+        value={base.channelWidthMode}
+        onChange={(value) =>
+          commit((draft) => {
+            draft.base.channelWidthMode = value as 'auto' | 'manual';
+            if (value === 'manual') {
+              draft.base.channelWidth = draft.tape.width + draft.tape.channelClearance * 2;
+            }
+          })
+        }
+        data={[
+          { value: 'auto', label: t('base.channelAuto') },
+          { value: 'manual', label: t('base.channelManual') },
+        ]}
+      />
+      <Group grow gap="xs">
+        <NumberField
+          label={t('base.channelWidth')}
+          value={channelWidth}
+          min={1}
+          max={100}
+          step={0.1}
+          precision={2}
+          suffix=" mm"
+          disabled={base.channelWidthMode === 'auto'}
+          onChange={(value) =>
+            commit((draft) => {
+              draft.base.channelWidth = value;
+            })
+          }
+        />
+        <NumberField
+          label={t('base.channelDepth')}
+          value={base.channelDepth}
+          min={0.2}
+          max={40}
+          step={0.1}
+          precision={2}
+          suffix=" mm"
+          onChange={(value) =>
+            commit((draft) => {
+              draft.base.channelDepth = value;
+            })
+          }
+        />
+      </Group>
+      <Stack gap={4} mt={2}>
+        <Divider
+          label={
+            <Text fz={10} c="dimmed" fw={600}>
+              {t('sections.profile')}
+            </Text>
+          }
+          labelPosition="left"
+        />
+        <ProfileDiagram />
+        <Text fz={10} c="dimmed">
+          {t('profile.hint')}
+        </Text>
+      </Stack>
+    </SectionCard>
+  );
+}

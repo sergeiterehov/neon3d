@@ -1,0 +1,82 @@
+import { useMemo } from 'react';
+import { Box, Group, Text } from '@mantine/core';
+import { useTranslation } from 'react-i18next';
+import { useProjectStore } from '../store/projectStore';
+import { useUIStore } from '../store/uiStore';
+import { useModelStore } from '../store/modelStore';
+import { computeStripMetrics } from '../path/strip';
+import { totalLength } from '../path/segments';
+
+export function StatusBar() {
+  const { t } = useTranslation();
+  const doc = useProjectStore((state) => state.doc);
+  const activeId = useProjectStore((state) => state.activeSubpathId);
+  const cursor = useUIStore((state) => state.cursor);
+  const zoom = useUIStore((state) => state.zoom);
+  const savedAt = useUIStore((state) => state.savedAt);
+  const building = useModelStore((state) => state.building);
+  const occtReady = useModelStore((state) => state.occtReady);
+  const error = useModelStore((state) => state.error);
+  const buildMs = useModelStore((state) => state.lastBuildMs);
+
+  const length = useMemo(() => totalLength(doc.subpaths), [doc.subpaths]);
+  const active = useMemo(() => {
+    const subpath = doc.subpaths.find((sp) => sp.id === activeId) ?? doc.subpaths[0];
+    if (!subpath) return null;
+    return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
+  }, [doc.subpaths, doc.tape.cutPitch, activeId]);
+
+  const dotColor = error
+    ? 'var(--mantine-color-red-5)'
+    : !occtReady || building
+      ? 'var(--mantine-color-yellow-5)'
+      : 'var(--mantine-color-teal-5)';
+
+  return (
+    <div className="statusbar">
+      <Group gap={6} wrap="nowrap">
+        <Box w={7} h={7} style={{ borderRadius: 999, background: dotColor }} />
+        <Text size="xs" c="dimmed">
+          {error
+            ? t('model.failed')
+            : !occtReady
+              ? t('status.occtLoading')
+              : building
+                ? t('model.building')
+                : t('status.occtReady')}
+        </Text>
+        {!building && !error && buildMs ? (
+          <Text size="xs" c="dimmed" className="mono">
+            · {Math.round(buildMs)} ms
+          </Text>
+        ) : null}
+      </Group>
+      <span className="sep" />
+      <Text size="xs" c="dimmed" className="mono">
+        {t('status.cursor')}: {cursor ? `${cursor.x.toFixed(2)}, ${cursor.y.toFixed(2)}` : '—'}{' '}
+        {t('units.mm')}
+      </Text>
+      <span className="sep" />
+      <Text size="xs" c="dimmed" className="mono">
+        {t('status.totalLength')}: {length.toFixed(1)} {t('units.mm')}
+      </Text>
+      {active ? (
+        <>
+          <span className="sep" />
+          <Text size="xs" c={active.fits ? 'teal.4' : 'orange.4'} className="mono">
+            {t('status.delta')}: {Math.abs(active.remainder) < 0.005 ? '0.00' : `${active.remainder > 0 ? '+' : ''}${active.remainder.toFixed(2)}`}{' '}
+            {t('units.mm')}
+          </Text>
+        </>
+      ) : null}
+      <Box style={{ flex: 1 }} />
+      <Text size="xs" c="dimmed" className="mono" visibleFrom="sm">
+        {t('status.zoom')}: {zoom.toFixed(2)}
+      </Text>
+      <span className="sep" />
+      <Text size="xs" c="dimmed" visibleFrom="sm">
+        {savedAt ? t('status.saved') : t('units.mm')}
+      </Text>
+    </div>
+  );
+}
