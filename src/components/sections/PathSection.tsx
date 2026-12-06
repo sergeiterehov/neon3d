@@ -14,6 +14,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import {
   IconArrowBackUp,
+  IconArrowsJoin2,
   IconClipboard,
   IconCopy,
   IconDots,
@@ -56,6 +57,7 @@ export function PathSection() {
   const deleteSelection = useProjectStore((state) => state.deleteSelection);
   const groupSelection = useProjectStore((state) => state.groupSelection);
   const ungroupSelection = useProjectStore((state) => state.ungroupSelection);
+  const joinSelectedPaths = useProjectStore((state) => state.joinSelectedPaths);
   const clipboardSize = useProjectStore((state) => state.clipboard.length);
   const openModal = useUIStore((state) => state.openModal);
   const tool = useUIStore((state) => state.tool);
@@ -68,6 +70,9 @@ export function PathSection() {
   );
   const tree = useMemo(() => buildTree(doc.groups, doc.subpaths), [doc.groups, doc.subpaths]);
   const hasSelection = selectedPathIds.length > 0 || selectedGroupIds.length > 0;
+  const joinable = doc.subpaths.filter(
+    (subpath) => selectedSet.has(subpath.id) && !subpath.closed && subpath.nodes.length >= 2,
+  ).length;
 
   const startDraw = () => {
     if (tool === 'pen') {
@@ -333,6 +338,18 @@ export function PathSection() {
             aria-label={t('path.ungroup')}
           >
             <IconFolder size={15} />
+          </ActionIcon>
+        </Tooltip>
+        <Divider orientation="vertical" mx={2} />
+        <Tooltip label={t('path.join')} withArrow openDelay={300}>
+          <ActionIcon
+            size="sm"
+            variant="subtle"
+            disabled={joinable < 2}
+            onClick={joinSelectedPaths}
+            aria-label={t('path.join')}
+          >
+            <IconArrowsJoin2 size={15} />
           </ActionIcon>
         </Tooltip>
         <Divider orientation="vertical" mx={2} />

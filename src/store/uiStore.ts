@@ -5,13 +5,12 @@ export type Tool = 'select' | 'pen' | 'arc' | 'pan';
 export type EditorMode = '2d' | '3d';
 
 export interface ArcState {
+  center: Vec2 | null;
   start: Vec2 | null;
-  end: Vec2 | null;
   cursor: Vec2 | null;
-  appendId: string | null;
 }
 
-const emptyArc = (): ArcState => ({ start: null, end: null, cursor: null, appendId: null });
+const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });
 export type CameraView = 'front' | 'top' | 'iso';
 export type DisplayMode = 'solid' | 'ghost' | 'hidden';
 

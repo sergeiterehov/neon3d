@@ -1,5 +1,12 @@
 import type { PathNode, Subpath, Vec2 } from '../types/project';
 import {
+  dropArcsOnDelete,
+  dropArcsOnSplit,
+  remapArcNodeIds,
+  reverseArcs,
+  syncArcsAfterNodeMove,
+} from './arc';
+import {
   boundsOfSubpaths,
   dist,
   EPS,
@@ -22,7 +29,7 @@ export function setNodePosition(subpath: Subpath, index: number, x: number, y: n
     in: node.in ? { x: node.in.x + dx, y: node.in.y + dy } : undefined,
     out: node.out ? { x: node.out.x + dx, y: node.out.y + dy } : undefined,
   };
-  return { ...subpath, nodes };
+  return syncArcsAfterNodeMove({ ...subpath, nodes }, node.id, index);
 }
 
 export function setNodeHandle(
@@ -50,7 +57,7 @@ export function setNodeHandle(
     }
   }
   nodes[index] = next;
-  return { ...subpath, nodes };
+  return syncArcsAfterNodeMove({ ...subpath, nodes }, node.id, index);
 }
 
 export function makeCorner(subpath: Subpath, index: number): Subpath {
@@ -91,7 +98,8 @@ export function splitSegment(subpath: Subpath, segmentIndex: number, t: number):
   if (!seg) return subpath;
   const clamped = Math.max(0.001, Math.min(0.999, t));
   const split = splitCubic(seg, clamped);
-  const nodes = subpath.nodes.slice();
+  const base = dropArcsOnSplit(subpath, segmentIndex);
+  const nodes = base.nodes.slice();
   const a = { ...nodes[seg.index] };
   const b = { ...nodes[seg.nextIndex] };
   if (!seg.isLine) {
@@ -112,7 +120,7 @@ export function splitSegment(subpath: Subpath, segmentIndex: number, t: number):
   } else {
     nodes.splice(seg.index + 1, 0, newNode);
   }
-  return { ...subpath, nodes };
+  return { ...base, nodes };
 }
 
 export function insertNodeAtPoint(subpath: Subpath, point: Vec2): { subpath: Subpath; index: number } | null {
@@ -128,9 +136,10 @@ export function insertNodeAtPoint(subpath: Subpath, point: Vec2): { subpath: Sub
 
 export function deleteNode(subpath: Subpath, index: number): Subpath | null {
   if (subpath.nodes.length <= 2) return null;
-  const nodes = subpath.nodes.slice();
+  const base = dropArcsOnDelete(subpath, index);
+  const nodes = base.nodes.slice();
   nodes.splice(index, 1);
-  return { ...subpath, nodes };
+  return { ...base, nodes };
 }
 
 export function reverseSubpath(subpath: Subpath): Subpath {
@@ -142,7 +151,7 @@ export function reverseSubpath(subpath: Subpath): Subpath {
       in: node.out ? { ...node.out } : undefined,
       out: node.in ? { ...node.in } : undefined,
     }));
-  return { ...subpath, nodes, seamOffset: 0 };
+  return { ...subpath, nodes, seamOffset: 0, arcs: reverseArcs(subpath.arcs) };
 }
 
 export function setSubpathClosed(subpath: Subpath, closed: boolean): Subpath {
@@ -151,16 +160,29 @@ export function setSubpathClosed(subpath: Subpath, closed: boolean): Subpath {
   const nodes = subpath.nodes.slice();
   const first = nodes[0];
   const last = nodes[nodes.length - 1];
+  let arcs = subpath.arcs;
   if (nodes.length > 2 && dist(first, last) < 1e-6) {
     nodes[0] = { ...first, in: last.in ?? first.in };
     nodes.pop();
+    if (last.id && first.id) arcs = remapArcNodeIds(arcs, last.id, first.id);
   }
-  return { ...subpath, closed: true, nodes };
+  const result = { ...subpath, closed: true, nodes, arcs };
+  if (!arcs?.length) return result;
+  const kept = arcs.filter((arc) => {
+    const start = nodes.findIndex((node) => node.id === arc.startNodeId);
+    const end = nodes.findIndex((node) => node.id === arc.endNodeId);
+    return start >= 0 && end > start;
+  });
+  return { ...result, arcs: kept.length > 0 ? kept : undefined };
 }
 
 export function translateSubpath(subpath: Subpath, dx: number, dy: number): Subpath {
   return {
     ...subpath,
+    arcs: subpath.arcs?.map((arc) => ({
+      ...arc,
+      center: { x: arc.center.x + dx, y: arc.center.y + dy },
+    })),
     nodes: subpath.nodes.map((node) => ({
       ...node,
       x: node.x + dx,
@@ -178,8 +200,10 @@ export function scaleSubpath(subpath: Subpath, factor: number, center: Vec2): Su
   });
   return {
     ...subpath,
+    arcs: subpath.arcs?.map((arc) => ({ ...arc, center: transform(arc.center) })),
     nodes: subpath.nodes.map((node) => ({
       ...transform(node),
+      id: node.id,
       in: node.in ? transform(node.in) : undefined,
       out: node.out ? transform(node.out) : undefined,
       smooth: node.smooth,

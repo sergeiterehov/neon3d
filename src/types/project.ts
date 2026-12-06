@@ -9,9 +9,25 @@ export interface Vec2 {
  * the incoming handle of the second one. Missing handles mean a straight line.
  */
 export interface PathNode extends Vec2 {
+  /** Stable id, assigned to nodes that belong to a parametric arc. */
+  id?: string;
   in?: Vec2;
   out?: Vec2;
   smooth?: boolean;
+}
+
+/**
+ * Parametric circular arc stored on a subpath. The nodes between
+ * `startNodeId` and `endNodeId` are regenerated from the center, the start
+ * point (radius) and the end point (end angle) whenever an arc point moves.
+ */
+export interface PathArc {
+  id: string;
+  center: Vec2;
+  startNodeId: string;
+  endNodeId: string;
+  /** +1 counter-clockwise, -1 clockwise. */
+  direction: 1 | -1;
 }
 
 export type HoleMode = 'both' | 'start';
@@ -27,6 +43,7 @@ export interface Subpath {
   holeMode?: SubpathHoleMode;
   /** Optional group membership; groups can be nested. */
   groupId?: string | null;
+  arcs?: PathArc[];
 }
 
 export interface PathGroup {

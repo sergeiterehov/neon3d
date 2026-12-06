@@ -24,6 +24,7 @@ export function HelpDialog() {
     [t('help.duplicate'), '⌘/Ctrl + D'],
     [t('help.group'), '⌘/Ctrl + G / ⇧G'],
     [t('help.nudge'), 'Arrows / ⇧ + Arrows'],
+    [t('help.join'), 'J'],
   ];
 
   return (

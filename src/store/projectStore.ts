@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
-import type { PathGroup, ProjectDoc, Subpath } from '../types/project';
+import type { PathArc, PathGroup, ProjectDoc, Subpath, Vec2 } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
 import {
   deleteNode,
@@ -18,6 +18,14 @@ import {
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
 import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
 import { pathToString } from '../path/parse';
+import {
+  angleOf,
+  arcNodesFromCenter,
+  minorArcDirection,
+  signedSweep,
+  translateArc,
+} from '../path/arc';
+import { joinSubpaths } from '../path/join';
 import { makeId } from '../lib/id';
 
 type Recipe = (draft: ProjectDoc) => void;
@@ -55,6 +63,9 @@ interface ProjectStore {
   groupSelection: () => void;
   ungroupSelection: () => void;
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
+  joinSelectedPaths: () => boolean;
+  addArc: (center: Vec2, start: Vec2, end: Vec2, attachToId: string | null) => string | null;
+  moveArcCenter: (subpathId: string, arcId: string, x: number, y: number, history?: boolean) => void;
   setNodePosition: (id: string, index: number, x: number, y: number, history?: boolean) => void;
   setNodeHandle: (id: string, index: number, which: 'in' | 'out', x: number, y: number) => void;
   deleteNodeAt: (id: string, index: number) => void;
@@ -352,6 +363,117 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     });
     set({ selectedGroupIds: [], selectedPathIds: [], selection: null });
   },
+  joinSelectedPaths: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = new Set(
+      effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds),
+    );
+    const open = doc.subpaths.filter(
+      (subpath) => ids.has(subpath.id) && !subpath.closed && subpath.nodes.length >= 2,
+    );
+    if (open.length < 2) return false;
+    const joined = joinSubpaths(open);
+    if (!joined) return false;
+    const chosen = new Set(open.map((subpath) => subpath.id));
+    const firstId = open[0].id;
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths
+        .filter((subpath) => subpath.id === firstId || !chosen.has(subpath.id))
+        .map((subpath) => (subpath.id === firstId ? joined : subpath));
+    });
+    set({
+      selectedPathIds: [firstId],
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: firstId,
+    });
+    return true;
+  },
+  addArc: (center, start, end, attachToId) => {
+    const radius = Math.hypot(start.x - center.x, start.y - center.y);
+    if (radius < 1e-6) return null;
+    const startAngle = angleOf(center, start);
+    const endAngle = angleOf(center, end);
+    const direction = minorArcDirection(startAngle, endAngle);
+    if (Math.abs(signedSweep(startAngle, endAngle, direction)) < 1e-6) return null;
+    const nodes = arcNodesFromCenter({
+      center: { ...center },
+      radius,
+      startAngle,
+      endAngle,
+      direction,
+    });
+    if (nodes.length < 2) return null;
+    const startId = makeId('node');
+    const endId = makeId('node');
+    nodes[0].id = startId;
+    nodes[nodes.length - 1].id = endId;
+
+    const target = attachToId
+      ? get().doc.subpaths.find((subpath) => subpath.id === attachToId && !subpath.closed)
+      : undefined;
+    const last = target?.nodes[target.nodes.length - 1];
+    if (target && last && Math.hypot(last.x - start.x, last.y - start.y) < 0.01) {
+      const attachId = last.id ?? startId;
+      nodes[0].id = attachId;
+      const arc: PathArc = {
+        id: makeId('arc'),
+        center: { ...center },
+        startNodeId: attachId,
+        endNodeId: endId,
+        direction,
+      };
+      const mergedLast = { ...last, id: attachId, out: nodes[0].out, smooth: true };
+      get().commit((draft) => {
+        const subpath = draft.subpaths.find((item) => item.id === target.id);
+        if (!subpath) return;
+        subpath.nodes = [...subpath.nodes.slice(0, -1), mergedLast, ...nodes.slice(1)];
+        subpath.arcs = [...(subpath.arcs ?? []), arc];
+      });
+      set({
+        selectedPathIds: [target.id],
+        selectedGroupIds: [],
+        selection: null,
+        activeSubpathId: target.id,
+      });
+      return target.id;
+    }
+
+    const id = makeId('path');
+    const groupId =
+      get().selectedGroupIds.length === 1 ? get().selectedGroupIds[0] : null;
+    const arc: PathArc = {
+      id: makeId('arc'),
+      center: { ...center },
+      startNodeId: startId,
+      endNodeId: endId,
+      direction,
+    };
+    get().commit((draft) => {
+      draft.subpaths.push({
+        id,
+        nodes,
+        closed: false,
+        seamOffset: 0,
+        groupId,
+        arcs: [arc],
+      });
+    });
+    set({ selectedPathIds: [id], selectedGroupIds: [], selection: null, activeSubpathId: id });
+    return id;
+  },
+  moveArcCenter: (subpathId, arcId, x, y, history = false) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === subpathId);
+    const arc = subpath?.arcs?.find((item) => item.id === arcId);
+    if (!subpath || !arc) return;
+    const dx = x - arc.center.x;
+    const dy = y - arc.center.y;
+    if (!dx && !dy) return;
+    const next = translateArc(subpath, arcId, dx, dy);
+    get().mutate((draft) => {
+      draft.subpaths = draft.subpaths.map((item) => (item.id === subpathId ? next : item));
+    }, history);
+  },
   moveSelectionBy: (dx, dy, history = true) => {
     if (!dx && !dy) return;
     const { doc, selectedPathIds, selectedGroupIds } = get();
@@ -366,10 +488,19 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   setNodePosition: (id, index, x, y, history = false) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
     if (!subpath) return;
+    const nodeId = subpath.nodes[index]?.id;
     const next = setNodePosition(subpath, index, x, y);
     get().mutate((draft) => {
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
     }, history);
+    if (!nodeId) return;
+    const state = get();
+    if (state.selection?.subpathId !== id) return;
+    const updated = state.doc.subpaths.find((sp) => sp.id === id);
+    const newIndex = updated?.nodes.findIndex((node) => node.id === nodeId) ?? -1;
+    if (newIndex >= 0 && newIndex !== state.selection.nodeIndex) {
+      set({ selection: { subpathId: id, nodeIndex: newIndex } });
+    }
   },
   setNodeHandle: (id, index, which, x, y) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);

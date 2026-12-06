@@ -1,4 +1,4 @@
-import type { ProjectDoc } from '../types/project';
+import type { PathArc, ProjectDoc } from '../types/project';
 import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
@@ -83,20 +83,25 @@ export function normalizeProject(input: unknown): ProjectDoc {
     subpaths: Array.isArray(doc.subpaths)
       ? doc.subpaths
           .filter((s): s is NonNullable<typeof s> => !!s && Array.isArray(s.nodes) && s.nodes.length > 0)
-          .map((s) => ({
-            id: s.id || `path-${Math.random().toString(36).slice(2)}`,
-            closed: !!s.closed,
-            seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
-            holeMode: s.holeMode,
-            groupId: typeof s.groupId === 'string' ? s.groupId : null,
-            nodes: s.nodes.map((n) => ({
+          .map((s) => {
+            const nodes = s.nodes.map((n) => ({
               x: Number(n.x) || 0,
               y: Number(n.y) || 0,
+              id: typeof n.id === 'string' && n.id ? n.id : undefined,
               in: n.in ? { x: Number(n.in.x) || 0, y: Number(n.in.y) || 0 } : undefined,
               out: n.out ? { x: Number(n.out.x) || 0, y: Number(n.out.y) || 0 } : undefined,
               smooth: n.smooth,
-            })),
-          }))
+            }));
+            return {
+              id: s.id || `path-${Math.random().toString(36).slice(2)}`,
+              closed: !!s.closed,
+              seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
+              holeMode: s.holeMode,
+              groupId: typeof s.groupId === 'string' ? s.groupId : null,
+              nodes,
+              arcs: normalizeArcs(s.arcs, nodes),
+            };
+          })
       : base.subpaths,
     groups: normalizeGroups(doc.groups),
   };
@@ -108,6 +113,35 @@ export function normalizeProject(input: unknown): ProjectDoc {
       : subpath,
   );
   return result;
+}
+
+function normalizeArcs(
+  input: unknown,
+  nodes: { id?: string }[],
+): PathArc[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const nodeIds = new Set(nodes.map((node) => node.id).filter((id): id is string => !!id));
+  const seen = new Set<string>();
+  const arcs: PathArc[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const arc = item as Partial<PathArc>;
+    if (typeof arc.id !== 'string' || seen.has(arc.id)) continue;
+    if (!arc.center || !Number.isFinite(arc.center.x) || !Number.isFinite(arc.center.y)) continue;
+    if (typeof arc.startNodeId !== 'string' || typeof arc.endNodeId !== 'string') continue;
+    if (arc.startNodeId === arc.endNodeId) continue;
+    if (!nodeIds.has(arc.startNodeId) || !nodeIds.has(arc.endNodeId)) continue;
+    if (arc.direction !== 1 && arc.direction !== -1) continue;
+    seen.add(arc.id);
+    arcs.push({
+      id: arc.id,
+      center: { x: arc.center.x, y: arc.center.y },
+      startNodeId: arc.startNodeId,
+      endNodeId: arc.endNodeId,
+      direction: arc.direction,
+    });
+  }
+  return arcs.length > 0 ? arcs : undefined;
 }
 
 function normalizeGroups(input: unknown): ProjectDoc['groups'] {

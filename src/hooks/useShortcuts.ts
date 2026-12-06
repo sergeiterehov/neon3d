@@ -99,6 +99,7 @@ export function useShortcuts(): void {
       if (key === 'v') ui.setTool('select');
       if (key === 'p') ui.setTool('pen');
       if (key === 'a') ui.setTool('arc');
+      if (key === 'j') project.joinSelectedPaths();
       if (key === 'h') ui.setTool('pan');
       if (key === '2') ui.setMode('2d');
       if (key === '3') ui.setMode('3d');

@@ -108,6 +108,47 @@ describe('selection and grouping', () => {
     expect(useProjectStore.getState().past.length).toBeGreaterThan(0);
   });
 
+  it('creates an arc by center, start and end and keeps it editable', () => {
+    const store = useProjectStore.getState();
+    const pathId = store.addArc({ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 0, y: 50 }, null);
+    expect(pathId).not.toBeNull();
+    let doc = useProjectStore.getState().doc;
+    const path = doc.subpaths.find((item) => item.id === pathId);
+    expect(path?.arcs).toHaveLength(1);
+    expect(path?.nodes[0].id).toBe(path?.arcs?.[0].startNodeId);
+    const endIndex = (path?.nodes.length ?? 1) - 1;
+    expect(path?.nodes[endIndex].x).toBeCloseTo(0, 3);
+    expect(path?.nodes[endIndex].y).toBeCloseTo(50, 3);
+
+    useProjectStore.getState().selectNode(pathId as string, endIndex);
+    useProjectStore.getState().setNodePosition(pathId as string, endIndex, 30, 40);
+    doc = useProjectStore.getState().doc;
+    const updated = doc.subpaths.find((item) => item.id === pathId);
+    expect(updated?.arcs).toHaveLength(1);
+    const end = updated?.nodes[updated.nodes.length - 1];
+    expect(Math.hypot(end?.x ?? 0, end?.y ?? 0)).toBeCloseTo(50, 2);
+    expect(useProjectStore.getState().selection?.nodeIndex).toBe(
+      (updated?.nodes.length ?? 1) - 1,
+    );
+  });
+
+  it('joins selected open paths by their nearest ends', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    const ok = store.joinSelectedPaths();
+    expect(ok).toBe(true);
+    const doc = useProjectStore.getState().doc;
+    expect(doc.subpaths).toHaveLength(2);
+    const joined = doc.subpaths.find((item) => item.id === 'p1');
+    expect(joined?.nodes.map((node) => [node.x, node.y])).toEqual([
+      [0, 0],
+      [20, 0],
+      [20, 30],
+      [0, 30],
+    ]);
+    expect(useProjectStore.getState().selectedPathIds).toEqual(['p1']);
+  });
+
   it('moves every path of a selected group', () => {
     const store = useProjectStore.getState();
     store.selectPaths(['p1', 'p2']);
