@@ -54,7 +54,9 @@ class GeometryClient {
         return;
       }
       if (message.type === 'build-progress') {
-        useModelStore.getState().applyProgress(message.revision, message.payload);
+        useModelStore
+          .getState()
+          .applyProgress(message.revision, message.payload, message.percent);
         return;
       }
       const pending = this.pending.get(message.requestId);

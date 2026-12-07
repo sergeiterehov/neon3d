@@ -912,8 +912,7 @@ export function buildCutFaces(
   request: BuildRequest,
   frame: FrameSettings,
 ): { baseFaces: FacePoly[]; frameRing: FacePoly[] } {
-  const warnings: { code: string; severity: 'warning'; message: string }[] = [];
-  const baseFaces = buildBaseFaces(request, warnings);
+  const baseFaces = buildBaseFaces(request);
   let frameRing: FacePoly[] = [];
   if (frame.enabled && frame.thickness > 0) {
     const outer = insetFaces(baseFaces, frame.edgeLip + frame.glueGap);

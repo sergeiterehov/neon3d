@@ -23,6 +23,7 @@ import {
   IconMagnet,
   IconPencil,
   IconPointer2,
+  IconRuler2,
   IconScissors,
   IconStack2,
   IconVectorBezierArc,
@@ -58,7 +59,7 @@ export function ViewportToolbar() {
   const setActiveColor = useProjectStore((state) => state.setActiveColor);
 
   const toolButton = (
-    value: 'select' | 'pen' | 'arc' | 'cut',
+    value: 'select' | 'pen' | 'arc' | 'cut' | 'ruler',
     icon: ReactNode,
     label: string,
   ) => (
@@ -112,6 +113,7 @@ export function ViewportToolbar() {
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
           {toolButton('arc', <IconVectorBezierArc size={17} />, t('viewport.arc'))}
           {toolButton('cut', <IconScissors size={17} />, t('viewport.cut'))}
+          {toolButton('ruler', <IconRuler2 size={17} />, t('viewport.ruler'))}
           <Divider orientation="vertical" mx={2} />
           <Popover position="bottom" withArrow shadow="md" withinPortal>
             <Popover.Target>

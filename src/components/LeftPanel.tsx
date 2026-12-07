@@ -11,6 +11,7 @@ import {
 import {
   IconCircleDot,
   IconFolder,
+  IconRuler2,
   IconHammer,
   IconLink,
   IconPolygon,
@@ -31,7 +32,9 @@ import {
   ROOT_CUTS,
   ROOT_HOLES,
   ROOT_PATHS,
+  ROOT_RULERS,
 } from './ObjectMenuItems';
+import { rulerLength } from '../lib/ruler';
 
 const HOLE_COLOR = '#ff8b7a';
 const CUT_COLOR = '#ff4d4d';
@@ -48,6 +51,8 @@ export function LeftPanel() {
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
+  const selectedRulerId = useUIStore((state) => state.selectedRulerId);
+  const setSelectedRuler = useUIStore((state) => state.setSelectedRuler);
   const setRightTab = useUIStore((state) => state.setRightTab);
   const selectedPiece = useUIStore((state) => state.selectedPiece);
   const setSelectedPiece = useUIStore((state) => state.setSelectedPiece);
@@ -68,9 +73,10 @@ export function LeftPanel() {
       ...selectedPathIds.map((id) => `path:${id}`),
       ...selectedGroupIds.map((id) => `group:${id}`),
       ...(selectedCutId ? [`cut:${selectedCutId}`] : []),
+      ...(selectedRulerId ? [`ruler:${selectedRulerId}`] : []),
       ...(selectedPiece ? [`piece:${selectedPiece}`] : []),
     ],
-    [selectedPathIds, selectedGroupIds, selectedCutId, selectedPiece],
+    [selectedPathIds, selectedGroupIds, selectedCutId, selectedRulerId, selectedPiece],
   );
 
   const pathNodes = useMemo(() => {
@@ -108,6 +114,14 @@ export function LeftPanel() {
         })),
       },
       {
+        value: ROOT_RULERS,
+        label: t('sections.rulers'),
+        children: doc.rulers.map((ruler, index) => ({
+          value: `ruler:${ruler.id}`,
+          label: t('ruler.item', { n: index + 1 }),
+        })),
+      },
+      {
         value: ROOT_PARTS,
         label: t('cut.pieces'),
         children: (pieces ?? []).map((piece) => ({
@@ -116,7 +130,7 @@ export function LeftPanel() {
         })),
       },
     ],
-    [doc.cut.cuts, pathName, pathNodes, pieces, plan?.holes, t],
+    [doc.cut.cuts, doc.rulers, pathName, pathNodes, pieces, plan?.holes, t],
   );
 
   const [expandedState, setExpandedState] = useState<Record<string, boolean>>(() => {
@@ -141,12 +155,21 @@ export function LeftPanel() {
       return;
     }
     if (value === ROOT_PATHS || value === ROOT_HOLES || value === ROOT_CUTS ||
-        value === ROOT_PARTS || value.startsWith('group:')) {
+        value === ROOT_RULERS || value === ROOT_PARTS || value.startsWith('group:')) {
       tree.toggleExpanded(value);
+    }
+    if (value.startsWith('ruler:')) {
+      current.clearSelection();
+      setSelectedCut(null);
+      setSelectedPiece(null);
+      setSelectedRuler(value.slice(6));
+      setRightTab('ruler');
+      return;
     }
     if (value.startsWith('cut:')) {
       current.clearSelection();
       setSelectedPiece(null);
+      setSelectedRuler(null);
       setSelectedCut(value.slice(4));
       setRightTab('cut');
       return;
@@ -156,6 +179,7 @@ export function LeftPanel() {
       if (hole) {
         current.selectPath(hole.subpathId, additive);
         setSelectedCut(null);
+        setSelectedRuler(null);
         setSelectedPiece(null);
         setRightTab('path');
       }
@@ -164,6 +188,7 @@ export function LeftPanel() {
     if (value.startsWith('group:')) {
       current.selectGroup(value.slice(6), additive);
       setSelectedCut(null);
+      setSelectedRuler(null);
       setSelectedPiece(null);
       setRightTab('path');
       return;
@@ -171,6 +196,7 @@ export function LeftPanel() {
     if (value.startsWith('path:')) {
       current.selectPath(value.slice(5), additive);
       setSelectedCut(null);
+      setSelectedRuler(null);
       setSelectedPiece(null);
       setRightTab('path');
       return;
@@ -193,6 +219,9 @@ export function LeftPanel() {
               : undefined;
             const cut = value.startsWith('cut:')
               ? doc.cut.cuts.find((item) => item.id === value.slice(4))
+              : undefined;
+            const ruler = value.startsWith('ruler:')
+              ? doc.rulers.find((item) => item.id === value.slice(6))
               : undefined;
             const index = subpath
               ? doc.subpaths.findIndex((item) => item.id === subpath.id)
@@ -220,6 +249,8 @@ export function LeftPanel() {
                 <IconCircleDot size={14} />
               ) : value === ROOT_CUTS || value.startsWith('cut:') ? (
                 <IconScissors size={14} />
+              ) : value === ROOT_RULERS || value.startsWith('ruler:') ? (
+                <IconRuler2 size={14} />
               ) : value === ROOT_PARTS || value.startsWith('piece:') ? (
                 <IconPuzzle size={14} />
               ) : subpath?.arcs?.length ? (
@@ -269,6 +300,11 @@ export function LeftPanel() {
                   {cut ? (
                     <Text size="xs" c="dimmed" className="mono">
                       {Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI)}°
+                    </Text>
+                  ) : null}
+                  {ruler ? (
+                    <Text size="xs" c="dimmed" className="mono">
+                      {rulerLength(ruler).toFixed(1)}
                     </Text>
                   ) : null}
                   {value === ROOT_PARTS ? (

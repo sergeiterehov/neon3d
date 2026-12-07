@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../types/project';
 
-export type Tool = 'select' | 'pen' | 'arc' | 'cut';
+export type Tool = 'select' | 'pen' | 'arc' | 'cut' | 'ruler';
 export type EditorMode = '2d' | '3d';
 
 export interface ArcState {
@@ -14,7 +14,7 @@ export interface ArcState {
 
 const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });
 export type CameraView = 'front' | 'top' | 'iso';
-export type RightTab = 'workArea' | 'tape' | 'model' | 'cut' | 'path' | 'checks';
+export type RightTab = 'workArea' | 'tape' | 'model' | 'cut' | 'path' | 'ruler' | 'checks';
 export type DisplayMode = 'solid' | 'ghost' | 'hidden';
 
 export interface ShowFlags {
@@ -38,6 +38,9 @@ interface UIStore {
   rightTab: RightTab;
   tool: Tool;
   selectedCutId: string | null;
+  selectedRulerId: string | null;
+  /** Ruler being calibrated in the modal. */
+  calibrateRulerId: string | null;
   arc: ArcState;
   view: CameraView;
   viewRequest: number;
@@ -58,7 +61,7 @@ interface UIStore {
   /** Part highlighted in the 3D view. */
   selectedPiece: string | null;
   magnet: boolean;
-  modal: 'import' | 'export' | 'help' | null;
+  modal: 'import' | 'export' | 'help' | 'calibrate' | null;
   cursor: { x: number; y: number } | null;
   savedAt: number | null;
   hint: string | null;
@@ -67,6 +70,8 @@ interface UIStore {
   setRightTab: (tab: RightTab) => void;
   setTool: (tool: Tool) => void;
   setSelectedCut: (id: string | null) => void;
+  setSelectedRuler: (id: string | null) => void;
+  openCalibrate: (id: string) => void;
   setSelectedJoint: (index: number) => void;
   setSelectedPiece: (id: string | null) => void;
   setArc: (patch: Partial<ArcState>) => void;
@@ -84,7 +89,7 @@ interface UIStore {
   setCutPreview: (preview: { cutId: string; position: number } | null) => void;
   setSnapAngle: (value: boolean) => void;
   setMagnet: (value: boolean) => void;
-  openModal: (modal: 'import' | 'export' | 'help') => void;
+  openModal: (modal: 'import' | 'export' | 'help' | 'calibrate') => void;
   closeModal: () => void;
   setCursor: (cursor: { x: number; y: number } | null) => void;
   /** Path the pen keeps extending during one drawing session. */
@@ -103,6 +108,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   rightTab: 'workArea',
   tool: 'select',
   selectedCutId: null,
+  selectedRulerId: null,
+  calibrateRulerId: null,
   arc: emptyArc(),
   view: 'front',
   viewRequest: 0,
@@ -151,6 +158,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   setRightTab: (rightTab) => set({ rightTab }),
   setTool: (tool) => set({ tool, arc: emptyArc(), penTargetId: null }),
   setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
+  setSelectedRuler: (selectedRulerId) => set({ selectedRulerId }),
+  openCalibrate: (id) => set({ calibrateRulerId: id, modal: 'calibrate' }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
   resetArc: () => set({ arc: emptyArc() }),
   setModelOpacity: (modelOpacity) => set({ modelOpacity }),
@@ -170,7 +179,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   setSnapAngle: (snapAngle) => set({ snapAngle }),
   setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),
-  closeModal: () => set({ modal: null }),
+  closeModal: () => set({ modal: null, calibrateRulerId: null }),
   setCursor: (cursor) => set({ cursor }),
   setPenTargetId: (penTargetId) => set({ penTargetId }),
   setCanvasMenu: (canvasMenu) => set({ canvasMenu }),

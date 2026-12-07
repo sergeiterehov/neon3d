@@ -14,20 +14,11 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
   const toggleShow = useUIStore((state) => state.toggleShow);
   const area = doc.workArea;
 
-  const setWidth = (value: number) => {
-    commit((draft) => {
-      const ratio = draft.workArea.height / draft.workArea.width || 0.75;
-      draft.workArea.width = value;
-      if (draft.workArea.lockAspect) draft.workArea.height = Math.round(value * ratio * 100) / 100;
-    });
-  };
-  const setHeight = (value: number) => {
-    commit((draft) => {
-      const ratio = draft.workArea.width / draft.workArea.height || 1.5;
-      draft.workArea.height = value;
-      if (draft.workArea.lockAspect) draft.workArea.width = Math.round(value * ratio * 100) / 100;
-    });
-  };
+  const setWorkAreaSize = useProjectStore((state) => state.setWorkAreaSize);
+  const setWorkAreaScaleModel = useProjectStore((state) => state.setWorkAreaScaleModel);
+
+  const setWidth = (value: number) => setWorkAreaSize({ width: value });
+  const setHeight = (value: number) => setWorkAreaSize({ height: value });
 
   return (
     <SectionCard variant={variant} title={t('sections.workArea')} icon={<IconRuler2 size={13} />}>
@@ -62,6 +53,13 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
             draft.workArea.lockAspect = event.currentTarget.checked;
           })
         }
+      />
+      <Checkbox
+        size="xs"
+        label={t('workArea.scaleModel')}
+        description={t('workArea.scaleModelHint')}
+        checked={area.scaleModel}
+        onChange={(event) => setWorkAreaScaleModel(event.currentTarget.checked)}
       />
       <Select
         size="xs"

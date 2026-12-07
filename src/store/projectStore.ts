@@ -12,6 +12,7 @@ import type {
   Vec2,
 } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
+import { scaleDocumentPoints } from '../path/scale';
 import i18n from '../i18n';
 import {
   deleteNode,
@@ -81,6 +82,15 @@ interface ProjectStore {
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutDefaultJoint: (patch: Partial<CutJointSettings>) => void;
+  /** Resize the work area; with `scaleModel` the drawing scales with it. */
+  setWorkAreaScaleModel: (value: boolean) => void;
+  setWorkAreaSize: (size: { width?: number; height?: number }) => void;
+  addRuler: (a: Vec2, b: Vec2) => string;
+  setRulerPoint: (id: string, which: 'a' | 'b', point: Vec2, history?: boolean) => void;
+  setRulerPoints: (id: string, a: Vec2, b: Vec2, history?: boolean) => void;
+  deleteRuler: (id: string) => void;
+  /** Set the true length of a ruler and scale everything by the same factor. */
+  calibrateRuler: (id: string, length: number) => void;
   addCut: (a: Vec2, b: Vec2) => string;
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
   setCutJoint: (id: string, patch: Partial<CutJointSettings>, seam?: number) => void;
@@ -381,6 +391,75 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   setCutDefaultJoint: (patch) => {
     get().commit((draft) => {
       draft.cut.joint = { ...draft.cut.joint, ...patch };
+    });
+  },
+  setWorkAreaScaleModel: (value) => {
+    get().commit((draft) => {
+      draft.workArea.scaleModel = value;
+    });
+  },
+  setWorkAreaSize: ({ width, height }) => {
+    const { doc } = get();
+    const area = doc.workArea;
+    const clamp = (value: number) => Math.max(10, Math.min(20000, value));
+    let nextWidth = clamp(width ?? area.width);
+    let nextHeight = clamp(height ?? area.height);
+    if (area.lockAspect) {
+      const ratio = area.width > 0 ? area.height / area.width : 0.75;
+      if (width !== undefined) nextHeight = clamp(Math.round(nextWidth * ratio * 100) / 100);
+      else nextWidth = clamp(Math.round((nextHeight / ratio) * 100) / 100);
+    }
+    const sx = area.scaleModel && area.width > 0 ? nextWidth / area.width : 1;
+    const sy = area.scaleModel && area.height > 0 ? nextHeight / area.height : 1;
+    const scaled = scaleDocumentPoints(doc, sx, sy);
+    get().commit((draft) => {
+      draft.workArea.width = nextWidth;
+      draft.workArea.height = nextHeight;
+      draft.subpaths = scaled.subpaths;
+      draft.rulers = scaled.rulers;
+      draft.cut.cuts = scaled.cut.cuts;
+    });
+  },
+  addRuler: (a, b) => {
+    const id = makeId('ruler');
+    get().commit((draft) => {
+      draft.rulers.push({ id, a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y } });
+    });
+    return id;
+  },
+  setRulerPoint: (id, which, point, history = false) => {
+    get().mutate((draft) => {
+      const ruler = draft.rulers.find((item) => item.id === id);
+      if (ruler) ruler[which] = { x: point.x, y: point.y };
+    }, history);
+  },
+  setRulerPoints: (id, a, b, history = false) => {
+    get().mutate((draft) => {
+      const ruler = draft.rulers.find((item) => item.id === id);
+      if (!ruler) return;
+      ruler.a = { x: a.x, y: a.y };
+      ruler.b = { x: b.x, y: b.y };
+    }, history);
+  },
+  deleteRuler: (id) => {
+    get().commit((draft) => {
+      draft.rulers = draft.rulers.filter((item) => item.id !== id);
+    });
+  },
+  calibrateRuler: (id, length) => {
+    const { doc } = get();
+    const ruler = doc.rulers.find((item) => item.id === id);
+    if (!ruler || !(length > 0)) return;
+    const current = Math.hypot(ruler.b.x - ruler.a.x, ruler.b.y - ruler.a.y);
+    if (current < 1e-6) return;
+    const factor = length / current;
+    const scaled = scaleDocumentPoints(doc, factor, factor);
+    get().commit((draft) => {
+      draft.subpaths = scaled.subpaths;
+      draft.rulers = scaled.rulers;
+      draft.cut.cuts = scaled.cut.cuts;
+      draft.workArea.width = Math.round(doc.workArea.width * factor * 100) / 100;
+      draft.workArea.height = Math.round(doc.workArea.height * factor * 100) / 100;
     });
   },
   addCut: (a, b) => {

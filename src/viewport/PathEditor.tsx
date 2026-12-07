@@ -22,6 +22,7 @@ import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { penContinuation } from '../path/pen';
+import { RulerMarks } from './RulerMarks';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
 
 type DragState =
@@ -38,6 +39,15 @@ type DragState =
   | { kind: 'arc-center'; subpathId: string; arcId: string }
   | { kind: 'arc-radius'; subpathId: string; arcId: string }
   | { kind: 'cut'; a: Vec2 }
+  | { kind: 'ruler'; a: Vec2 }
+  | {
+      kind: 'ruler-drag';
+      rulerId: string;
+      mode: 'move' | 'a' | 'b';
+      grab: Vec2;
+      origin: { a: Vec2; b: Vec2 };
+      started: boolean;
+    }
   | {
       kind: 'cut-drag';
       cutId: string;
@@ -129,6 +139,7 @@ export function PathEditor() {
 
   const dragRef = useRef<DragState | null>(null);
   const [cutDraft, setCutDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
+  const [rulerDraft, setRulerDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const cursorRef = useRef('');
   const cameraRef = useRef(camera);
   const glRef = useRef(gl);
@@ -269,6 +280,28 @@ export function PathEditor() {
       const ui = useUIStore.getState();
       if (drag.kind === 'cut') {
         setCutDraft({ a: drag.a, b: world });
+        return;
+      }
+      if (drag.kind === 'ruler') {
+        setRulerDraft({ a: drag.a, b: world });
+        return;
+      }
+      if (drag.kind === 'ruler-drag') {
+        let dx = world.x - drag.grab.x;
+        let dy = world.y - drag.grab.y;
+        const step = project.doc.workArea.gridStep;
+        if (ui.snapGrid && step > 0) {
+          dx = Math.round(dx / step) * step;
+          dy = Math.round(dy / step) * step;
+        }
+        if (!drag.started) {
+          if (Math.hypot(dx, dy) < 0.5) return;
+          drag.started = true;
+          project.beginHistory();
+        }
+        const a = drag.mode === 'b' ? drag.origin.a : { x: drag.origin.a.x + dx, y: drag.origin.a.y + dy };
+        const b = drag.mode === 'a' ? drag.origin.b : { x: drag.origin.b.x + dx, y: drag.origin.b.y + dy };
+        project.setRulerPoints(drag.rulerId, a, b);
         return;
       }
       if (drag.kind === 'cut-drag') {
@@ -480,6 +513,21 @@ export function PathEditor() {
         setCutDraft(null);
         return;
       }
+      if (drag?.kind === 'ruler') {
+        const world = getWorld(event.clientX, event.clientY);
+        const project = useProjectStore.getState();
+        const ui = useUIStore.getState();
+        if (world && Math.hypot(world.x - drag.a.x, world.y - drag.a.y) > 1) {
+          const id = project.addRuler(drag.a, world);
+          project.clearSelection();
+          ui.setSelectedRuler(id);
+          ui.setRightTab('ruler');
+          // Rulers are annotations: go back to select so the new one can be dragged.
+          ui.setTool('select');
+        }
+        setRulerDraft(null);
+        return;
+      }
       if (!drag || drag.kind !== 'node') return;
       const ui = useUIStore.getState();
       if (!ui.magnet) return;
@@ -629,6 +677,25 @@ export function PathEditor() {
     });
   };
 
+  const pickRuler = (world: Vec2, tolerance: number) => {
+    const rulers = useProjectStore.getState().doc.rulers;
+    let best: { ruler: (typeof rulers)[number]; distance: number } | null = null;
+    for (const ruler of rulers) {
+      const dx = ruler.b.x - ruler.a.x;
+      const dy = ruler.b.y - ruler.a.y;
+      const lengthSq = dx * dx + dy * dy;
+      if (lengthSq < 1e-6) continue;
+      const t = ((world.x - ruler.a.x) * dx + (world.y - ruler.a.y) * dy) / lengthSq;
+      const clamped = Math.max(0, Math.min(1, t));
+      const px = ruler.a.x + dx * clamped;
+      const py = ruler.a.y + dy * clamped;
+      const distance = Math.hypot(world.x - px, world.y - py);
+      if (distance > tolerance) continue;
+      if (!best || distance < best.distance) best = { ruler, distance };
+    }
+    return best?.ruler;
+  };
+
   const onPlaneContextMenu = (event: ThreeEvent<MouseEvent>) => {
     const ui = useUIStore.getState();
     const project = useProjectStore.getState();
@@ -690,6 +757,21 @@ export function PathEditor() {
       }
       return;
     }
+    if (ui.tool === 'ruler') {
+      event.stopPropagation();
+      project.clearSelection();
+      ui.setSelectedCut(null);
+      ui.setSelectedRuler(null);
+      dragRef.current = { kind: 'ruler', a: world };
+      setRulerDraft({ a: world, b: world });
+      if (controlsRef.current) controlsRef.current.enabled = false;
+      try {
+        glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
+      } catch {
+        // ignore
+      }
+      return;
+    }
     if (ui.tool === 'arc') {
       event.stopPropagation();
       ui.setSelectedCut(null);
@@ -700,6 +782,7 @@ export function PathEditor() {
       const hitCut = pickCut(world, 8 / zoomLevel());
       if (hitCut) {
         project.clearSelection();
+        ui.setSelectedRuler(null);
         ui.setSelectedCut(hitCut.id);
         ui.setRightTab('cut');
         const handle = 9 / zoomLevel();
@@ -725,10 +808,41 @@ export function PathEditor() {
         }
         return;
       }
+      const hitRuler = pickRuler(world, 8 / zoomLevel());
+      if (hitRuler) {
+        project.clearSelection();
+        ui.setSelectedCut(null);
+        ui.setSelectedRuler(hitRuler.id);
+        ui.setRightTab('ruler');
+        const handle = 9 / zoomLevel();
+        const mode: 'move' | 'a' | 'b' =
+          Math.hypot(world.x - hitRuler.a.x, world.y - hitRuler.a.y) <= handle
+            ? 'a'
+            : Math.hypot(world.x - hitRuler.b.x, world.y - hitRuler.b.y) <= handle
+              ? 'b'
+              : 'move';
+        dragRef.current = {
+          kind: 'ruler-drag',
+          rulerId: hitRuler.id,
+          mode,
+          grab: world,
+          origin: { a: { ...hitRuler.a }, b: { ...hitRuler.b } },
+          started: false,
+        };
+        if (controlsRef.current) controlsRef.current.enabled = false;
+        try {
+          glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
+        } catch {
+          // ignore
+        }
+        return;
+      }
       ui.setSelectedCut(null);
+      ui.setSelectedRuler(null);
       const hit = pickPath(world);
       if (!hit) {
         project.clearSelection();
+        ui.setSelectedRuler(null);
         return;
       }
       const hitGroup = project.doc.subpaths.find((subpath) => subpath.id === hit)?.groupId;
@@ -917,6 +1031,8 @@ export function PathEditor() {
             );
           })
         : null}
+
+      <RulerMarks draft={rulerDraft} />
 
       {cutDraft ? (
         <Line

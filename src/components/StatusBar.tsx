@@ -18,6 +18,7 @@ export function StatusBar() {
   const mode = useUIStore((state) => state.mode);
   const savedAt = useUIStore((state) => state.savedAt);
   const building = useModelStore((state) => state.building);
+  const progress = useModelStore((state) => state.progress);
   const occtReady = useModelStore((state) => state.occtReady);
   const error = useModelStore((state) => state.error);
   const buildMs = useModelStore((state) => state.lastBuildMs);
@@ -54,7 +55,7 @@ export function StatusBar() {
             : !occtReady
               ? t('status.occtLoading')
               : building
-                ? t('model.building')
+                ? `${t('model.building')} ${Math.round(progress * 100)}%`
                 : t('status.occtReady')}
         </Text>
         {!building && !error && buildMs ? (

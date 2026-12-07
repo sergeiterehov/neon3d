@@ -16,6 +16,7 @@ import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import type { BuildWarning, MeshData, ModelStats, ProjectDoc, Vec2 } from '../types/project';
 import type {
   BuildRequest,
+  BuildStage,
   JointPartPayload,
   PiecePayload,
   WorkerRequest,
@@ -371,7 +372,11 @@ function frameCutSlab(
   return extrudeFaces([{ outer: polygon, holes: [] }], height, z0, warnings);
 }
 
-type BuildProgress = (stage: 'outline' | 'base' | 'frame', meshes: { base?: MeshData; frame?: MeshData }) => void;
+type BuildProgress = (
+  stage: BuildStage,
+  meshes: { base?: MeshData; frame?: MeshData },
+  percent: number,
+) => void;
 
 function build(request: BuildRequest, onProgress?: BuildProgress): {
   base: Shape3D;
@@ -387,14 +392,14 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   const warnings: BuildWarning[] = [];
   const { base, frame, tape, paths, holes } = request;
 
-  const baseFaces = buildBaseFaces(request, warnings);
+  const baseFaces = buildBaseFaces(request);
   if (baseFaces.length === 0) {
     throw new Error('Base area is empty. Check the base method and the path.');
   }
 
   let baseShape = extrudeFaces(baseFaces, base.thickness, 0, warnings);
   if (!baseShape) throw new Error('Could not extrude the base area');
-  onProgress?.('outline', { base: meshShape(baseShape, 0.2) });
+  onProgress?.('outline', { base: meshShape(baseShape, 0.2) }, 0.15);
 
   const frameEnabled = frame.enabled;
   const grooveWidth = frame.thickness + frame.glueGap * 2;
@@ -405,6 +410,7 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     const grooveTool = extrudeFaces(grooveFaces, frame.lapDepth, 0, warnings);
     baseShape = safeCut(baseShape, grooveTool, warnings, 'the frame groove');
   }
+  onProgress?.('frame-groove', {}, 0.25);
 
   const channelWidth = channelWidthFor(base, tape);
   const channelFaces = request.channelFaces ?? buildChannelFaces(paths, channelWidth);
@@ -418,6 +424,7 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     );
     baseShape = safeCut(baseShape, channelTool, warnings, 'the LED channel');
   }
+  onProgress?.('channel', {}, 0.4);
 
   let holeTool: Shape3D | null = null;
   if (holes.length > 0 && tape.holeDiameter > 0) {
@@ -434,8 +441,9 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     holeTool = fuseShapes(cylinders, warnings);
     baseShape = safeCut(baseShape, holeTool, warnings, 'the wire holes');
   }
+  onProgress?.('holes', {}, 0.5);
 
-  onProgress?.('base', { base: meshShape(baseShape, 0.15) });
+  onProgress?.('base', { base: meshShape(baseShape, 0.15) }, 0.65);
 
   let frameShape: Shape3D | null = null;
   if (frameEnabled && frame.thickness > 0) {
@@ -490,6 +498,8 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
       });
     }
   }
+
+  onProgress?.('frame', frameShape ? { frame: meshShape(frameShape, 0.18) } : {}, 0.8);
 
   const cutPlan = request.cutPlan;
   const pieces: PiecePayload[] = [];
@@ -722,7 +732,11 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (message.type === 'build') {
     try {
       const cached = planFor(message.doc, message.revision);
-      const progress = (stage: 'outline' | 'base' | 'frame', meshes: { base?: MeshData; frame?: MeshData }) => {
+      const progress = (
+        stage: BuildStage,
+        meshes: { base?: MeshData; frame?: MeshData },
+        percent: number,
+      ) => {
         const transfer: Transferable[] = [];
         addMeshTransfers(meshes.base, transfer);
         addMeshTransfers(meshes.frame, transfer);
@@ -732,6 +746,7 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             requestId: message.requestId,
             revision: message.revision,
             stage,
+            percent,
             payload: meshes,
           },
           transfer,

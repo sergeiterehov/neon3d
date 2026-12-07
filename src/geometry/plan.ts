@@ -35,8 +35,7 @@ export function createPlan(
   revision: number,
   request: BuildRequest = createBuildRequest(doc),
 ): PlanPayload {
-  const warnings: BuildWarning[] = [];
-  const baseFaces = buildBaseFaces(request, warnings);
+  const baseFaces = buildBaseFaces(request);
   const strips = request.paths.filter((path) => path.kind !== 'construction');
   const bands = bandsFromPaths(strips, channelWidthFor(doc.base, doc.tape));
   const channelFaces = doc.stripAutoSplit ? trimStripBands(bands) : bands.flatMap((band) => band.faces);

@@ -5,6 +5,8 @@ import type { JointPartPayload, PiecePayload } from '../geometry/types';
 interface ModelStore {
   occtReady: boolean;
   building: boolean;
+  /** 0…1 build progress of the running job. */
+  progress: number;
   error: string | null;
   base?: MeshData;
   frame?: MeshData;
@@ -21,7 +23,11 @@ interface ModelStore {
   /** Drop the previous meshes while a new build is running. */
   startBuild: (revision: number) => void;
   /** Show a partially built model. */
-  applyProgress: (revision: number, payload: { base?: MeshData; frame?: MeshData }) => void;
+  applyProgress: (
+    revision: number,
+    payload: { base?: MeshData; frame?: MeshData },
+    percent?: number,
+  ) => void;
   setResult: (result: {
     base?: MeshData;
     frame?: MeshData;
@@ -38,6 +44,7 @@ interface ModelStore {
 export const useModelStore = create<ModelStore>()((set) => ({
   occtReady: false,
   building: false,
+  progress: 0,
   error: null,
   warnings: [],
   lastBuildMs: null,
@@ -55,14 +62,19 @@ export const useModelStore = create<ModelStore>()((set) => ({
       stats: undefined,
       warnings: [],
       building: true,
+      progress: 0,
       error: null,
       buildRevision: revision,
     }),
-  applyProgress: (revision, payload) =>
+  applyProgress: (revision, payload, percent = 0) =>
     set((state) =>
       state.buildRevision !== null && revision < state.buildRevision
         ? state
-        : { base: payload.base ?? state.base, frame: payload.frame ?? state.frame },
+        : {
+            base: payload.base ?? state.base,
+            frame: payload.frame ?? state.frame,
+            progress: Math.max(state.progress, Math.min(1, percent)),
+          },
     ),
   setResult: ({ base, frame, pieces, jointParts, stats, warnings, key, revision }) =>
     set({
@@ -75,6 +87,7 @@ export const useModelStore = create<ModelStore>()((set) => ({
       buildKey: key,
       buildRevision: revision ?? null,
       building: false,
+      progress: 1,
       error: null,
       lastBuildMs: stats?.buildMs ?? null,
     }),

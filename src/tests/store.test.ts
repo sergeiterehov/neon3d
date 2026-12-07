@@ -325,3 +325,53 @@ describe('selection and grouping', () => {
     expect(doc.subpaths.find((item) => item.id === 'p3')?.nodes[0].y).toBeCloseTo(60, 6);
   });
 });
+
+describe('work area scaling and rulers', () => {
+  it('keeps the drawing untouched while scaleModel is off', () => {
+    const store = useProjectStore.getState();
+    store.setWorkAreaSize({ width: 1200 });
+    const state = useProjectStore.getState();
+    expect(state.doc.workArea.width).toBe(1200);
+    expect(state.doc.subpaths[0].nodes[0]).toMatchObject({ x: 0, y: 0 });
+    expect(state.doc.subpaths[0].nodes[1].x).toBe(20);
+  });
+
+  it('scales paths, cuts and rulers with the work area when enabled', () => {
+    const store = useProjectStore.getState();
+    store.addCut({ x: 10, y: 0 }, { x: 10, y: 40 });
+    const rulerId = store.addRuler({ x: 0, y: 0 }, { x: 30, y: 0 });
+    store.setWorkAreaScaleModel(true);
+    store.setWorkAreaSize({ width: 1200, height: 800 });
+    const state = useProjectStore.getState();
+    expect(state.doc.workArea.width).toBe(1200);
+    expect(state.doc.workArea.height).toBe(800);
+    // p1 is a 20 mm segment, doubled with the doubled work area.
+    expect(state.doc.subpaths[0].nodes[1].x).toBe(40);
+    expect(state.doc.cut.cuts[0].a.x).toBe(20);
+    const ruler = state.doc.rulers.find((item) => item.id === rulerId);
+    expect(ruler?.b.x).toBe(60);
+  });
+
+  it('calibrates a ruler and scales the document to the given length', () => {
+    const store = useProjectStore.getState();
+    const rulerId = store.addRuler({ x: 0, y: 0 }, { x: 50, y: 0 });
+    const widthBefore = useProjectStore.getState().doc.workArea.width;
+    store.calibrateRuler(rulerId, 100);
+    const state = useProjectStore.getState();
+    const ruler = state.doc.rulers.find((item) => item.id === rulerId);
+    expect(ruler?.b.x).toBeCloseTo(100, 6);
+    expect(state.doc.workArea.width).toBeCloseTo(widthBefore * 2, 6);
+    expect(state.doc.subpaths[0].nodes[1].x).toBeCloseTo(40, 6);
+  });
+
+  it('moves and deletes rulers', () => {
+    const store = useProjectStore.getState();
+    const id = store.addRuler({ x: 0, y: 0 }, { x: 10, y: 0 });
+    store.setRulerPoints(id, { x: 5, y: 5 }, { x: 15, y: 5 }, true);
+    let state = useProjectStore.getState();
+    expect(state.doc.rulers[0]).toMatchObject({ a: { x: 5, y: 5 }, b: { x: 15, y: 5 } });
+    useProjectStore.getState().deleteRuler(id);
+    state = useProjectStore.getState();
+    expect(state.doc.rulers).toHaveLength(0);
+  });
+});

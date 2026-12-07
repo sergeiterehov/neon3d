@@ -13,6 +13,15 @@ import type {
   WorkAreaSettings,
 } from '../types/project';
 
+export type BuildStage =
+  | 'outline'
+  | 'frame-groove'
+  | 'channel'
+  | 'holes'
+  | 'base'
+  | 'frame'
+  | 'pieces';
+
 export interface BuildPath {
   id: string;
   closed: boolean;
@@ -79,7 +88,9 @@ export type WorkerResponse =
       type: 'build-progress';
       requestId: number;
       revision: number;
-      stage: 'outline' | 'base' | 'frame';
+      stage: BuildStage;
+      /** 0…1 share of the finished model. */
+      percent: number;
       payload: { base?: MeshData; frame?: MeshData };
     }
   | { type: 'build-result'; requestId: number; revision: number; payload: BuildPayload }

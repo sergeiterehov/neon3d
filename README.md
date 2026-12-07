@@ -16,10 +16,15 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; opacity, scale,
   offset; “fit the work area to the image” in one click.
 - **Work area:** dimensions in mm, aspect lock, grid, Photoshop-style guides, axes and
-  dimension labels.
-- **Strip:** width, height, cut pitch, wire-hole diameter, channel clearance.
-- **Base:** rounded rectangle, stroke (a band along each path) or contour (closed-path fill plus
-  an outer offset).
+  dimension labels. “Scale the model” makes paths, cuts and rulers follow the area when it is
+  resized; strip, base and frame parameters stay untouched.
+- **Rulers:** measuring segments drawn over the 2D view with their length on the label; drag the
+  ruler or either end, listed in the tree under **Rulers**. “Calibrate size” takes the real
+  length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
+- **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, channel
+  clearance.
+- **Base:** rounded rectangle, or a stroke band along every path with an optional fill of the
+  closed paths (open paths stay bands).
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
 - **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
@@ -57,6 +62,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   colour.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
+- **Build progress:** the model builds in the worker and reports its percentage by stage
+  (base outline, frame groove, channel, holes, frame) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
   for a 240×240 mm bed (configurable) plus manual lines; back plates glued or screwed (M3×8),
   bed/hole/collision checks, exploded 3D view and a per-piece ZIP export.

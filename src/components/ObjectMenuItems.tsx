@@ -2,6 +2,7 @@ import { Menu } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
   IconArrowBackUp,
+  IconRuler2,
   IconCopy,
   IconFolderPlus,
   IconHammer,
@@ -25,6 +26,7 @@ export const ROOT_PATHS = 'root:paths';
 export const ROOT_HOLES = 'root:holes';
 export const ROOT_CUTS = 'root:cuts';
 export const ROOT_PARTS = 'root:parts';
+export const ROOT_RULERS = 'root:rulers';
 
 /** Context menu entries shared by the object tree and the 3D preview. */
 export function ObjectMenuItems({ value }: { value: string }) {
@@ -51,10 +53,13 @@ export function ObjectMenuItems({ value }: { value: string }) {
   const fitSelection = useProjectStore((state) => state.fitSelectionToWorkArea);
   const fitAll = useProjectStore((state) => state.fitPathsToWorkArea);
   const deleteCut = useProjectStore((state) => state.deleteCut);
+  const deleteRuler = useProjectStore((state) => state.deleteRuler);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const setTool = useUIStore((state) => state.setTool);
   const setRightTab = useUIStore((state) => state.setRightTab);
+  const setSelectedRuler = useUIStore((state) => state.setSelectedRuler);
+  const openCalibrate = useUIStore((state) => state.openCalibrate);
 
   const autoCut = () => {
     const baseFaces = plan?.baseFaces ?? [];
@@ -103,6 +108,42 @@ export function ObjectMenuItems({ value }: { value: string }) {
     );
   }
   if (value === ROOT_HOLES) return <Menu.Item disabled>{t('holes.empty')}</Menu.Item>;
+  if (value === ROOT_RULERS) {
+    return (
+      <>
+        <Menu.Item leftSection={<IconRuler2 size={14} />} onClick={() => setTool('ruler')}>
+          {t('ruler.add')}
+        </Menu.Item>
+        {doc.rulers.length === 0 ? (
+          <>
+            <Menu.Divider />
+            <Menu.Item disabled>{t('ruler.empty')}</Menu.Item>
+          </>
+        ) : null}
+      </>
+    );
+  }
+  if (value.startsWith('ruler:')) {
+    const id = value.slice(6);
+    return (
+      <>
+        <Menu.Item leftSection={<IconRuler2 size={14} />} onClick={() => openCalibrate(id)}>
+          {t('ruler.calibrate')}
+        </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item
+          color="red"
+          leftSection={<IconTrash size={14} />}
+          onClick={() => {
+            deleteRuler(id);
+            setSelectedRuler(null);
+          }}
+        >
+          {t('common.delete')}
+        </Menu.Item>
+      </>
+    );
+  }
   if (value === ROOT_CUTS) {
     return (
       <>

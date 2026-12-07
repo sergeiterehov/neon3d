@@ -7,6 +7,7 @@ import { Viewport } from './viewport/Viewport';
 import { CanvasContextMenu } from './components/CanvasContextMenu';
 import { PathImportDialog } from './components/PathImportDialog';
 import { ExportDialog } from './components/ExportDialog';
+import { CalibrateDialog } from './components/CalibrateDialog';
 import { HelpDialog } from './components/HelpDialog';
 import { useModelBuild } from './geometry/useModelBuild';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -47,6 +48,7 @@ export default function App() {
       {modal === 'import' ? <PathImportDialog /> : null}
       {modal === 'export' ? <ExportDialog /> : null}
       {modal === 'help' ? <HelpDialog /> : null}
+      {modal === 'calibrate' ? <CalibrateDialog /> : null}
     </>
   );
 }

@@ -79,13 +79,22 @@ export interface PathGroup {
 
 export type SceneNodeKind = 'path' | 'group';
 
-export type BaseMethod = 'rect' | 'stroke' | 'contour';
+export type BaseMethod = 'rect' | 'stroke';
 
 export interface WorkAreaSettings {
   width: number;
   height: number;
   lockAspect: boolean;
   gridStep: number;
+  /** Resizing the work area scales paths, cuts and rulers with it. */
+  scaleModel: boolean;
+}
+
+/** Measuring segment in the viewport; the length is shown next to it. */
+export interface RulerLine {
+  id: string;
+  a: Vec2;
+  b: Vec2;
 }
 
 export interface ReferenceSettings {
@@ -123,7 +132,10 @@ export interface BaseSettings {
   rectHeight: number;
   rectRadius: number;
   strokeWidth: number;
-  contourOffset: number;
+  /** Fill closed paths with the base material (open ones stay bands). */
+  fillClosed: boolean;
+  /** @deprecated legacy contour offset, ignored. */
+  contourOffset?: number;
   channelWidthMode: 'auto' | 'manual';
   channelWidth: number;
   channelDepth: number;
@@ -218,6 +230,7 @@ export interface ProjectDoc {
   frame: FrameSettings;
   subpaths: Subpath[];
   groups: PathGroup[];
+  rulers: RulerLine[];
   /** Cut later LED strips where they overlap earlier ones. */
   stripAutoSplit: boolean;
   /** Print-bed splitting and joint settings. */

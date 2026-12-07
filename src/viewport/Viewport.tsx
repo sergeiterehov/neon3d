@@ -68,6 +68,8 @@ function Hint() {
         ? t('viewport.arcHint')
         : tool === 'cut'
           ? t('viewport.cutHint')
+          : tool === 'ruler'
+            ? t('viewport.rulerHint')
           : mode === '2d'
           ? t('viewport.navigate2d')
           : t('viewport.zoomHint');

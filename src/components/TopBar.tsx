@@ -53,6 +53,7 @@ export function TopBar() {
   const openModal = useUIStore((state) => state.openModal);
   const occtReady = useModelStore((state) => state.occtReady);
   const building = useModelStore((state) => state.building);
+  const progress = useModelStore((state) => state.progress);
   const error = useModelStore((state) => state.error);
   const buildMs = useModelStore((state) => state.lastBuildMs);
   const buildKey = useModelStore((state) => state.buildKey);
@@ -201,7 +202,7 @@ export function TopBar() {
             : !occtReady
               ? t('model.waiting')
               : building
-                ? t('model.building')
+                ? `${t('model.building')} ${Math.round(progress * 100)}%`
                 : buildKey
                   ? `${t('model.ready')}${buildMs ? ` · ${(buildMs / 1000).toFixed(1)} ${t('units.sec')}` : ''}`
                   : t('model.notBuilt')}

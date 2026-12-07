@@ -14,8 +14,10 @@ import { ReferenceSection } from './sections/ReferenceSection';
 import { TapeSection } from './sections/TapeSection';
 import { BaseSection } from './sections/BaseSection';
 import { FrameSection } from './sections/FrameSection';
+import { ProfileSection } from './sections/ProfileSection';
 import { CutSettingsSection } from './sections/CutSettingsSection';
 import { PathInspector } from './sections/PathInspector';
+import { RulerSection } from './sections/RulerSection';
 import { ChecksSection } from './inspector/ChecksSection';
 import { usePlanStore } from '../store/planStore';
 import { useModelStore } from '../store/modelStore';
@@ -28,6 +30,7 @@ export function RightPanel() {
   const setTab = useUIStore((state) => state.setRightTab);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
+  const selectedRulerId = useUIStore((state) => state.selectedRulerId);
   const plan = usePlanStore((state) => state.plan);
   const workerWarnings = useModelStore((state) => state.warnings);
 
@@ -54,6 +57,15 @@ export function RightPanel() {
     { value: 'tape', icon: <IconBulb size={17} />, label: t('sections.tape') },
     { value: 'model', icon: <IconBox size={17} />, label: t('sections.model') },
     { value: 'cut', icon: <IconScissors size={17} />, label: t('cut.title') },
+    ...(selectedRulerId
+      ? [
+          {
+            value: 'ruler' as RightTab,
+            icon: <IconRuler2 size={17} />,
+            label: t('sections.ruler'),
+          },
+        ]
+      : []),
     ...(hasPathSelection
       ? [
           {
@@ -116,9 +128,15 @@ export function RightPanel() {
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
             <FrameSection variant="sub" />
           </div>
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <ProfileSection variant="sub" />
+          </div>
         </Tabs.Panel>
         <Tabs.Panel value="cut" p="sm">
           <CutSettingsSection variant="panel" />
+        </Tabs.Panel>
+        <Tabs.Panel value="ruler" p="sm">
+          <RulerSection variant="panel" />
         </Tabs.Panel>
         <Tabs.Panel value="path" p="sm">
           <PathInspector variant="panel" />

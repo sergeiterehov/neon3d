@@ -1,5 +1,8 @@
 import type {
+  BaseSettings,
   CutJointSettings,
+  RulerLine,
+  Vec2,
   CutLine,
   CutSeamSettings,
   CutSettings,
@@ -22,6 +25,7 @@ export function createDefaultProject(): ProjectDoc {
       height: 400,
       lockAspect: false,
       gridStep: 1,
+      scaleModel: false,
     },
     reference: {
       naturalWidth: 0,
@@ -33,14 +37,14 @@ export function createDefaultProject(): ProjectDoc {
       visible: true,
     },
     tape: {
-      width: 12,
-      height: 6,
+      width: 4,
+      height: 12,
       cutPitch: 25,
       holeDiameter: 4,
       channelClearance: 0.2,
       defaultHoleMode: 'both',
       snapTolerance: 2,
-      palette: [...DEFAULT_PALETTE],
+      palette: [DEFAULT_PALETTE[0]],
       activeColor: DEFAULT_PALETTE[0],
     },
     base: {
@@ -51,7 +55,7 @@ export function createDefaultProject(): ProjectDoc {
       rectHeight: 400,
       rectRadius: 20,
       strokeWidth: 30,
-      contourOffset: 4,
+      fillClosed: false,
       channelWidthMode: 'auto',
       channelWidth: 12.4,
       channelDepth: 4.5,
@@ -69,6 +73,7 @@ export function createDefaultProject(): ProjectDoc {
     },
     subpaths: [createSampleSubpath()],
     groups: [],
+    rulers: [],
     stripAutoSplit: false,
     cut: {
       enabled: false,
@@ -111,6 +116,40 @@ export function cloneProject(doc: ProjectDoc): ProjectDoc {
 }
 
 /** Merge a loaded document with defaults so older/corrupt files still open. */
+function normalizeRulers(input: unknown): RulerLine[] {
+  if (!Array.isArray(input)) return [];
+  const rulers: RulerLine[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const source = item as Record<string, unknown>;
+    const a = source.a as Vec2 | undefined;
+    const b = source.b as Vec2 | undefined;
+    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.y)) continue;
+    if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
+    rulers.push({
+      id: typeof source.id === 'string' && source.id ? source.id : `ruler-${rulers.length + 1}`,
+      a: { x: a.x, y: a.y },
+      b: { x: b.x, y: b.y },
+    });
+  }
+  return rulers;
+}
+
+function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
+  const source = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  // Legacy "contour" base filled closed paths; it became the stroke fill flag.
+  const legacyContour = source.method === 'contour';
+  const method: BaseSettings['method'] =
+    source.method === 'rect' ? 'rect' : source.method === 'stroke' ? 'stroke' : fallback.method;
+  return {
+    ...fallback,
+    ...(source as Partial<BaseSettings>),
+    method: legacyContour ? 'stroke' : method,
+    fillClosed: legacyContour ? true : !!(source.fillClosed ?? fallback.fillClosed),
+    contourOffset: undefined,
+  };
+}
+
 export function normalizeProject(input: unknown): ProjectDoc {
   const base = createDefaultProject();
   if (!input || typeof input !== 'object') return base;
@@ -120,7 +159,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
     ...doc,
     schemaVersion: 1,
     units: 'mm',
-    workArea: { ...base.workArea, ...(doc.workArea ?? {}) },
+    workArea: { ...base.workArea, ...(doc.workArea ?? {}), scaleModel: !!doc.workArea?.scaleModel },
     reference: { ...base.reference, ...(doc.reference ?? {}) },
     tape: {
       ...base.tape,
@@ -128,7 +167,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
       palette: normalizePalette(doc.tape?.palette),
       activeColor: normalizeActiveColor(doc.tape?.activeColor, doc.tape?.palette),
     },
-    base: { ...base.base, ...(doc.base ?? {}) },
+    base: normalizeBase(doc.base, base.base),
     frame: { ...base.frame, ...(doc.frame ?? {}) },
     subpaths: Array.isArray(doc.subpaths)
       ? doc.subpaths
@@ -182,6 +221,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
           })
       : base.subpaths,
     groups: normalizeGroups(doc.groups),
+    rulers: normalizeRulers(doc.rulers),
     stripAutoSplit: !!doc.stripAutoSplit,
     cut: normalizeCut(doc.cut, base.cut),
   };

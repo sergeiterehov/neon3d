@@ -1,11 +1,11 @@
-import type { BaseSettings, BuildWarning, TapeSettings } from '../types/project';
+import type { BaseSettings, TapeSettings } from '../types/project';
 import {
   facesToRings,
-  outsetFaces,
   roundedRectRing,
   strokePath,
   unionRings,
   type FacePoly,
+  type Ring,
 } from './clipper';
 import type { BuildPath, BuildRequest } from './types';
 
@@ -17,43 +17,36 @@ export function channelWidthFor(base: BaseSettings, tape: TapeSettings): number 
     : base.channelWidth;
 }
 
-export function buildBaseFaces(
-  request: BaseAreaInput,
-  warnings: BuildWarning[] = [],
-): FacePoly[] {
+export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
   const { base, workArea, paths } = request;
   if (base.method === 'rect') {
     const width = base.followWorkArea ? workArea.width : base.rectWidth;
     const height = base.followWorkArea ? workArea.height : base.rectHeight;
     return unionRings([roundedRectRing(width, height, base.rectRadius)]);
   }
-  if (base.method === 'stroke') {
-    const bands: FacePoly[] = [];
-    for (const path of paths) {
-      if (path.points.length < 2) continue;
-      bands.push(
-        ...strokePath(
-          path.points.map(([x, y]) => ({ x, y })),
-          base.strokeWidth,
-          path.closed,
-          'round',
-        ),
-      );
-    }
-    return unionRings(facesToRings(bands));
+  // stroke: a band along every path, optionally filled inside closed ones
+  const bands: FacePoly[] = [];
+  for (const path of paths) {
+    if (path.points.length < 2) continue;
+    bands.push(
+      ...strokePath(
+        path.points.map(([x, y]) => ({ x, y })),
+        base.strokeWidth,
+        path.closed,
+        'round',
+      ),
+    );
   }
-  // contour: fill closed paths and grow outwards
-  const closed = paths.filter((p) => p.closed);
-  if (closed.length < paths.length) {
-    warnings.push({
-      code: 'openContourIgnored',
-      severity: 'warning',
-      message: 'Contour base mode ignores open subpaths',
-    });
+  if (!base.fillClosed) return unionRings(facesToRings(bands));
+  const filled = paths
+    .filter((path) => path.closed && path.points.length > 2)
+    .map((path) => path.points.map(([x, y]) => ({ x, y })));
+  const filledRings: Ring[] = [];
+  for (const face of unionRings(filled)) {
+    filledRings.push(face.outer);
+    filledRings.push(...face.holes);
   }
-  if (closed.length === 0) return [];
-  const filled = unionRings(closed.map((p) => p.points.map(([x, y]) => ({ x, y }))));
-  return base.contourOffset > 0 ? outsetFaces(filled, base.contourOffset) : filled;
+  return unionRings([...facesToRings(bands), ...filledRings]);
 }
 
 export function buildChannelFaces(paths: BuildPath[], channelWidth: number): FacePoly[] {

@@ -57,8 +57,11 @@ export function useShortcuts(): void {
       if (key === 'escape') {
         finishDrawing();
         ui.resetArc();
-        if (ui.tool === 'pen' || ui.tool === 'arc') ui.setTool('select');
+        if (ui.tool === 'pen' || ui.tool === 'arc' || ui.tool === 'ruler') {
+          ui.setTool('select');
+        }
         project.clearSelection();
+        ui.setSelectedRuler(null);
         return;
       }
       if (key === 'enter') {

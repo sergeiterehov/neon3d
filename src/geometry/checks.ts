@@ -64,9 +64,6 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
       );
     }
   }
-  if (doc.base.method === 'contour' && doc.subpaths.some((sp) => !sp.closed)) {
-    add('openContourIgnored', 'warning', 'Contour base ignores open subpaths.');
-  }
   if (doc.base.method === 'stroke') {
     const wall = (doc.base.strokeWidth - channelWidth) / 2;
     if (wall <= 0) {
@@ -153,7 +150,7 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
 
   const bounds = boundsOfSubpaths(doc.subpaths);
   if (bounds) {
-    const pad = doc.base.method === 'stroke' ? doc.base.strokeWidth / 2 : doc.base.contourOffset;
+    const pad = doc.base.method === 'stroke' ? doc.base.strokeWidth / 2 : 0;
     const halfW = doc.workArea.width / 2;
     const halfH = doc.workArea.height / 2;
     if (

@@ -1,17 +1,9 @@
-import {
-  Checkbox,
-  Divider,
-  Group,
-  SegmentedControl,
-  Stack,
-  Text,
-} from '@mantine/core';
+import { Checkbox, Divider, Group, SegmentedControl, Text } from '@mantine/core';
 import { IconLayoutBoard } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
-import { ProfileDiagram } from './ProfileDiagram';
 import { useProjectStore } from '../../store/projectStore';
 
 export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
@@ -30,13 +22,12 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
         value={base.method}
         onChange={(value) =>
           commit((draft) => {
-            draft.base.method = value as 'rect' | 'stroke' | 'contour';
+            draft.base.method = value as 'rect' | 'stroke';
           })
         }
         data={[
           { value: 'rect', label: t('base.rect') },
           { value: 'stroke', label: t('base.stroke') },
-          { value: 'contour', label: t('base.contour') },
         ]}
       />
       <Group gap={6} wrap="nowrap">
@@ -120,36 +111,32 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
         </>
       ) : null}
       {base.method === 'stroke' ? (
-        <NumberField
-          label={t('base.strokeWidth')}
-          value={base.strokeWidth}
-          min={2}
-          max={200}
-          step={1}
-          precision={1}
-          suffix=" mm"
-          onChange={(value) =>
-            commit((draft) => {
-              draft.base.strokeWidth = value;
-            })
-          }
-        />
-      ) : null}
-      {base.method === 'contour' ? (
-        <NumberField
-          label={t('base.contourOffset')}
-          value={base.contourOffset}
-          min={0}
-          max={50}
-          step={0.5}
-          precision={1}
-          suffix=" mm"
-          onChange={(value) =>
-            commit((draft) => {
-              draft.base.contourOffset = value;
-            })
-          }
-        />
+        <>
+          <NumberField
+            label={t('base.strokeWidth')}
+            value={base.strokeWidth}
+            min={2}
+            max={200}
+            step={1}
+            precision={1}
+            suffix=" mm"
+            onChange={(value) =>
+              commit((draft) => {
+                draft.base.strokeWidth = value;
+              })
+            }
+          />
+          <Checkbox
+            size="xs"
+            label={t('base.fillClosed')}
+            checked={base.fillClosed}
+            onChange={(event) =>
+              commit((draft) => {
+                draft.base.fillClosed = event.currentTarget.checked;
+              })
+            }
+          />
+        </>
       ) : null}
       <Divider
         label={
@@ -207,20 +194,6 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
           }
         />
       </Group>
-      <Stack gap={4} mt={2}>
-        <Divider
-          label={
-            <Text fz={10} c="dimmed" fw={600}>
-              {t('sections.profile')}
-            </Text>
-          }
-          labelPosition="left"
-        />
-        <ProfileDiagram />
-        <Text fz={10} c="dimmed">
-          {t('profile.hint')}
-        </Text>
-      </Stack>
     </SectionCard>
   );
 }

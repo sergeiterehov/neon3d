@@ -340,3 +340,17 @@ textarea {
   border-top-color: transparent;
   border-bottom-color: transparent;
 }
+
+/* Ruler length label drawn over the 2D view */
+.ruler-label {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #f2c14e;
+  background: light-dark(rgba(255, 255, 255, 0.82), rgba(12, 16, 22, 0.78));
+  border: 1px solid light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  pointer-events: none;
+}
