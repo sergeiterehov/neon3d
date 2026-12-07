@@ -173,6 +173,10 @@ export const en = {
       'The frame is not cut at the seam: two cuts are offset along its profile and the frame segment spans the seam.',
     bridgeNoFrame: 'The frame must be enabled — otherwise there is no segment.',
     seam: 'Seam',
+    jointIndex: 'Fastening',
+    jointIndexHint:
+      'The cut crosses several base runs — each one gets its own fastening with its own position.',
+    jointShifted: 'Moved to the nearest valid spot: {{value}}%',
     seamButt: 'Butt',
     seamDovetail: 'Dovetail',
     seamWidth: 'Width',

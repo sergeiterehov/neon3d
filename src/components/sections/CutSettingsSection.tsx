@@ -73,7 +73,11 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant }) {
           />
         </Group>
       </SectionCard>
-      {selectedCutId ? <CutInspector /> : null}
+      {selectedCutId ? (
+        <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+          <CutInspector variant={variant === 'card' ? 'card' : 'sub'} />
+        </div>
+      ) : null}
     </>
   );
 }

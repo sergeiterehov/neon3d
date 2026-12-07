@@ -8,6 +8,7 @@ import {
   extendLine,
   splitPolygon,
   trimCutToNetwork,
+  createCutPlan,
   dovetailPolygon,
   type Bounds,
 } from '../geometry/cuts';
@@ -218,6 +219,36 @@ describe('cut plan', () => {
         1,
       );
     }
+  });
+
+  it('places one fastening per base seam of the cut', () => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = false;
+    doc.cut.enabled = true;
+    doc.cut.joint.kind = 'plate-glue';
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: -200, y: 0 },
+        b: { x: 200, y: 0 },
+        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+        seam: { ...doc.cut.seam },
+      },
+    ];
+    const faces: FacePoly[] = [-120, 0, 120].map((offset) => ({
+      outer: [
+        { x: offset - 45, y: -60 },
+        { x: offset + 45, y: -60 },
+        { x: offset + 45, y: 60 },
+        { x: offset - 45, y: 60 },
+      ],
+      holes: [],
+    }));
+    const request = createBuildRequest(doc);
+    const plan = createCutPlan(doc, request, faces, []);
+    expect(plan).not.toBeNull();
+    const seams = plan?.joints.map((joint) => joint.seam).sort();
+    expect(seams).toEqual([0, 1, 2]);
   });
 
   it('merges overlapping bridge spans instead of duplicating frame cuts', () => {

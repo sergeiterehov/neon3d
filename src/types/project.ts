@@ -174,7 +174,10 @@ export interface CutLine {
   /** Line in the XY plane; the cut is the full vertical plane through it. */
   a: Vec2;
   b: Vec2;
+  /** Template settings; also the first seam's fastening. */
   joint: CutJointSettings;
+  /** Per-seam overrides, ordered along the cut from a to b. */
+  joints?: CutJointSettings[];
   seam: CutSeamSettings;
 }
 

@@ -1,11 +1,14 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Line } from '@react-three/drei';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import type { CutCellPlan, JointPlacement } from '../geometry/cuts';
 import { shapesGeometry } from './faceGeometry';
+import { pointerToWorld } from './helpers';
+import type { Vec2 } from '../types/project';
 
 function CellFill({ cell, z, color }: { cell: CutCellPlan; z: number; color: string }) {
   const geometry = useMemo(
@@ -72,12 +75,106 @@ function PlateMarker({ joint, z }: { joint: JointPlacement; z: number }) {
   );
 }
 
+interface JointHandleProps {
+  cut: { id: string; a: Vec2; b: Vec2 };
+  center: Vec2;
+  z: number;
+  color: string;
+  onCommit: (position: number) => void;
+}
+
+/** Draggable marker that moves a fastening or a dovetail along the cut. */
+function JointHandle({ cut, center, z, color, onCommit }: JointHandleProps) {
+  const camera = useThree((state) => state.camera);
+  const gl = useThree((state) => state.gl);
+  const controls = useThree((state) => state.controls) as unknown as {
+    enabled: boolean;
+  } | null;
+  const controlsRef = useRef(controls);
+  useEffect(() => {
+    controlsRef.current = controls;
+  }, [controls]);
+  const mesh = useRef<THREE.Mesh>(null);
+  const setCutPreview = useUIStore((state) => state.setCutPreview);
+
+  useFrame(() => {
+    if (!mesh.current) return;
+    const zoom = (camera as THREE.OrthographicCamera).zoom || 1;
+    mesh.current.scale.setScalar(9 / zoom);
+  });
+
+  const positionAt = (clientX: number, clientY: number): number | null => {
+    const world = pointerToWorld(clientX, clientY, gl.domElement, camera, z);
+    if (!world) return null;
+    const dx = cut.b.x - cut.a.x;
+    const dy = cut.b.y - cut.a.y;
+    const lengthSq = dx * dx + dy * dy;
+    if (lengthSq < 1e-6) return null;
+    const t = ((world.x - cut.a.x) * dx + (world.y - cut.a.y) * dy) / lengthSq;
+    return Math.max(0.02, Math.min(0.98, t));
+  };
+
+  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const pointerId = event.nativeEvent.pointerId;
+    try {
+      gl.domElement.setPointerCapture(pointerId);
+    } catch {
+      // ignore
+    }
+    if (controlsRef.current) controlsRef.current.enabled = false;
+    document.body.style.cursor = 'grabbing';
+    const move = (ev: PointerEvent) => {
+      const t = positionAt(ev.clientX, ev.clientY);
+      if (t !== null) setCutPreview({ cutId: cut.id, position: t });
+    };
+    const finish = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      try {
+        gl.domElement.releasePointerCapture(pointerId);
+      } catch {
+        // ignore
+      }
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      document.body.style.cursor = 'default';
+      setCutPreview(null);
+      const t = positionAt(ev.clientX, ev.clientY);
+      if (t !== null) onCommit(t);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+  };
+
+  return (
+    <mesh
+      ref={mesh}
+      position={[center.x, center.y, z]}
+      onPointerDown={onPointerDown}
+      onPointerOver={(event) => {
+        event.stopPropagation();
+        document.body.style.cursor = 'grab';
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = 'default';
+      }}
+    >
+      <circleGeometry args={[1, 24]} />
+      <meshBasicMaterial color={color} transparent opacity={0.4} depthTest={false} />
+    </mesh>
+  );
+}
+
 export function CutEditor() {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const preview = useUIStore((state) => state.cutPreview);
   const cuts = useProjectStore((state) => state.doc.cut.cuts);
+  const selectedJoint = useUIStore((state) => state.selectedJoint);
+  const setCutJoint = useProjectStore((state) => state.setCutJoint);
+  const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const plannedCut = usePlanStore((state) => state.plan?.cut ?? null);
   const plan = doc.cut.enabled ? plannedCut : null;
 
@@ -176,8 +273,44 @@ export function CutEditor() {
         />
       ))}
       {plan.joints.map((joint) => (
-        <PlateMarker key={joint.cutId} joint={joint} z={z + 0.04} />
+        <PlateMarker key={`${joint.cutId}-${joint.seam}`} joint={joint} z={z + 0.04} />
       ))}
+      {(() => {
+        const selected = cuts.find((cut) => cut.id === selectedCutId);
+        if (!selected) return null;
+        const plate = plan.joints.find(
+          (joint) => joint.cutId === selected.id && joint.seam === selectedJoint,
+        );
+        const tab = plan.dovetails.find(
+          (joint) => joint.cutId === selected.id && joint.seam === selectedJoint,
+        );
+        return (
+          <>
+            {plate ? (
+              <JointHandle
+                key={`handle-plate-${selected.id}-${selectedJoint}`}
+                cut={selected}
+                center={plate.center}
+                z={z + 0.3}
+                color="#2ee6c5"
+                onCommit={(position) =>
+                  setCutJoint(selected.id, { position }, selectedJoint)
+                }
+              />
+            ) : null}
+            {tab ? (
+              <JointHandle
+                key={`handle-tab-${selected.id}-${selectedJoint}`}
+                cut={selected}
+                center={tab.center}
+                z={z + 0.3}
+                color="#7bd88f"
+                onCommit={(position) => setCutSeam(selected.id, { position })}
+              />
+            ) : null}
+          </>
+        );
+      })()}
     </group>
   );
 }

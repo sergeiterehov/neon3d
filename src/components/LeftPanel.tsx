@@ -17,6 +17,7 @@ import {
   IconHammer,
   IconLink,
   IconPolygon,
+  IconPuzzle,
   IconScissors,
   IconStack2,
   IconTrash,
@@ -25,6 +26,7 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
+import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
@@ -39,11 +41,13 @@ const CLONE_TEXT_COLOR = '#b197fc';
 const ROOT_PATHS = 'root:paths';
 const ROOT_HOLES = 'root:holes';
 const ROOT_CUTS = 'root:cuts';
+const ROOT_PARTS = 'root:parts';
 
 export function LeftPanel() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const plan = usePlanStore((state) => state.plan);
+  const pieces = useModelStore((state) => state.pieces);
   const selectPath = useProjectStore((state) => state.selectPath);
   const clearSelection = useProjectStore((state) => state.clearSelection);
   const deleteSelection = useProjectStore((state) => state.deleteSelection);
@@ -121,18 +125,34 @@ export function LeftPanel() {
           label: `${t('cut.item', { n: index + 1 })}`,
         })),
       },
+      {
+        value: ROOT_PARTS,
+        label: t('cut.pieces'),
+        children: (pieces ?? []).map((piece) => ({
+          value: `piece:${piece.id}`,
+          label: piece.label,
+        })),
+      },
     ],
-    [doc.cut.cuts, pathName, pathNodes, plan?.holes, t],
+    [doc.cut.cuts, pathName, pathNodes, pieces, plan?.holes, t],
   );
 
   const tree = useTree({
     multiple: true,
-    initialExpandedState: getTreeExpandedState(data, '*'),
+    initialExpandedState: (() => {
+      const expanded = getTreeExpandedState(data, '*');
+      delete expanded[ROOT_PARTS];
+      return expanded;
+    })(),
     selectedState: selectedValues,
   });
 
   const handleNodeClick = (value: string, additive: boolean) => {
     const current = useProjectStore.getState();
+    if (value === ROOT_PARTS || value.startsWith('piece:')) {
+      tree.toggleExpanded(ROOT_PARTS);
+      return;
+    }
     if (value === ROOT_PATHS || value === ROOT_HOLES || value === ROOT_CUTS ||
         value.startsWith('group:')) {
       tree.toggleExpanded(value);
@@ -372,9 +392,9 @@ export function LeftPanel() {
               ? subpath.cloneOf
                 ? (inheritedPathColor(doc, subpath) ?? effectivePathColor(doc, subpath, index))
                 : effectivePathColor(doc, subpath, index)
-              : value === ROOT_HOLES || value.startsWith('hole:')
+              : value.startsWith('hole:')
                 ? HOLE_COLOR
-                : value === ROOT_CUTS || value.startsWith('cut:')
+                : value.startsWith('cut:')
                   ? CUT_COLOR
                   : undefined;
             const labelTint = subpath
@@ -391,6 +411,8 @@ export function LeftPanel() {
                 <IconCircleDot size={14} />
               ) : value === ROOT_CUTS || value.startsWith('cut:') ? (
                 <IconScissors size={14} />
+              ) : value === ROOT_PARTS || value.startsWith('piece:') ? (
+                <IconPuzzle size={14} />
               ) : subpath?.cloneOf ? (
                 <IconLink size={14} />
               ) : subpath?.kind === 'construction' ? (
@@ -436,6 +458,11 @@ export function LeftPanel() {
                   {cut ? (
                     <Text size="xs" c="dimmed" className="mono">
                       {Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI)}°
+                    </Text>
+                  ) : null}
+                  {value === ROOT_PARTS ? (
+                    <Text size="xs" c="dimmed" className="mono">
+                      {pieces?.length ?? 0}
                     </Text>
                   ) : null}
                 </div>

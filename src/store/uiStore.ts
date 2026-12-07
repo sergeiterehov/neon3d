@@ -51,6 +51,8 @@ interface UIStore {
   snapAngle: boolean;
   /** Lightweight marker while dragging a joint slider (no rebuild yet). */
   cutPreview: { cutId: string; position: number } | null;
+  /** Fastening (seam) index being edited for the selected cut. */
+  selectedJoint: number;
   magnet: boolean;
   modal: 'import' | 'export' | 'help' | null;
   cursor: { x: number; y: number } | null;
@@ -61,6 +63,7 @@ interface UIStore {
   setRightTab: (tab: RightTab) => void;
   setTool: (tool: Tool) => void;
   setSelectedCut: (id: string | null) => void;
+  setSelectedJoint: (index: number) => void;
   setArc: (patch: Partial<ArcState>) => void;
   resetArc: () => void;
   setModelOpacity: (value: number) => void;
@@ -117,6 +120,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   snapGrid: true,
   snapAngle: true,
   cutPreview: null,
+  selectedJoint: 0,
   magnet: true,
   modal: null,
   cursor: null,
@@ -132,7 +136,7 @@ export const useUIStore = create<UIStore>()((set) => ({
     })),
   setRightTab: (rightTab) => set({ rightTab }),
   setTool: (tool) => set({ tool, arc: emptyArc() }),
-  setSelectedCut: (selectedCutId) => set({ selectedCutId }),
+  setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
   resetArc: () => set({ arc: emptyArc() }),
   setModelOpacity: (modelOpacity) => set({ modelOpacity }),
@@ -147,6 +151,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   setExplode: (explode) => set({ explode }),
   setSnapGrid: (snapGrid) => set({ snapGrid }),
   setCutPreview: (cutPreview) => set({ cutPreview }),
+  setSelectedJoint: (selectedJoint) => set({ selectedJoint }),
   setSnapAngle: (snapAngle) => set({ snapAngle }),
   setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),

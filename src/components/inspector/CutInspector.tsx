@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import {
   Alert,
-  Badge,
   Button,
   Divider,
   Group,
-  Paper,
   SegmentedControl,
   Select,
   Slider,
@@ -18,8 +16,8 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
+import { boundsOfFaces, seamsOf } from '../../geometry/cuts';
 import { useUIStore } from '../../store/uiStore';
-import { useModelStore } from '../../store/modelStore';
 import { usePlanStore } from '../../store/planStore';
 
 export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
@@ -30,19 +28,27 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
-  const building = useModelStore((state) => state.building);
-  const pieces = useModelStore((state) => state.pieces);
-  const buildRevision = useModelStore((state) => state.buildRevision);
   const [dragPosition, setDragPosition] = useState<number | null>(null);
   const [dragSeam, setDragSeam] = useState<number | null>(null);
   const setCutPreview = useUIStore((state) => state.setCutPreview);
+  const selectedJoint = useUIStore((state) => state.selectedJoint);
+  const setSelectedJoint = useUIStore((state) => state.setSelectedJoint);
 
   const cut = doc.cut.cuts.find((item) => item.id === selectedCutId);
   const planPayload = usePlanStore((state) => state.plan);
   const plan = planPayload?.cut ?? null;
-  const stale = doc.cut.enabled && (planPayload?.revision ?? -1) !== buildRevision;
-  const placement = plan?.joints.find((joint) => joint.cutId === cut?.id);
-  const dovetail = plan?.dovetails.find((item) => item.cutId === cut?.id);
+  const planJoints = plan?.joints.filter((joint) => joint.cutId === cut?.id) ?? [];
+  const seamTotal = cut && planPayload?.baseFaces?.length
+    ? Math.max(1, (() => {
+        const bounds = boundsOfFaces(planPayload.baseFaces, 10);
+        return bounds ? seamsOf(cut, planPayload.baseFaces, bounds) : 1;
+      })())
+    : 1;
+  const jointIndex = Math.min(selectedJoint, Math.max(0, seamTotal - 1));
+  const placement = planJoints.find((joint) => joint.seam === jointIndex);
+  const dovetail = plan?.dovetails.find(
+    (item) => item.cutId === cut?.id && item.seam === jointIndex,
+  );
   const seam = cut?.seam;
 
   if (!cut) {
@@ -60,10 +66,10 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
     );
   }
 
-  const joint = cut.joint;
-  const usableX = doc.cut.printer.bedX - doc.cut.printer.margin * 2;
-  const usableY = doc.cut.printer.bedY - doc.cut.printer.margin * 2;
-  const fitPieces = pieces ?? [];
+  const joint = cut.joints?.[jointIndex] ?? cut.joint;
+  const patchJoint = (patch: Partial<typeof cut.joint>) =>
+    setCutJoint(cut.id, patch, jointIndex);
+  const seamCount = Math.max(1, seamTotal, cut.joints?.length ?? 0);
   const angle = Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI);
   const cutDx = cut.b.x - cut.a.x;
   const cutDy = cut.b.y - cut.a.y;
@@ -81,8 +87,8 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('cut.joint')}
-      icon={<IconScissors size={13} />}
       description={`${t('cut.angle')}: ${angle}°`}
       actions={
         <Button
@@ -100,11 +106,43 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
       }
     >
       <Stack gap="xs">
+        {seamCount > 1 ? (
+          <div>
+            <Group gap={4} wrap="nowrap" mb={4}>
+              <Text size="xs">{t('cut.jointIndex')}</Text>
+              <Hint text={t('cut.jointIndexHint')} />
+            </Group>
+            {seamCount > 4 ? (
+              <Select
+                size="xs"
+                value={String(jointIndex)}
+                onChange={(value) => setSelectedJoint(Number(value))}
+                data={Array.from({ length: seamCount }, (_, index) => ({
+                  value: String(index),
+                  label: `${index + 1}`,
+                }))}
+                allowDeselect={false}
+                comboboxProps={{ withinPortal: true }}
+              />
+            ) : (
+              <SegmentedControl
+                size="xs"
+                fullWidth
+                value={String(jointIndex)}
+                onChange={(value) => setSelectedJoint(Number(value))}
+                data={Array.from({ length: seamCount }, (_, index) => ({
+                  value: String(index),
+                  label: String(index + 1),
+                }))}
+              />
+            )}
+          </div>
+        ) : null}
         <Select
           size="xs"
           value={joint.kind}
           onChange={(value) =>
-            value && setCutJoint(cut.id, { kind: value as typeof joint.kind })
+            value && patchJoint({ kind: value as typeof joint.kind })
           }
           data={[
             { value: 'plate-glue', label: t('cut.plateGlue') },
@@ -119,6 +157,13 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
           <Alert color="orange" icon={<IconAlertTriangle size={15} />} p={6}>
             <Text size="xs">{t('cut.noRoom')}</Text>
           </Alert>
+        ) : null}
+        {placement &&
+        typeof joint.position === 'number' &&
+        Math.abs(autoPosition - joint.position) > 0.015 ? (
+          <Text size="xs" c="orange.4">
+            {t('cut.jointShifted', { value: Math.round(autoPosition * 100) })}
+          </Text>
         ) : null}
         {joint.kind === 'plate-screw' &&
         (joint.screwPilotDepth > doc.base.thickness - 1 ||
@@ -148,7 +193,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
               step={5}
               precision={0}
               suffix=" mm"
-              onChange={(value) => setCutJoint(cut.id, { bridgeLength: value })}
+              onChange={(value) => patchJoint({ bridgeLength: value })}
             />
 
           </>
@@ -166,7 +211,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             step={1}
             precision={1}
             suffix=" mm"
-            onChange={(value) => setCutJoint(cut.id, { plateLength: value })}
+            onChange={(value) => patchJoint({ plateLength: value })}
           />
           <NumberField
             label={t('cut.width')}
@@ -176,7 +221,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             step={1}
             precision={1}
             suffix=" mm"
-            onChange={(value) => setCutJoint(cut.id, { plateWidth: value })}
+            onChange={(value) => patchJoint({ plateWidth: value })}
           />
         </Group>
         <Group grow gap="xs">
@@ -188,7 +233,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             step={0.2}
             precision={1}
             suffix=" mm"
-            onChange={(value) => setCutJoint(cut.id, { plateThickness: value })}
+            onChange={(value) => patchJoint({ plateThickness: value })}
           />
           <NumberField
             label={t('cut.margin')}
@@ -198,7 +243,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             step={0.05}
             precision={2}
             suffix=" mm"
-            onChange={(value) => setCutJoint(cut.id, { clearance: value })}
+            onChange={(value) => patchJoint({ clearance: value })}
           />
         </Group>
 
@@ -212,7 +257,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
           <Button
             size="compact-xs"
             variant="subtle"
-            onClick={() => setCutJoint(cut.id, { position: undefined })}
+            onClick={() => patchJoint({ position: undefined })}
           >
             {t('cut.autoPosition')}
           </Button>
@@ -230,7 +275,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
           onChangeEnd={(value) => {
             setDragPosition(null);
             previewAt(null);
-            setCutJoint(cut.id, { position: value });
+            patchJoint({ position: value });
           }}
           disabled={!doc.cut.enabled}
         />
@@ -251,7 +296,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.1}
                 precision={2}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { pinDiameter: value })}
+                onChange={(value) => patchJoint({ pinDiameter: value })}
               />
               <NumberField
                 label={t('cut.pinDepth')}
@@ -261,7 +306,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.1}
                 precision={2}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { pinDepth: value })}
+                onChange={(value) => patchJoint({ pinDepth: value })}
               />
             </Group>
           </>
@@ -280,7 +325,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.1}
                 precision={2}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { screwDiameter: value })}
+                onChange={(value) => patchJoint({ screwDiameter: value })}
               />
               <NumberField
                 label={t('cut.screwLength')}
@@ -290,7 +335,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={1}
                 precision={1}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { screwLength: value })}
+                onChange={(value) => patchJoint({ screwLength: value })}
               />
             </Group>
             <Group grow gap="xs">
@@ -302,7 +347,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.1}
                 precision={2}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { screwPilot: value })}
+                onChange={(value) => patchJoint({ screwPilot: value })}
               />
               <NumberField
                 label={t('cut.screwPilotDepth')}
@@ -312,7 +357,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.1}
                 precision={2}
                 suffix=" mm"
-                onChange={(value) => setCutJoint(cut.id, { screwPilotDepth: value })}
+                onChange={(value) => patchJoint({ screwPilotDepth: value })}
               />
             </Group>
           </>
@@ -423,58 +468,6 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
           </>
         ) : null}
 
-        <Divider />
-        <Group justify="space-between">
-          <Text size="xs" fw={600}>
-            {t('cut.pieces')}
-          </Text>
-          <Text size="xs" c="dimmed">
-            {building ? t('cut.building') : `${fitPieces.length}`}
-          </Text>
-        </Group>
-        {!building && stale ? (
-          <Text size="xs" c="orange.4">
-            {t('cut.stale')}
-          </Text>
-        ) : null}
-        {!building && fitPieces.length === 0 ? (
-          <Text size="xs" c="dimmed">
-            {t('cut.noPieces')}
-          </Text>
-        ) : null}
-        {fitPieces.map((piece) => {
-          const bbox = piece.bbox;
-          if (!bbox) return null;
-          const sx = bbox.max[0] - bbox.min[0];
-          const sy = bbox.max[1] - bbox.min[1];
-          const sz = bbox.max[2] - bbox.min[2];
-          const fits =
-            sx <= usableX &&
-            sy <= usableY &&
-            sz <= doc.cut.printer.bedZ - doc.cut.printer.margin * 2;
-          return (
-            <Paper key={`cut-piece-${piece.id}`} p={6} radius="sm" bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))">
-              <Group justify="space-between" wrap="nowrap">
-                <Group gap={6} wrap="nowrap">
-                  <Badge size="xs" variant="light">
-                    {piece.label}
-                  </Badge>
-                  <Text size="xs" className="mono">
-                    {sx.toFixed(1)} × {sy.toFixed(1)} × {sz.toFixed(1)}
-                  </Text>
-                </Group>
-                <Badge size="xs" variant="light" color={fits ? 'teal' : 'red'}>
-                  {fits ? t('cut.fit') : t('cut.over')}
-                </Badge>
-              </Group>
-            </Paper>
-          );
-        })}
-        {placement ? (
-          <Text size="xs" c="dimmed">
-            {t('cut.plate')}: {placement.length} × {placement.width} mm
-          </Text>
-        ) : null}
       </Stack>
     </SectionCard>
   );

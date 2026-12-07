@@ -78,7 +78,7 @@ interface ProjectStore {
   setCutDefaultJoint: (patch: Partial<CutJointSettings>) => void;
   addCut: (a: Vec2, b: Vec2) => string;
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
-  setCutJoint: (id: string, patch: Partial<CutJointSettings>) => void;
+  setCutJoint: (id: string, patch: Partial<CutJointSettings>, seam?: number) => void;
   setCutSeam: (id: string, patch: Partial<CutSeamSettings>) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
@@ -360,10 +360,15 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (patch.b) cut.b = { x: patch.b.x, y: patch.b.y };
     });
   },
-  setCutJoint: (id, patch) => {
+  setCutJoint: (id, patch, seam = 0) => {
     get().commit((draft) => {
       const cut = draft.cut.cuts.find((item) => item.id === id);
-      if (cut) cut.joint = { ...cut.joint, ...patch };
+      if (!cut) return;
+      const joints = [...(cut.joints ?? [])];
+      const settings = { ...(joints[seam] ?? cut.joint), ...patch };
+      joints[seam] = settings;
+      cut.joints = joints;
+      if (seam === 0) cut.joint = settings;
     });
   },
   setCutSeam: (id, patch) => {
