@@ -1,0 +1,122 @@
+import { useMemo } from 'react';
+import { Line } from '@react-three/drei';
+import * as THREE from 'three';
+import { useProjectStore } from '../store/projectStore';
+import { useUIStore } from '../store/uiStore';
+import { createBuildRequest } from '../geometry/request';
+import { extendLine, type CutCellPlan, type JointPlacement } from '../geometry/cuts';
+import { shapesGeometry } from './faceGeometry';
+
+function CellFill({ cell, z, color }: { cell: CutCellPlan; z: number; color: string }) {
+  const geometry = useMemo(
+    () => shapesGeometry([{ outer: cell.polygon, holes: [] }], z),
+    [cell, z],
+  );
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} renderOrder={1}>
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={0.055}
+        depthWrite={false}
+        depthTest={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+function circlePoints(x: number, y: number, radius: number, z: number): [number, number, number][] {
+  const points: [number, number, number][] = [];
+  const segments = 16;
+  for (let index = 0; index <= segments; index += 1) {
+    const angle = (index / segments) * Math.PI * 2;
+    points.push([x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z]);
+  }
+  return points;
+}
+
+function PlateMarker({ joint, z }: { joint: JointPlacement; z: number }) {
+  const cos = Math.cos(joint.angle);
+  const sin = Math.sin(joint.angle);
+  const corners: [number, number, number][] = [
+    [-joint.length / 2, -joint.width / 2],
+    [joint.length / 2, -joint.width / 2],
+    [joint.length / 2, joint.width / 2],
+    [-joint.length / 2, joint.width / 2],
+  ].map(([u, v]) => [
+    joint.center.x + cos * u - sin * v,
+    joint.center.y + sin * u + cos * v,
+    z,
+  ]);
+  corners.push(corners[0]);
+  const radius =
+    joint.mode === 'pins'
+      ? Math.max(1, joint.settings.pinDiameter / 2)
+      : Math.max(1, joint.settings.screwPilot / 2);
+  return (
+    <>
+      <Line points={corners} color="#e0b35f" lineWidth={1.4} depthTest={false} renderOrder={26} />
+      {joint.points.map((point, index) => (
+        <Line
+          key={`${joint.cutId}-pin-${index}`}
+          points={circlePoints(point.x, point.y, radius + 0.5, z)}
+          color="#e0b35f"
+          lineWidth={1.1}
+          depthTest={false}
+          renderOrder={27}
+        />
+      ))}
+    </>
+  );
+}
+
+export function CutEditor() {
+  const doc = useProjectStore((state) => state.doc);
+  const mode = useUIStore((state) => state.mode);
+  const selectedCutId = useUIStore((state) => state.selectedCutId);
+  const plan = useMemo(
+    () => (doc.cut.enabled ? createBuildRequest(doc).cutPlan : null),
+    [doc],
+  );
+
+  if (mode !== '2d' || !plan) return null;
+  const z = doc.base.thickness + 0.3;
+
+  return (
+    <group>
+      {plan.cells.map((cell, index) => (
+        <CellFill
+          key={cell.id}
+          cell={cell}
+          z={z - 0.12}
+          color={index % 2 === 0 ? '#5b8def' : '#59c3a8'}
+        />
+      ))}
+      {doc.cut.cuts.map((cut) => {
+        const line = extendLine(cut.a, cut.b, plan.bounds);
+        const selected = cut.id === selectedCutId;
+        return (
+          <Line
+            key={cut.id}
+            points={[
+              [line.a.x, line.a.y, z],
+              [line.b.x, line.b.y, z],
+            ]}
+            color={selected ? '#2ee6c5' : '#ff4d4d'}
+            lineWidth={selected ? 2.6 : 1.5}
+            dashed
+            dashSize={3}
+            gapSize={2}
+            depthTest={false}
+            renderOrder={25}
+          />
+        );
+      })}
+      {plan.joints.map((joint) => (
+        <PlateMarker key={joint.cutId} joint={joint} z={z + 0.04} />
+      ))}
+    </group>
+  );
+}

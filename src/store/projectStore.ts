@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
-import type { PathArc, PathGroup, ProjectDoc, Subpath, Vec2 } from '../types/project';
+import type {
+  CutJointSettings,
+  CutLine,
+  PathArc,
+  PathGroup,
+  ProjectDoc,
+  Subpath,
+  Vec2,
+} from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
 import {
   deleteNode,
@@ -64,6 +72,14 @@ interface ProjectStore {
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   joinSelectedPaths: () => boolean;
   setAutoSplit: (value: boolean) => void;
+  setCutEnabled: (value: boolean) => void;
+  setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
+  setCutDefaultJoint: (patch: Partial<CutJointSettings>) => void;
+  addCut: (a: Vec2, b: Vec2) => string;
+  updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
+  setCutJoint: (id: string, patch: Partial<CutJointSettings>) => void;
+  deleteCut: (id: string) => void;
+  setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   setPathColor: (id: string, color: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   setPalette: (colors: string[]) => void;
@@ -297,6 +313,62 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     get().mutate((draft) => {
       draft.stripAutoSplit = value;
     }, true);
+  },
+  setCutEnabled: (value) => {
+    get().commit((draft) => {
+      draft.cut.enabled = value;
+    });
+  },
+  setCutPrinter: (patch) => {
+    get().commit((draft) => {
+      draft.cut.printer = { ...draft.cut.printer, ...patch };
+    });
+  },
+  setCutDefaultJoint: (patch) => {
+    get().commit((draft) => {
+      draft.cut.joint = { ...draft.cut.joint, ...patch };
+    });
+  },
+  addCut: (a, b) => {
+    const id = makeId('cut');
+    get().commit((draft) => {
+      draft.cut.cuts.push({
+        id,
+        a: { x: a.x, y: a.y },
+        b: { x: b.x, y: b.y },
+        joint: { ...draft.cut.joint },
+      });
+    });
+    return id;
+  },
+  updateCut: (id, patch) => {
+    get().commit((draft) => {
+      const cut = draft.cut.cuts.find((item) => item.id === id);
+      if (!cut) return;
+      if (patch.a) cut.a = { x: patch.a.x, y: patch.a.y };
+      if (patch.b) cut.b = { x: patch.b.x, y: patch.b.y };
+    });
+  },
+  setCutJoint: (id, patch) => {
+    get().commit((draft) => {
+      const cut = draft.cut.cuts.find((item) => item.id === id);
+      if (cut) cut.joint = { ...cut.joint, ...patch };
+    });
+  },
+  deleteCut: (id) => {
+    get().commit((draft) => {
+      draft.cut.cuts = draft.cut.cuts.filter((item) => item.id !== id);
+    });
+  },
+  setCuts: (lines) => {
+    get().commit((draft) => {
+      draft.cut.cuts = lines.map((line) => ({
+        id: makeId('cut'),
+        a: { x: line.a.x, y: line.a.y },
+        b: { x: line.b.x, y: line.b.y },
+        joint: { ...draft.cut.joint },
+      }));
+    });
   },
   cloneSelection: () => {
     const { doc, selectedPathIds, selectedGroupIds } = get();

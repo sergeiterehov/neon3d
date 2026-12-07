@@ -13,8 +13,15 @@ import {
 } from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
-import type { BuildWarning, MeshData, ModelStats } from '../types/project';
-import type { BuildRequest, WorkerRequest, WorkerResponse } from './types';
+import type { BuildWarning, MeshData, ModelStats, Vec2 } from '../types/project';
+import type {
+  BuildRequest,
+  JointPartPayload,
+  PiecePayload,
+  WorkerRequest,
+  WorkerResponse,
+} from './types';
+import type { JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import {
   areaOfFaces,
@@ -31,6 +38,14 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 let initPromise: Promise<void> | null = null;
 let cachedBase: Shape3D | null = null;
 let cachedFrame: Shape3D | null = null;
+let cachedPieces = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
+let cachedPlates = new Map<string, Shape3D>();
+
+function addMeshTransfers(mesh: MeshData | undefined, transfer: Transferable[]): void {
+  if (!mesh) return;
+  transfer.push(mesh.positions.buffer, mesh.normals.buffer, mesh.indices.buffer);
+  if (mesh.edges) transfer.push(mesh.edges.buffer);
+}
 
 function post(message: WorkerResponse, transfer?: Transferable[]): void {
   if (transfer && transfer.length > 0) scope.postMessage(message, transfer);
@@ -193,12 +208,93 @@ function meshVolume(mesh: MeshData | undefined): number {
   return Math.abs(volume / 6);
 }
 
+function cellPrism(polygon: Vec2[], z0: number, height: number): Shape3D | null {
+  if (polygon.length < 3) return null;
+  try {
+    const face = makePolygon(polygon.map((point) => [point.x, point.y] as [number, number]));
+    return basicFaceExtrusion(face, new Vector([0, 0, height])).translate(0, 0, z0);
+  } catch {
+    return null;
+  }
+}
+
+function plateOutline(joint: JointPlacement): [number, number][] {
+  const cos = Math.cos(joint.angle);
+  const sin = Math.sin(joint.angle);
+  const halfLength = joint.length / 2;
+  const halfWidth = joint.width / 2;
+  return [
+    [-halfLength, -halfWidth],
+    [halfLength, -halfWidth],
+    [halfLength, halfWidth],
+    [-halfLength, halfWidth],
+  ].map(([u, v]) => [
+    joint.center.x + cos * u - sin * v,
+    joint.center.y + sin * u + cos * v,
+  ]);
+}
+
+function buildPlateShape(joint: JointPlacement, warnings: BuildWarning[]): Shape3D | null {
+  const settings = joint.settings;
+  try {
+    const face = makePolygon(plateOutline(joint));
+    let plate: Shape3D | null = basicFaceExtrusion(
+      face,
+      new Vector([0, 0, settings.plateThickness]),
+    ).translate(0, 0, -settings.plateThickness);
+    if (joint.mode === 'pins') {
+      const pins: Shape3D[] = [];
+      for (const point of joint.points) {
+        pins.push(
+          makeCylinder(
+            Math.max(0.4, settings.pinDiameter / 2),
+            Math.max(0.5, settings.pinDepth - 0.2),
+            [point.x, point.y, 0],
+          ),
+        );
+      }
+      plate = fuseShapes([plate, ...pins], warnings);
+    } else {
+      const tools: Shape3D[] = [];
+      for (const point of joint.points) {
+        tools.push(
+          makeCylinder(
+            Math.max(0.8, (settings.screwDiameter + settings.clearance) / 2),
+            settings.plateThickness + 1,
+            [point.x, point.y, -settings.plateThickness - 0.5],
+          ),
+        );
+        tools.push(
+          makeCylinder(
+            Math.max(1.6, settings.screwDiameter / 2 + 1.5),
+            1.7,
+            [point.x, point.y, -settings.plateThickness - 0.1],
+          ),
+        );
+      }
+      const tool = fuseShapes(tools, warnings);
+      plate = safeCut(plate, tool, warnings, 'the screw holes in the plate');
+    }
+    return plate;
+  } catch (error) {
+    warnings.push({
+      code: 'buildFailed',
+      severity: 'warning',
+      message: `Could not build the joint plate: ${error instanceof Error ? error.message : String(error)}`,
+    });
+    return null;
+  }
+}
+
 function build(request: BuildRequest): {
   base: Shape3D;
   frame: Shape3D | null;
   stats: ModelStats;
   warnings: BuildWarning[];
   meshes: { base: MeshData | undefined; frame: MeshData | undefined };
+  pieces: PiecePayload[];
+  pieceShapes: Map<string, { base?: Shape3D; frame?: Shape3D }>;
+  plateShapes: { id: string; cutId: string; shape: Shape3D }[];
 } {
   const started = performance.now();
   const warnings: BuildWarning[] = [];
@@ -305,6 +401,94 @@ function build(request: BuildRequest): {
     }
   }
 
+  const cutPlan = request.cutPlan;
+  const pieces: PiecePayload[] = [];
+  const pieceShapes = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
+  const plateShapes: { id: string; cutId: string; shape: Shape3D }[] = [];
+  if (cutPlan) {
+    const jointHoles: Shape3D[] = [];
+    for (const joint of cutPlan.joints) {
+      const settings = joint.settings;
+      for (const point of joint.points) {
+        try {
+          if (joint.mode === 'pins') {
+            jointHoles.push(
+              makeCylinder(
+                Math.max(0.8, (settings.pinDiameter + settings.clearance) / 2),
+                settings.pinDepth + 0.4,
+                [point.x, point.y, -0.5],
+              ),
+            );
+          } else {
+            jointHoles.push(
+              makeCylinder(
+                Math.max(0.8, settings.screwPilot / 2),
+                settings.screwPilotDepth + 0.4,
+                [point.x, point.y, -0.5],
+              ),
+            );
+          }
+        } catch {
+          // ignore invalid joint points
+        }
+      }
+    }
+    const jointHoleTool = fuseShapes(jointHoles, warnings);
+    baseShape = safeCut(baseShape, jointHoleTool, warnings, 'the joint holes');
+
+    for (const joint of cutPlan.joints) {
+      const shape = buildPlateShape(joint, warnings);
+      if (shape) {
+        plateShapes.push({ id: `plate-${joint.cutId}`, cutId: joint.cutId, shape });
+      }
+    }
+
+    const z0 = -frame.depth - 2;
+    const height = base.thickness + frame.depth + 4;
+    for (const cell of cutPlan.cells) {
+      const prism = cellPrism(cell.polygon, z0, height);
+      if (!prism) continue;
+      let basePiece: Shape3D | null = null;
+      let framePiece: Shape3D | null = null;
+      try {
+        basePiece = baseShape.intersect(prism);
+      } catch (error) {
+        warnings.push({
+          code: 'buildFailed',
+          severity: 'warning',
+          message: `Could not split base piece ${cell.label}: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+      if (frameShape) {
+        try {
+          framePiece = frameShape.intersect(prism);
+        } catch (error) {
+          warnings.push({
+            code: 'buildFailed',
+            severity: 'warning',
+            message: `Could not split frame piece ${cell.label}: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        }
+      }
+      const baseMesh = basePiece ? meshShape(basePiece, 0.08) : undefined;
+      const frameMesh = framePiece ? meshShape(framePiece, 0.08) : undefined;
+      const baseOut = baseMesh && baseMesh.indices.length > 0 ? baseMesh : undefined;
+      const frameOut = frameMesh && frameMesh.indices.length > 0 ? frameMesh : undefined;
+      if (!baseOut && !frameOut) continue;
+      pieces.push({
+        id: cell.id,
+        label: cell.label,
+        base: baseOut,
+        frame: frameOut,
+        bbox: mergeBounds(shapeBounds(basePiece), shapeBounds(framePiece)),
+      });
+      pieceShapes.set(cell.id, {
+        base: basePiece ?? undefined,
+        frame: framePiece ?? undefined,
+      });
+    }
+  }
+
   const baseArea = areaOfFaces(baseFaces);
   const innerFaces = frameEnabled
     ? insetFaces(baseFaces, frame.edgeLip + frame.glueGap + frame.thickness)
@@ -326,7 +510,16 @@ function build(request: BuildRequest): {
     buildMs: performance.now() - started,
   };
 
-  return { base: baseShape, frame: frameShape, stats, warnings, meshes: { base: baseMesh, frame: frameMesh } };
+  return {
+    base: baseShape,
+    frame: frameShape,
+    stats,
+    warnings,
+    meshes: { base: baseMesh, frame: frameMesh },
+    pieces,
+    pieceShapes,
+    plateShapes,
+  };
 }
 
 function perimeter(ring: { x: number; y: number }[]): number {
@@ -360,30 +553,44 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (message.type === 'build') {
     try {
       const result = build(message.request);
+      const jointParts: JointPartPayload[] = [];
+      for (const plate of result.plateShapes) {
+        const mesh = meshShape(plate.shape, 0.08);
+        if (mesh && mesh.indices.length > 0) {
+          jointParts.push({
+            id: plate.id,
+            kind: 'plate',
+            cutId: plate.cutId,
+            mesh,
+            bbox: shapeBounds(plate.shape),
+          });
+        }
+      }
       const transfer: Transferable[] = [];
-      if (result.meshes.base) {
-        transfer.push(
-          result.meshes.base.positions.buffer,
-          result.meshes.base.normals.buffer,
-          result.meshes.base.indices.buffer,
-        );
-        if (result.meshes.base.edges) transfer.push(result.meshes.base.edges.buffer);
+      addMeshTransfers(result.meshes.base, transfer);
+      addMeshTransfers(result.meshes.frame, transfer);
+      for (const piece of result.pieces) {
+        addMeshTransfers(piece.base, transfer);
+        addMeshTransfers(piece.frame, transfer);
       }
-      if (result.meshes.frame) {
-        transfer.push(
-          result.meshes.frame.positions.buffer,
-          result.meshes.frame.normals.buffer,
-          result.meshes.frame.indices.buffer,
-        );
-        if (result.meshes.frame.edges) transfer.push(result.meshes.frame.edges.buffer);
-      }
+      for (const part of jointParts) addMeshTransfers(part.mesh, transfer);
+
       const oldBase = cachedBase;
       const oldFrame = cachedFrame;
+      const oldPieces = cachedPieces;
+      const oldPlates = cachedPlates;
       cachedBase = result.base;
       cachedFrame = result.frame;
+      cachedPieces = result.pieceShapes;
+      cachedPlates = new Map(result.plateShapes.map((plate) => [plate.id, plate.shape]));
       try {
         oldBase?.delete();
         oldFrame?.delete();
+        for (const piece of oldPieces.values()) {
+          piece.base?.delete();
+          piece.frame?.delete();
+        }
+        for (const plate of oldPlates.values()) plate.delete();
       } catch {
         // ignore OCCT cleanup errors
       }
@@ -394,6 +601,8 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           payload: {
             base: result.meshes.base,
             frame: result.meshes.frame,
+            pieces: result.pieces,
+            jointParts,
             stats: result.stats,
             warnings: result.warnings,
           },
@@ -412,23 +621,57 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   if (message.type === 'export') {
     try {
       if (!cachedBase) throw new Error('Model is not built yet');
-      const shapes: Shape3D[] = [];
-      if (message.part === 'base' || message.part === 'assembly') shapes.push(cachedBase);
-      if ((message.part === 'frame' || message.part === 'assembly') && cachedFrame) shapes.push(cachedFrame);
-      if (shapes.length === 0) throw new Error('Nothing to export');
+      const entries: { shape: Shape3D; name: string; color: string }[] = [];
+      if (message.part === 'base' || message.part === 'assembly') {
+        entries.push({ shape: cachedBase, name: 'base', color: '#8aa0b8' });
+      }
+      if ((message.part === 'frame' || message.part === 'assembly') && cachedFrame) {
+        entries.push({ shape: cachedFrame, name: 'frame', color: '#c9a35b' });
+      }
+      if (message.part === 'piece') {
+        const piece = cachedPieces.get(message.pieceId ?? '');
+        if (!piece) throw new Error('Piece is not built');
+        if (message.body) {
+          const shape = piece[message.body];
+          if (!shape) throw new Error('Piece body is empty');
+          entries.push({
+            shape,
+            name: `piece-${message.pieceId}-${message.body}`,
+            color: message.body === 'base' ? '#8aa0b8' : '#c9a35b',
+          });
+        } else {
+          if (piece.base) {
+            entries.push({ shape: piece.base, name: `piece-${message.pieceId}-base`, color: '#8aa0b8' });
+          }
+          if (piece.frame) {
+            entries.push({ shape: piece.frame, name: `piece-${message.pieceId}-frame`, color: '#c9a35b' });
+          }
+        }
+      }
+      if (message.part === 'plate') {
+        const shape = cachedPlates.get(message.pieceId ?? '');
+        if (!shape) throw new Error('Plate is not built');
+        entries.push({ shape, name: `plate-${message.pieceId}`, color: '#d0a15a' });
+      }
+      if (entries.length === 0) throw new Error('Nothing to export');
       let blob: Blob;
       if (message.format === 'step') {
         blob = exportSTEP(
-          shapes.map((shape, index) => ({
-            shape,
-            name: index === 0 ? 'base' : 'frame',
-            color: index === 0 ? '#8aa0b8' : '#c9a35b',
+          entries.map((entry) => ({
+            shape: entry.shape,
+            name: entry.name,
+            color: entry.color,
           })),
           { unit: 'MM' },
         );
       } else {
         if (message.part === 'assembly') throw new Error('STL export is per part');
-        blob = shapes[0].blobSTL({ binary: true, tolerance: message.tolerance ?? 0.05, angularTolerance: 0.15 });
+        if (entries.length !== 1) throw new Error('Choose one piece body for STL');
+        blob = entries[0].shape.blobSTL({
+          binary: true,
+          tolerance: message.tolerance ?? 0.05,
+          angularTolerance: 0.15,
+        });
       }
       const buffer = await blob.arrayBuffer();
       post({ type: 'export-result', requestId: message.requestId, buffer }, [buffer]);

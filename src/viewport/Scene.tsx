@@ -14,11 +14,16 @@ import { PathEditor } from './PathEditor';
 import { TwoDGeometry } from './TwoDGeometry';
 import { StripOverlaps } from './StripOverlaps';
 import { LedGlow } from './LedGlow';
+import { CutPieces } from './CutPieces';
+import { CutEditor } from './CutEditor';
 
 export function Scene() {
   const scheme = useComputedColorScheme('dark');
   const base = useModelStore((state) => state.base);
   const frame = useModelStore((state) => state.frame);
+  const pieces = useModelStore((state) => state.pieces);
+  const jointParts = useModelStore((state) => state.jointParts);
+  const cutEnabled = useProjectStore((state) => state.doc.cut.enabled);
   const baseDisplay = useUIStore((state) => state.baseDisplay);
   const frameDisplay = useUIStore((state) => state.frameDisplay);
   const showEdges = useUIStore((state) => state.showEdges);
@@ -49,28 +54,48 @@ export function Scene() {
       <ReferencePlane />
       <TwoDGeometry />
       <StripOverlaps />
-      {mode === '3d' && showBase ? (
-        <ModelMesh
-          data={base}
-          color={baseColor}
+      <CutEditor />
+      {mode === '3d' && cutEnabled && pieces && pieces.length > 0 ? (
+        <CutPieces
+          pieces={pieces}
+          jointParts={jointParts ?? []}
+          baseColor={baseColor}
+          frameColor={frameColor}
+          plateColor="#d8b36a"
           edgeColor={edgeColor}
-          display={baseDisplay}
           showEdges={showEdges}
           opacity={modelOpacity}
+          showBase={showBase}
+          showFrame={showFrame}
+          baseDisplay={baseDisplay}
+          frameDisplay={frameDisplay}
         />
-      ) : null}
-      {mode === '3d' && showFrame ? (
-        <ModelMesh
-          data={frame}
-          color={frameColor}
-          edgeColor={edgeColor}
-          display={frameDisplay}
-          offsetZ={explodeOffset}
-          showEdges={showEdges}
-          opacity={modelOpacity}
-        />
-      ) : null}
-      <LedGlow />
+      ) : (
+        <>
+          {mode === '3d' && showBase ? (
+            <ModelMesh
+              data={base}
+              color={baseColor}
+              edgeColor={edgeColor}
+              display={baseDisplay}
+              showEdges={showEdges}
+              opacity={modelOpacity}
+            />
+          ) : null}
+          {mode === '3d' && showFrame ? (
+            <ModelMesh
+              data={frame}
+              color={frameColor}
+              edgeColor={edgeColor}
+              display={frameDisplay}
+              offsetZ={explodeOffset}
+              showEdges={showEdges}
+              opacity={modelOpacity}
+            />
+          ) : null}
+        </>
+      )}
+      {cutEnabled ? null : <LedGlow />}
       <CutMarks />
       <HoleMarkers />
       <PathEditor />

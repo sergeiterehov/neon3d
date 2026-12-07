@@ -127,6 +127,42 @@ export interface FrameSettings {
   cableHolePosition: number;
 }
 
+
+export type JointKind = 'plate-glue' | 'plate-screw';
+
+/** Fastening settings for one cut line. */
+export interface CutJointSettings {
+  kind: JointKind;
+  plateLength: number;
+  plateWidth: number;
+  plateThickness: number;
+  /** Clearance between the plate/pins and the base holes. */
+  clearance: number;
+  pinDiameter: number;
+  pinDepth: number;
+  screwDiameter: number;
+  screwLength: number;
+  screwPilot: number;
+  screwPilotDepth: number;
+}
+
+export interface CutLine {
+  id: string;
+  /** Line in the XY plane; the cut is the full vertical plane through it. */
+  a: Vec2;
+  b: Vec2;
+  joint: CutJointSettings;
+}
+
+export interface CutSettings {
+  enabled: boolean;
+  printer: { bedX: number; bedY: number; bedZ: number; margin: number };
+  auto: boolean;
+  cuts: CutLine[];
+  /** Defaults copied into each new cut. */
+  joint: CutJointSettings;
+}
+
 export interface ProjectDoc {
   schemaVersion: 1;
   name: string;
@@ -140,6 +176,8 @@ export interface ProjectDoc {
   groups: PathGroup[];
   /** Cut later LED strips where they overlap earlier ones. */
   stripAutoSplit: boolean;
+  /** Print-bed splitting and joint settings. */
+  cut: CutSettings;
 }
 
 export interface BuildHole {

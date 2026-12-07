@@ -12,6 +12,7 @@ export function HelpDialog() {
     [t('help.selectTool'), 'V'],
     [t('help.penTool'), 'P'],
     [t('help.arcTool'), 'A'],
+    [t('help.cutTool'), 'C'],
     [t('help.delete'), 'Delete / Backspace'],
     [t('help.escape'), 'Esc'],
     [t('help.enter'), 'Enter'],

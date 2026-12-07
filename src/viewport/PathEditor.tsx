@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
 import * as THREE from 'three';
@@ -32,7 +32,8 @@ type DragState =
       ids: string[];
       started: boolean;
     }
-  | { kind: 'arc-center'; subpathId: string; arcId: string };
+  | { kind: 'arc-center'; subpathId: string; arcId: string }
+  | { kind: 'cut'; a: Vec2 };
 
 interface NodeDotProps {
   position: [number, number, number];
@@ -111,6 +112,7 @@ export function PathEditor() {
 
   const dragRef = useRef<DragState | null>(null);
   const penTargetRef = useRef<string | null>(null);
+  const [cutDraft, setCutDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const cursorRef = useRef('');
   const cameraRef = useRef(camera);
   const glRef = useRef(gl);
@@ -232,6 +234,10 @@ export function PathEditor() {
       if (!world) return;
       const project = useProjectStore.getState();
       const ui = useUIStore.getState();
+      if (drag.kind === 'cut') {
+        setCutDraft({ a: drag.a, b: world });
+        return;
+      }
       if (drag.kind === 'move') {
         let dx = world.x - drag.start.x;
         let dy = world.y - drag.start.y;
@@ -329,6 +335,19 @@ export function PathEditor() {
       } catch {
         // ignore
       }
+      if (drag?.kind === 'cut') {
+        const world = getWorld(event.clientX, event.clientY);
+        const project = useProjectStore.getState();
+        const ui = useUIStore.getState();
+        if (world && Math.hypot(world.x - drag.a.x, world.y - drag.a.y) > 3) {
+          const id = project.addCut(drag.a, world);
+          if (!project.doc.cut.enabled) project.setCutEnabled(true);
+          project.clearSelection();
+          ui.setSelectedCut(id);
+        }
+        setCutDraft(null);
+        return;
+      }
       if (!drag || drag.kind !== 'node') return;
       const ui = useUIStore.getState();
       if (!ui.magnet) return;
@@ -366,6 +385,7 @@ export function PathEditor() {
 
   const onNodeDown = (event: ThreeEvent<PointerEvent>, subpathId: string, index: number) => {
     if (event.button !== 0) return;
+    useUIStore.getState().setSelectedCut(null);
     useProjectStore.getState().selectNode(subpathId, index);
     const nodeId = useProjectStore
       .getState()
@@ -380,6 +400,7 @@ export function PathEditor() {
     which: 'in' | 'out',
   ) => {
     if (event.button !== 0) return;
+    useUIStore.getState().setSelectedCut(null);
     beginDrag(event, { kind: 'handle', subpathId, index, which });
   };
 
@@ -389,6 +410,7 @@ export function PathEditor() {
     arcId: string,
   ) => {
     if (event.button !== 0) return;
+    useUIStore.getState().setSelectedCut(null);
     useProjectStore.getState().selectPath(subpathId);
     beginDrag(event, { kind: 'arc-center', subpathId, arcId });
   };
@@ -443,12 +465,43 @@ export function PathEditor() {
     const project = useProjectStore.getState();
     const world = getWorld(event.nativeEvent.clientX, event.nativeEvent.clientY);
     if (!world) return;
+    if (ui.tool === 'cut') {
+      event.stopPropagation();
+      project.clearSelection();
+      ui.setSelectedCut(null);
+      dragRef.current = { kind: 'cut', a: world };
+      setCutDraft({ a: world, b: world });
+      if (controlsRef.current) controlsRef.current.enabled = false;
+      try {
+        glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
+      } catch {
+        // ignore
+      }
+      return;
+    }
     if (ui.tool === 'arc') {
       event.stopPropagation();
+      ui.setSelectedCut(null);
       arcClick(world);
       return;
     }
     if (ui.tool === 'select') {
+      const tolerance = 8 / zoomLevel();
+      const hitCut = project.doc.cut.enabled
+        ? project.doc.cut.cuts.find((cut) => {
+            const dx = cut.b.x - cut.a.x;
+            const dy = cut.b.y - cut.a.y;
+            const length = Math.hypot(dx, dy);
+            if (length < 1e-6) return false;
+            return Math.abs(dx * (world.y - cut.a.y) - dy * (world.x - cut.a.x)) / length <= tolerance;
+          })
+        : undefined;
+      if (hitCut) {
+        project.clearSelection();
+        ui.setSelectedCut(hitCut.id);
+        return;
+      }
+      ui.setSelectedCut(null);
       const hit = pickPath(world);
       if (!hit) {
         project.clearSelection();
@@ -625,6 +678,21 @@ export function PathEditor() {
           })
         : null}
 
+      {cutDraft ? (
+        <Line
+          points={[
+            [cutDraft.a.x, cutDraft.a.y, zNode],
+            [cutDraft.b.x, cutDraft.b.y, zNode],
+          ]}
+          color="#ff4d4d"
+          lineWidth={2}
+          dashed
+          dashSize={3}
+          gapSize={2}
+          depthTest={false}
+          renderOrder={30}
+        />
+      ) : null}
       {arcCircle ? (
         <Line
           points={arcCircle}

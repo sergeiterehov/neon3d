@@ -64,6 +64,7 @@ export function PathSection() {
   const setPathColor = useProjectStore((state) => state.setPathColor);
   const setPathKind = useProjectStore((state) => state.setPathKind);
   const openModal = useUIStore((state) => state.openModal);
+  const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const tool = useUIStore((state) => state.tool);
   const setTool = useUIStore((state) => state.setTool);
 
@@ -123,6 +124,7 @@ export function PathSection() {
         radius="sm"
         onClick={(event) => {
           selectPath(subpath.id, event.shiftKey || event.metaKey || event.ctrlKey);
+          setSelectedCut(null);
         }}
         style={{
           cursor: 'pointer',

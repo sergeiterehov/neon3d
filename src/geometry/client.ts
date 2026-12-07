@@ -85,12 +85,14 @@ class GeometryClient {
   }
 
   exportPart(
-    part: 'base' | 'frame' | 'assembly',
+    part: 'base' | 'frame' | 'assembly' | 'piece' | 'plate',
     format: 'step' | 'stl',
     tolerance?: number,
+    pieceId?: string,
+    body?: 'base' | 'frame',
   ): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>(
-      (requestId) => ({ type: 'export', requestId, part, format, tolerance }),
+      (requestId) => ({ type: 'export', requestId, part, format, tolerance, pieceId, body }),
       'export',
     );
   }

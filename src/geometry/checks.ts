@@ -81,6 +81,25 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
   if (doc.tape.holeDiameter > channelWidth + 1e-6) {
     add('holeTooBig', 'warning', 'The wire hole is wider than the LED channel.');
   }
+  if (doc.cut.enabled && doc.cut.cuts.length > 0) {
+    for (const cut of doc.cut.cuts) {
+      const dx = cut.b.x - cut.a.x;
+      const dy = cut.b.y - cut.a.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 1e-6) continue;
+      for (const hole of holes) {
+        const distance =
+          Math.abs(dx * (hole.y - cut.a.y) - dy * (hole.x - cut.a.x)) / length;
+        if (distance < doc.tape.holeDiameter / 2 + 1.5) {
+          add(
+            'cutHole',
+            'warning',
+            `Cut passes ${distance.toFixed(1)} mm from the wire hole at ${hole.x.toFixed(1)}, ${hole.y.toFixed(1)}.`,
+          );
+        }
+      }
+    }
+  }
   if (doc.tape.holeDiameter > 0) {
     for (const hole of holes) {
       let outside = false;

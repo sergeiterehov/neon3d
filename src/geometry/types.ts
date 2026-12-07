@@ -1,4 +1,5 @@
 import type { FacePoly } from './clipper';
+import type { CutPlan } from './cuts';
 import type {
   BaseSettings,
   BuildHole,
@@ -26,11 +27,31 @@ export interface BuildRequest {
   holes: BuildHole[];
   /** Pre-trimmed LED channel faces when strip auto-split is enabled. */
   channelFaces?: FacePoly[];
+  /** Print-bed splitting plan; omitted when cutting is disabled. */
+  cutPlan?: CutPlan | null;
+}
+
+export interface PiecePayload {
+  id: string;
+  label: string;
+  base?: MeshData;
+  frame?: MeshData;
+  bbox: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
+export interface JointPartPayload {
+  id: string;
+  kind: 'plate';
+  cutId: string;
+  mesh: MeshData;
+  bbox: { min: [number, number, number]; max: [number, number, number] } | null;
 }
 
 export interface BuildPayload {
   base?: MeshData;
   frame?: MeshData;
+  pieces?: PiecePayload[];
+  jointParts?: JointPartPayload[];
   stats?: ModelStats;
   warnings: BuildWarning[];
 }
@@ -41,7 +62,9 @@ export type WorkerRequest =
   | {
       type: 'export';
       requestId: number;
-      part: 'base' | 'frame' | 'assembly';
+      part: 'base' | 'frame' | 'assembly' | 'piece' | 'plate';
+      pieceId?: string;
+      body?: 'base' | 'frame';
       format: 'step' | 'stl';
       tolerance?: number;
     };

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../types/project';
 
-export type Tool = 'select' | 'pen' | 'arc';
+export type Tool = 'select' | 'pen' | 'arc' | 'cut';
 export type EditorMode = '2d' | '3d';
 
 export interface ArcState {
@@ -32,6 +32,7 @@ export interface ShowFlags {
 interface UIStore {
   mode: EditorMode;
   tool: Tool;
+  selectedCutId: string | null;
   arc: ArcState;
   view: CameraView;
   viewRequest: number;
@@ -53,6 +54,7 @@ interface UIStore {
   zoom: number;
   setMode: (mode: EditorMode) => void;
   setTool: (tool: Tool) => void;
+  setSelectedCut: (id: string | null) => void;
   setArc: (patch: Partial<ArcState>) => void;
   resetArc: () => void;
   setModelOpacity: (value: number) => void;
@@ -78,6 +80,7 @@ interface UIStore {
 export const useUIStore = create<UIStore>()((set) => ({
   mode: '2d',
   tool: 'select',
+  selectedCutId: null,
   arc: emptyArc(),
   view: 'front',
   viewRequest: 0,
@@ -118,6 +121,7 @@ export const useUIStore = create<UIStore>()((set) => ({
         : {}),
     })),
   setTool: (tool) => set({ tool, arc: emptyArc() }),
+  setSelectedCut: (selectedCutId) => set({ selectedCutId }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
   resetArc: () => set({ arc: emptyArc() }),
   setModelOpacity: (modelOpacity) => set({ modelOpacity }),

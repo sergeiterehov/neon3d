@@ -4,6 +4,7 @@ import { WorkAreaSection } from './sections/WorkAreaSection';
 import { TapeSection } from './sections/TapeSection';
 import { BaseSection } from './sections/BaseSection';
 import { FrameSection } from './sections/FrameSection';
+import { CutSection } from './sections/CutSection';
 import { PathSection } from './sections/PathSection';
 
 export function LeftPanel() {
@@ -15,6 +16,7 @@ export function LeftPanel() {
         <TapeSection />
         <BaseSection />
         <FrameSection />
+        <CutSection />
         <PathSection />
       </Stack>
     </ScrollArea>

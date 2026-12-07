@@ -1,4 +1,4 @@
-import type { PathArc, ProjectDoc } from '../types/project';
+import type { CutJointSettings, CutLine, CutSettings, PathArc, ProjectDoc } from '../types/project';
 import { syncClones } from '../path/clones';
 import { DEFAULT_PALETTE, normalizePalette } from '../path/colors';
 import { createSampleSubpath } from '../path/shapes';
@@ -62,6 +62,25 @@ export function createDefaultProject(): ProjectDoc {
     subpaths: [createSampleSubpath()],
     groups: [],
     stripAutoSplit: false,
+    cut: {
+      enabled: false,
+      printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
+      auto: false,
+      cuts: [],
+      joint: {
+        kind: 'plate-glue',
+        plateLength: 64,
+        plateWidth: 24,
+        plateThickness: 3,
+        clearance: 0.15,
+        pinDiameter: 2.4,
+        pinDepth: 3.2,
+        screwDiameter: 3,
+        screwLength: 8,
+        screwPilot: 2.5,
+        screwPilotDepth: 5,
+      },
+    },
   };
 }
 
@@ -127,6 +146,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
       : base.subpaths,
     groups: normalizeGroups(doc.groups),
     stripAutoSplit: !!doc.stripAutoSplit,
+    cut: normalizeCut(doc.cut, base.cut),
   };
 
   const groupIds = new Set(result.groups.map((group) => group.id));
@@ -142,6 +162,70 @@ export function normalizeProject(input: unknown): ProjectDoc {
     return next;
   });
   return syncClones(result);
+}
+
+function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<CutJointSettings>) : {};
+  const number = (value: unknown, min: number, max: number, def: number): number => {
+    const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+    return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : def;
+  };
+  const kind: CutJointSettings['kind'] =
+    source.kind === 'plate-screw' ? 'plate-screw' : 'plate-glue';
+  return {
+    kind,
+    plateLength: number(source.plateLength, 30, 160, fallback.plateLength),
+    plateWidth: number(source.plateWidth, 12, 60, fallback.plateWidth),
+    plateThickness: number(source.plateThickness, 1.6, 8, fallback.plateThickness),
+    clearance: number(source.clearance, 0, 0.6, fallback.clearance),
+    pinDiameter: number(source.pinDiameter, 1.5, 6, fallback.pinDiameter),
+    pinDepth: number(source.pinDepth, 1.5, 5.5, fallback.pinDepth),
+    screwDiameter: number(source.screwDiameter, 2, 6, fallback.screwDiameter),
+    screwLength: number(source.screwLength, 4, 20, fallback.screwLength),
+    screwPilot: number(source.screwPilot, 1.4, 5.5, fallback.screwPilot),
+    screwPilotDepth: number(source.screwPilotDepth, 2, 5.5, fallback.screwPilotDepth),
+  };
+}
+
+function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<CutSettings>) : {};
+  const printer = source.printer ?? fallback.printer;
+  const number = (value: unknown, min: number, max: number, def: number): number => {
+    const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+    return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : def;
+  };
+  const seen = new Set<string>();
+  const cuts: CutLine[] = [];
+  if (Array.isArray(source.cuts)) {
+    for (const item of source.cuts) {
+      if (!item || typeof item !== 'object') continue;
+      const cut = item as Partial<CutLine>;
+      if (typeof cut.id !== 'string' || !cut.id || seen.has(cut.id)) continue;
+      if (!cut.a || !cut.b) continue;
+      if (!Number.isFinite(cut.a.x) || !Number.isFinite(cut.a.y)) continue;
+      if (!Number.isFinite(cut.b.x) || !Number.isFinite(cut.b.y)) continue;
+      if (Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y) < 0.5) continue;
+      seen.add(cut.id);
+      cuts.push({
+        id: cut.id,
+        a: { x: cut.a.x, y: cut.a.y },
+        b: { x: cut.b.x, y: cut.b.y },
+        joint: normalizeJoint(cut.joint, fallback.joint),
+      });
+    }
+  }
+  return {
+    enabled: !!source.enabled,
+    printer: {
+      bedX: number(printer.bedX, 60, 2000, fallback.printer.bedX),
+      bedY: number(printer.bedY, 60, 2000, fallback.printer.bedY),
+      bedZ: number(printer.bedZ, 60, 2000, fallback.printer.bedZ),
+      margin: number(printer.margin, 0, 50, fallback.printer.margin),
+    },
+    auto: !!source.auto,
+    cuts,
+    joint: normalizeJoint(source.joint, fallback.joint),
+  };
 }
 
 function normalizeArcs(

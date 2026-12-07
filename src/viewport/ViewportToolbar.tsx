@@ -23,6 +23,7 @@ import {
   IconMagnet,
   IconPencil,
   IconPointer2,
+  IconScissors,
   IconStack2,
   IconVectorBezier2,
 } from '@tabler/icons-react';
@@ -60,7 +61,7 @@ export function ViewportToolbar() {
   const openModal = useUIStore((state) => state.openModal);
 
   const toolButton = (
-    value: 'select' | 'pen' | 'arc',
+    value: 'select' | 'pen' | 'arc' | 'cut',
     icon: ReactNode,
     label: string,
   ) => (
@@ -113,6 +114,7 @@ export function ViewportToolbar() {
           {toolButton('select', <IconPointer2 size={17} />, t('viewport.select'))}
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
           {toolButton('arc', <IconVectorBezier2 size={17} />, t('viewport.arc'))}
+          {toolButton('cut', <IconScissors size={17} />, t('viewport.cut'))}
           <Divider orientation="vertical" mx={2} />
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
             setSnapGrid(!snapGrid),

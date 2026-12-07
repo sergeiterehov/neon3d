@@ -5,6 +5,7 @@ import type { BuildPath, BuildRequest } from './types';
 import { channelWidthFor } from './baseArea';
 import { bandsFromPaths, pointInFaces, trimBandsPerPath } from './strips';
 import type { FacePoly } from './clipper';
+import { buildCutFaces, createCutPlan } from './cuts';
 
 export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequest {
   const paths: BuildPath[] = doc.subpaths
@@ -41,7 +42,7 @@ export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequ
       return !faces || pointInFaces(faces, hole);
     });
   }
-  return {
+  const request: BuildRequest = {
     workArea: doc.workArea,
     base: doc.base,
     tape: doc.tape,
@@ -50,6 +51,11 @@ export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequ
     holes,
     channelFaces,
   };
+  if (doc.cut.enabled) {
+    const { baseFaces, frameRing } = buildCutFaces(request, doc.frame);
+    request.cutPlan = createCutPlan(doc, request, baseFaces, frameRing);
+  }
+  return request;
 }
 
 export function geometryRequestKey(request: BuildRequest): string {

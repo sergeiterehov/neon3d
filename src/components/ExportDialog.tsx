@@ -11,6 +11,7 @@ import {
 } from '@mantine/core';
 import { IconAlertCircle, IconDownload, IconFileCode, IconPackage } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
+import JSZip from 'jszip';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
@@ -21,7 +22,7 @@ import { downloadBlob, sanitizeFilename } from '../lib/download';
 import { saveProjectFile } from '../lib/projectFile';
 
 type Format = 'step' | 'stl' | 'project';
-type Part = 'assembly' | 'base' | 'frame';
+type Part = 'assembly' | 'base' | 'frame' | 'pieces';
 
 const QUALITY: Record<'draft' | 'normal' | 'fine', { tolerance: number; angular: number }> = {
   draft: { tolerance: 0.16, angular: 0.35 },
@@ -42,6 +43,59 @@ export function ExportDialog() {
 
   const baseName = sanitizeFilename(doc.name);
 
+  const downloadPieces = async (tolerance: number) => {
+    await ensureModelBuilt(doc);
+    const model = useModelStore.getState();
+    const pieces = model.pieces ?? [];
+    const plates = model.jointParts ?? [];
+    if (pieces.length === 0) {
+      throw new Error(t('cut.noPieces'));
+    }
+    const zip = new JSZip();
+    for (const piece of pieces) {
+      if (format === 'step') {
+        const buffer = await geometryClient.exportPart('piece', 'step', tolerance, piece.id);
+        zip.file(`${baseName}-${piece.label}.step`, buffer);
+      } else {
+        if (piece.base) {
+          const buffer = await geometryClient.exportPart(
+            'piece',
+            'stl',
+            tolerance,
+            piece.id,
+            'base',
+          );
+          zip.file(`${baseName}-${piece.label}-base.stl`, buffer);
+        }
+        if (piece.frame) {
+          const buffer = await geometryClient.exportPart(
+            'piece',
+            'stl',
+            tolerance,
+            piece.id,
+            'frame',
+          );
+          zip.file(`${baseName}-${piece.label}-frame.stl`, buffer);
+        }
+      }
+    }
+    for (const plate of plates) {
+      const buffer = await geometryClient.exportPart(
+        'plate',
+        format === 'step' ? 'step' : 'stl',
+        tolerance,
+        plate.id,
+      );
+      zip.file(`${baseName}-${plate.id}.${format === 'step' ? 'step' : 'stl'}`, buffer);
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(blob, `${baseName}-pieces.zip`);
+    notifications.show({
+      message: t('notifications.exportDownloaded', { name: `${baseName}-pieces.zip` }),
+      color: 'teal',
+    });
+  };
+
   const download = async () => {
     if (format === 'project') {
       saveProjectFile(doc);
@@ -50,8 +104,12 @@ export function ExportDialog() {
     }
     setBusy(true);
     try {
-      await ensureModelBuilt(doc);
       const tolerance = QUALITY[quality].tolerance;
+      if (part === 'pieces') {
+        await downloadPieces(tolerance);
+        return;
+      }
+      await ensureModelBuilt(doc);
       const buffer = await geometryClient.exportPart(part, format, tolerance);
       const extension = format === 'step' ? 'step' : 'stl';
       const name =
@@ -125,16 +183,27 @@ export function ExportDialog() {
                       { value: 'assembly', label: t('export.assembly') },
                       { value: 'base', label: t('export.basePart') },
                       { value: 'frame', label: t('export.framePart') },
+                      ...(doc.cut.enabled
+                        ? [{ value: 'pieces', label: t('export.pieces') }]
+                        : []),
                     ]
                   : [
                       { value: 'base', label: t('export.basePart') },
                       { value: 'frame', label: t('export.framePart') },
+                      ...(doc.cut.enabled
+                        ? [{ value: 'pieces', label: t('export.pieces') }]
+                        : []),
                     ]
               }
             />
             {format === 'step' && part === 'assembly' && !frameExists ? (
               <Text size="xs" c="dimmed" mt={4}>
                 {t('checks.frameOff')}
+              </Text>
+            ) : null}
+            {part === 'pieces' ? (
+              <Text size="xs" c="dimmed" mt={4}>
+                {t('export.piecesHint')}
               </Text>
             ) : null}
           </div>
