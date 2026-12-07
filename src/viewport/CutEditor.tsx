@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { createBuildRequest } from '../geometry/request';
-import { extendLine, type CutCellPlan, type JointPlacement } from '../geometry/cuts';
+import type { CutCellPlan, JointPlacement } from '../geometry/cuts';
 import { shapesGeometry } from './faceGeometry';
 
 function CellFill({ cell, z, color }: { cell: CutCellPlan; z: number; color: string }) {
@@ -95,14 +95,13 @@ export function CutEditor() {
         />
       ))}
       {doc.cut.cuts.map((cut) => {
-        const line = extendLine(cut.a, cut.b, plan.bounds);
         const selected = cut.id === selectedCutId;
         return (
           <Line
             key={cut.id}
             points={[
-              [line.a.x, line.a.y, z],
-              [line.b.x, line.b.y, z],
+              [cut.a.x, cut.a.y, z],
+              [cut.b.x, cut.b.y, z],
             ]}
             color={selected ? '#2ee6c5' : '#ff4d4d'}
             lineWidth={selected ? 2.6 : 1.5}

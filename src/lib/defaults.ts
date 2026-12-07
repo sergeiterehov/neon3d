@@ -174,8 +174,8 @@ function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSet
     source.kind === 'plate-screw' ? 'plate-screw' : 'plate-glue';
   return {
     kind,
-    plateLength: number(source.plateLength, 30, 160, fallback.plateLength),
-    plateWidth: number(source.plateWidth, 12, 60, fallback.plateWidth),
+    plateLength: number(source.plateLength, 16, 160, fallback.plateLength),
+    plateWidth: number(source.plateWidth, 10, 60, fallback.plateWidth),
     plateThickness: number(source.plateThickness, 1.6, 8, fallback.plateThickness),
     clearance: number(source.clearance, 0, 0.6, fallback.clearance),
     pinDiameter: number(source.pinDiameter, 1.5, 6, fallback.pinDiameter),
@@ -184,6 +184,10 @@ function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSet
     screwLength: number(source.screwLength, 4, 20, fallback.screwLength),
     screwPilot: number(source.screwPilot, 1.4, 5.5, fallback.screwPilot),
     screwPilotDepth: number(source.screwPilotDepth, 2, 5.5, fallback.screwPilotDepth),
+    position:
+      typeof source.position === 'number' && Number.isFinite(source.position)
+        ? Math.max(0, Math.min(1, source.position))
+        : undefined,
   };
 }
 

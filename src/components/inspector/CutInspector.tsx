@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import {
   Alert,
   Badge,
@@ -7,6 +7,7 @@ import {
   Group,
   Paper,
   SegmentedControl,
+  Slider,
   Stack,
   Text,
 } from '@mantine/core';
@@ -23,12 +24,15 @@ export function CutInspector() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
+  const beginHistory = useProjectStore((state) => state.beginHistory);
+  const mutate = useProjectStore((state) => state.mutate);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const building = useModelStore((state) => state.building);
   const pieces = useModelStore((state) => state.pieces);
   const buildKey = useModelStore((state) => state.buildKey);
+  const positionHistory = useRef(false);
 
   const cut = doc.cut.cuts.find((item) => item.id === selectedCutId);
   const request = useMemo(() => createBuildRequest(doc), [doc]);
@@ -55,6 +59,25 @@ export function CutInspector() {
   const usableY = doc.cut.printer.bedY - doc.cut.printer.margin * 2;
   const fitPieces = pieces ?? [];
   const angle = Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI);
+  const cutDx = cut.b.x - cut.a.x;
+  const cutDy = cut.b.y - cut.a.y;
+  const cutLengthSq = cutDx * cutDx + cutDy * cutDy;
+  const autoPosition =
+    placement && cutLengthSq > 1e-6
+      ? ((placement.center.x - cut.a.x) * cutDx + (placement.center.y - cut.a.y) * cutDy) /
+        cutLengthSq
+      : 0.5;
+  const position = joint.position ?? Math.max(0, Math.min(1, autoPosition));
+  const setPosition = (value: number) => {
+    if (!positionHistory.current) {
+      beginHistory();
+      positionHistory.current = true;
+    }
+    mutate((draft) => {
+      const current = draft.cut.cuts.find((item) => item.id === cut.id);
+      if (current) current.joint.position = value;
+    });
+  };
 
   return (
     <SectionCard
@@ -110,7 +133,7 @@ export function CutInspector() {
           <NumberField
             label={t('cut.length')}
             value={joint.plateLength}
-            min={30}
+            min={16}
             max={160}
             step={1}
             precision={1}
@@ -120,7 +143,7 @@ export function CutInspector() {
           <NumberField
             label={t('cut.width')}
             value={joint.plateWidth}
-            min={14}
+            min={10}
             max={60}
             step={1}
             precision={1}
@@ -150,6 +173,34 @@ export function CutInspector() {
             onChange={(value) => setCutJoint(cut.id, { clearance: value })}
           />
         </Group>
+
+        <Group justify="space-between" mt={4}>
+          <Text size="xs" fw={600}>
+            {t('cut.position')}
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            onClick={() => setCutJoint(cut.id, { position: undefined })}
+          >
+            {t('cut.autoPosition')}
+          </Button>
+        </Group>
+        <Slider
+          size="xs"
+          min={0}
+          max={1}
+          step={0.01}
+          value={position}
+          onChange={setPosition}
+          onChangeEnd={() => {
+            positionHistory.current = false;
+          }}
+          disabled={!doc.cut.enabled}
+        />
+        <Text size="xs" c="dimmed">
+          {t('cut.positionHint')}
+        </Text>
 
         {joint.kind === 'plate-glue' ? (
           <>

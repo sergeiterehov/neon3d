@@ -17,6 +17,8 @@ import {
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
 import { effectivePathColor } from '../path/colors';
+import { createBuildRequest } from '../geometry/request';
+import { buildCutFaces, trimCutToNetwork } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
@@ -340,7 +342,15 @@ export function PathEditor() {
         const project = useProjectStore.getState();
         const ui = useUIStore.getState();
         if (world && Math.hypot(world.x - drag.a.x, world.y - drag.a.y) > 3) {
-          const id = project.addCut(drag.a, world);
+          const request = createBuildRequest(project.doc);
+          const { baseFaces } = buildCutFaces(request, project.doc.frame);
+          const trimmed = trimCutToNetwork(
+            baseFaces,
+            project.doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })),
+            drag.a,
+            world,
+          );
+          const id = project.addCut(trimmed.a, trimmed.b);
           if (!project.doc.cut.enabled) project.setCutEnabled(true);
           project.clearSelection();
           ui.setSelectedCut(id);
@@ -493,6 +503,8 @@ export function PathEditor() {
             const dy = cut.b.y - cut.a.y;
             const length = Math.hypot(dx, dy);
             if (length < 1e-6) return false;
+            const t = ((world.x - cut.a.x) * dx + (world.y - cut.a.y) * dy) / (length * length);
+            if (t < -0.05 || t > 1.05) return false;
             return Math.abs(dx * (world.y - cut.a.y) - dy * (world.x - cut.a.x)) / length <= tolerance;
           })
         : undefined;

@@ -7,8 +7,10 @@ import type {
 } from '../types/project';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import {
+  areaOfFaces,
   differenceFaces,
   insetFaces,
+  intersectFaces,
   type FacePoly,
 } from './clipper';
 import type { BuildRequest } from './types';
@@ -306,19 +308,37 @@ function baseIntervals(
   return intervals.filter((interval) => interval.end - interval.start > 2);
 }
 
-function plateSamples(center: Vec2, angle: number, length: number, width: number): Vec2[] {
+function plateCorners(center: Vec2, angle: number, length: number, width: number): Vec2[] {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const points: Vec2[] = [];
-  for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) {
-    for (const v of [-0.5, 0, 0.5]) {
-      points.push({
-        x: center.x + cos * length * u - sin * width * v,
-        y: center.y + sin * length * u + cos * width * v,
-      });
-    }
+  const halfLength = length / 2;
+  const halfWidth = width / 2;
+  return [
+    { x: center.x - cos * halfLength + sin * halfWidth, y: center.y - sin * halfLength - cos * halfWidth },
+    { x: center.x + cos * halfLength + sin * halfWidth, y: center.y + sin * halfLength - cos * halfWidth },
+    { x: center.x + cos * halfLength - sin * halfWidth, y: center.y + sin * halfLength + cos * halfWidth },
+    { x: center.x - cos * halfLength - sin * halfWidth, y: center.y - sin * halfLength + cos * halfWidth },
+  ];
+}
+
+function plateContained(
+  center: Vec2,
+  angle: number,
+  length: number,
+  width: number,
+  baseFaces: FacePoly[],
+  frameRing: FacePoly[],
+): boolean {
+  const corners = plateCorners(center, angle, length, width);
+  const plate: FacePoly = { outer: corners, holes: [] };
+  const plateArea = Math.abs(signedArea(corners));
+  const inBase = intersectFaces([plate], baseFaces);
+  if (Math.abs(areaOfFaces(inBase)) < plateArea - 0.1) return false;
+  if (frameRing.length > 0) {
+    const onFrame = intersectFaces([plate], frameRing);
+    if (Math.abs(areaOfFaces(onFrame)) > 0.02) return false;
   }
-  return points;
+  return true;
 }
 
 function plateCoversHole(center: Vec2, angle: number, length: number, width: number, hole: BuildHole, margin: number): boolean {
@@ -366,26 +386,49 @@ function placeJoint(
     24,
     22,
     20,
+    18,
+    16,
   ].filter(
     (value, index, all) =>
-      value >= 18 && value <= maxInterval - 2 && all.indexOf(value) === index,
+      value >= 16 && value <= maxInterval - 2 && all.indexOf(value) === index,
   );
-  const widths = [settings.plateWidth, 22, 20, 18, 16, 14].filter(
-    (value, index, all) => value >= 14 && all.indexOf(value) === index,
+  const widths = [settings.plateWidth, 22, 20, 18, 16, 14, 12, 10].filter(
+    (value, index, all) => value >= 10 && all.indexOf(value) === index,
   );
   if (lengths.length === 0 || widths.length === 0) return null;
+  const manual =
+    typeof settings.position === 'number' && Number.isFinite(settings.position)
+      ? Math.max(0, Math.min(1, settings.position))
+      : null;
+  const manualCenter = manual === null
+    ? null
+    : {
+        x: cut.a.x + (cut.b.x - cut.a.x) * manual,
+        y: cut.a.y + (cut.b.y - cut.a.y) * manual,
+      };
+  const candidates: { center: Vec2; maxLength: number }[] =
+    manualCenter !== null
+      ? [{ center: manualCenter, maxLength: Number.POSITIVE_INFINITY }]
+      : intervals.map((interval) => ({
+          center: {
+            x: extended.a.x + ux * ((interval.start + interval.end) / 2),
+            y: extended.a.y + uy * ((interval.start + interval.end) / 2),
+          },
+          maxLength: interval.end - interval.start,
+        }));
 
-  for (const interval of intervals) {
-    const intervalLength = interval.end - interval.start;
+  for (const candidate of candidates) {
     for (const tentLength of lengths) {
-      if (tentLength > intervalLength - 2) continue;
+      if (tentLength > candidate.maxLength - 2) continue;
       for (const tentWidth of widths) {
-        for (const relative of [0.5, 0.38, 0.62, 0.3, 0.7]) {
-          const t = interval.start + intervalLength * relative;
-          const center = { x: extended.a.x + ux * t, y: extended.a.y + uy * t };
-          const samples = plateSamples(center, angle, tentLength, tentWidth);
-          if (!samples.every((point) => pointInFaces(baseFaces, point))) continue;
-          if (frameRing.length > 0 && samples.some((point) => pointInFaces(frameRing, point))) continue;
+        for (const relative of manualCenter !== null ? [0] : [0.5, 0.38, 0.62, 0.3, 0.7]) {
+          const center = manualCenter !== null
+            ? manualCenter
+            : {
+                x: candidate.center.x + ux * ((candidate.maxLength - 2) * relative - (candidate.maxLength - 2) / 2),
+                y: candidate.center.y + uy * ((candidate.maxLength - 2) * relative - (candidate.maxLength - 2) / 2),
+              };
+          if (!plateContained(center, angle, tentLength, tentWidth, baseFaces, frameRing)) continue;
           if (holes.some((hole) => plateCoversHole(center, angle, tentLength, tentWidth, hole, 2))) continue;
           const along = Math.max(4, tentLength / 2 - 4);
           const across = Math.max(4, tentWidth / 2 - 5);
@@ -490,4 +533,76 @@ export function buildCutFaces(
     frameRing = differenceFaces(outer, inner);
   }
   return { baseFaces, frameRing };
+}
+
+function segmentIntersection(
+  a: Vec2,
+  b: Vec2,
+  c: Vec2,
+  d: Vec2,
+): { t: number; u: number } | null {
+  const rx = b.x - a.x;
+  const ry = b.y - a.y;
+  const sx = d.x - c.x;
+  const sy = d.y - c.y;
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) < 1e-9) return null;
+  const qx = c.x - a.x;
+  const qy = c.y - a.y;
+  const t = (qx * sy - qy * sx) / denom;
+  const u = (qx * ry - qy * rx) / denom;
+  return { t, u };
+}
+
+/**
+ * Trim/extend a cut to the nearest base outer edge or another cut segment,
+ * whichever comes first from each end. Used when a cut line is created.
+ */
+export function trimCutToNetwork(
+  baseFaces: FacePoly[],
+  otherCuts: { a: Vec2; b: Vec2 }[],
+  a: Vec2,
+  b: Vec2,
+): { a: Vec2; b: Vec2 } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 0.5) return { a, b };
+
+  const events: number[] = [];
+  for (const face of baseFaces) {
+    const ring = face.outer;
+    for (let i = 0; i < ring.length; i += 1) {
+      const hit = segmentIntersection(a, b, ring[i], ring[(i + 1) % ring.length]);
+      if (hit && hit.u >= -1e-6 && hit.u <= 1 + 1e-6) events.push(hit.t);
+    }
+  }
+  for (const cut of otherCuts) {
+    const hit = segmentIntersection(a, b, cut.a, cut.b);
+    if (hit && hit.u >= -1e-6 && hit.u <= 1 + 1e-6) events.push(hit.t);
+  }
+  if (events.length === 0) return { a, b };
+
+  const pick = (end: number, outward: 1 | -1): number => {
+    const outer = events.filter((t) =>
+      outward > 0 ? t >= end - 1e-6 : t <= end + 1e-6,
+    );
+    if (outer.length > 0) {
+      return outward > 0 ? Math.min(...outer) : Math.max(...outer);
+    }
+    const inner = events.filter((t) =>
+      outward > 0 ? t < end - 1e-6 : t > end + 1e-6,
+    );
+    if (inner.length > 0) {
+      return outward > 0 ? Math.max(...inner) : Math.min(...inner);
+    }
+    return end;
+  };
+
+  const tA = pick(0, -1);
+  const tB = pick(1, 1);
+  const na = { x: a.x + dx * tA, y: a.y + dy * tA };
+  const nb = { x: a.x + dx * tB, y: a.y + dy * tB };
+  if (Math.hypot(nb.x - na.x, nb.y - na.y) < 0.5) return { a, b };
+  return { a: na, b: nb };
 }

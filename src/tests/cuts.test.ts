@@ -7,10 +7,12 @@ import {
   buildCutCells,
   extendLine,
   splitPolygon,
+  trimCutToNetwork,
   type Bounds,
 } from '../geometry/cuts';
 import { buildCutFaces } from '../geometry/cuts';
-import type { ProjectDoc } from '../types/project';
+import { areaOfFaces, intersectFaces, type FacePoly } from '../geometry/clipper';
+import type { ProjectDoc, Subpath } from '../types/project';
 
 const bounds: Bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
 
@@ -46,6 +48,30 @@ describe('cut cells', () => {
     expect(line.a.y).toBeCloseTo(0, 3);
     expect(line.b.x).toBeCloseTo(100, 3);
     expect(line.b.y).toBeCloseTo(100, 3);
+  });
+
+  it('trims a cut to the base edge or the nearest other cut', () => {
+    const base: FacePoly[] = [
+      {
+        outer: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+          { x: 0, y: 100 },
+        ],
+        holes: [],
+      },
+    ];
+    const trimmed = trimCutToNetwork(
+      base,
+      [{ a: { x: 0, y: 45 }, b: { x: 100, y: 45 } }],
+      { x: 50, y: 20 },
+      { x: 50, y: 35 },
+    );
+    expect(trimmed.a.y).toBeCloseTo(0, 2);
+    expect(trimmed.b.y).toBeCloseTo(45, 2);
+    expect(trimmed.a.x).toBeCloseTo(50, 2);
+    expect(trimmed.b.x).toBeCloseTo(50, 2);
   });
 
   it('generates a fit-to-bed grid', () => {
@@ -104,6 +130,80 @@ describe('cut plan', () => {
     expect(box).not.toBeNull();
     expect(box?.maxX).toBeCloseTo(300, 1);
     expect(box?.maxY).toBeCloseTo(200, 1);
+  });
+
+  it('manually positions the plate along the cut', () => {
+    const doc = makeDoc();
+    doc.cut.cuts[0].joint.position = 0.3;
+    const request = createBuildRequest(doc);
+    const plan = request.cutPlan;
+    expect(plan).not.toBeNull();
+    const joint = plan?.joints[0];
+    expect(joint).toBeDefined();
+    if (!joint) return;
+    const cut = doc.cut.cuts[0];
+    const dx = cut.b.x - cut.a.x;
+    const dy = cut.b.y - cut.a.y;
+    const t =
+      ((joint.center.x - cut.a.x) * dx + (joint.center.y - cut.a.y) * dy) /
+      (dx * dx + dy * dy);
+    expect(t).toBeCloseTo(0.3, 2);
+  });
+
+  it('keeps the plate inside a narrow stroke and outside the frame', () => {
+    const path: Subpath = {
+      id: 'stroke',
+      closed: false,
+      seamOffset: 0,
+      groupId: null,
+      nodes: [
+        { x: -100, y: 0 },
+        { x: 100, y: 0 },
+      ],
+    };
+    const base = createDefaultProject();
+    const doc: ProjectDoc = {
+      ...base,
+      subpaths: [path],
+      base: { ...base.base, method: 'stroke', strokeWidth: 30 },
+      frame: { ...base.frame, enabled: true },
+      cut: {
+        ...base.cut,
+        enabled: true,
+        cuts: [
+          {
+            id: 'cut-1',
+            a: { x: 0, y: -20 },
+            b: { x: 0, y: 20 },
+            joint: { ...base.cut.joint },
+          },
+        ],
+      },
+    };
+    const request = createBuildRequest(doc);
+    const plan = request.cutPlan;
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    const { baseFaces, frameRing } = buildCutFaces(request, doc.frame);
+    for (const joint of plan.joints) {
+      const cos = Math.cos(joint.angle);
+      const sin = Math.sin(joint.angle);
+      const corners = [
+        [-joint.length / 2, -joint.width / 2],
+        [joint.length / 2, -joint.width / 2],
+        [joint.length / 2, joint.width / 2],
+        [-joint.length / 2, joint.width / 2],
+      ].map(([u, v]) => ({
+        x: joint.center.x + cos * u - sin * v,
+        y: joint.center.y + sin * u + cos * v,
+      }));
+      const plate: FacePoly = { outer: corners, holes: [] };
+      const plateArea = Math.abs(joint.length * joint.width);
+      expect(Math.abs(areaOfFaces(intersectFaces([plate], baseFaces)))).toBeCloseTo(plateArea, 0);
+      expect(Math.abs(areaOfFaces(intersectFaces([plate], frameRing)))).toBeLessThan(0.05);
+      expect(joint.length).toBeLessThanOrEqual(64);
+      expect(joint.width).toBeLessThanOrEqual(24);
+    }
   });
 
   it('does not create a cut plan when cutting is disabled', () => {

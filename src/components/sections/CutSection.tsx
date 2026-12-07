@@ -20,7 +20,12 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { useModelStore } from '../../store/modelStore';
 import { createBuildRequest, geometryRequestKey } from '../../geometry/request';
-import { autoCutLines, boundsOfFaces, buildCutFaces } from '../../geometry/cuts';
+import {
+  autoCutLines,
+  boundsOfFaces,
+  buildCutFaces,
+  trimCutToNetwork,
+} from '../../geometry/cuts';
 
 export function CutSection() {
   const { t } = useTranslation();
@@ -56,7 +61,15 @@ export function CutSection() {
       return;
     }
     const lines = autoCutLines(bounds, doc.cut.printer);
-    setCuts(lines);
+    const trimmed = lines.map((line, index) =>
+      trimCutToNetwork(
+        baseFaces,
+        lines.filter((_, otherIndex) => otherIndex !== index),
+        line.a,
+        line.b,
+      ),
+    );
+    setCuts(trimmed);
     setSelectedCut(null);
     if (!doc.cut.enabled) setCutEnabled(true);
     notifications.show({

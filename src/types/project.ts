@@ -144,6 +144,8 @@ export interface CutJointSettings {
   screwLength: number;
   screwPilot: number;
   screwPilotDepth: number;
+  /** Manual position of the plate along the cut, 0–1; undefined = auto. */
+  position?: number;
 }
 
 export interface CutLine {
