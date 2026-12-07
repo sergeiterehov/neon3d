@@ -1,5 +1,6 @@
 import type { PathArc, ProjectDoc } from '../types/project';
 import { syncClones } from '../path/clones';
+import { DEFAULT_PALETTE, normalizePalette } from '../path/colors';
 import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
@@ -32,6 +33,7 @@ export function createDefaultProject(): ProjectDoc {
       channelClearance: 0.2,
       defaultHoleMode: 'both',
       snapTolerance: 2,
+      palette: [...DEFAULT_PALETTE],
     },
     base: {
       method: 'stroke',
@@ -79,7 +81,11 @@ export function normalizeProject(input: unknown): ProjectDoc {
     units: 'mm',
     workArea: { ...base.workArea, ...(doc.workArea ?? {}) },
     reference: { ...base.reference, ...(doc.reference ?? {}) },
-    tape: { ...base.tape, ...(doc.tape ?? {}) },
+    tape: {
+      ...base.tape,
+      ...(doc.tape ?? {}),
+      palette: normalizePalette(doc.tape?.palette),
+    },
     base: { ...base.base, ...(doc.base ?? {}) },
     frame: { ...base.frame, ...(doc.frame ?? {}) },
     subpaths: Array.isArray(doc.subpaths)
@@ -101,9 +107,11 @@ export function normalizeProject(input: unknown): ProjectDoc {
               holeMode: s.holeMode,
               groupId: typeof s.groupId === 'string' ? s.groupId : null,
               color:
-                typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)
-                  ? s.color
-                  : undefined,
+                s.kind === 'construction'
+                  ? undefined
+                  : typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)
+                    ? s.color
+                    : undefined,
               kind: s.kind === 'construction' ? 'construction' : 'strip',
               cloneOf: typeof s.cloneOf === 'string' ? s.cloneOf : undefined,
               cloneOffset:

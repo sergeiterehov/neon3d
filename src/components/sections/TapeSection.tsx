@@ -4,11 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { SectionCard } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
+import { paletteOf } from '../../path/colors';
+import { PaletteEditor } from '../PaletteEditor';
 
 export function TapeSection() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
+  const setPalette = useProjectStore((state) => state.setPalette);
   const tape = doc.tape;
   const channelWidth =
     doc.base.channelWidthMode === 'auto'
@@ -102,6 +105,7 @@ export function TapeSection() {
           </Text>
         </div>
       </Group>
+      <PaletteEditor palette={paletteOf(doc)} onChange={setPalette} />
       <div>
         <Text size="xs" mb={4}>
           {t('tape.defaultHoleMode')}

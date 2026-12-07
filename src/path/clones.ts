@@ -65,6 +65,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       seamOffset: source.seamOffset,
       holeMode: source.holeMode,
       kind: source.kind,
+      color: source.kind === 'construction' ? undefined : clone.color,
       arcs: undefined,
     };
   });

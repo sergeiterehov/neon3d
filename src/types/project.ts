@@ -93,6 +93,8 @@ export interface TapeSettings {
   channelClearance: number;
   defaultHoleMode: HoleMode;
   snapTolerance: number;
+  /** Colours offered when assigning a display colour to a strip path. */
+  palette?: string[];
 }
 
 export interface BaseSettings {

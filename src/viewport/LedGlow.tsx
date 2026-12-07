@@ -3,10 +3,8 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { bandsFromSubpaths, trimBandsPerPath } from '../geometry/strips';
-import { rootSourceId } from '../path/clones';
+import { effectivePathColor } from '../path/colors';
 import { shapesGeometry } from './faceGeometry';
-
-const PALETTE = ['#ff4fd8', '#4fe3ff', '#ffe14f', '#8cff4f', '#ff8a4f', '#b18cff'];
 
 interface GlowStrip {
   id: string;
@@ -36,9 +34,9 @@ export function LedGlow() {
     const zBase =
       doc.base.thickness - doc.base.channelDepth + Math.max(doc.tape.height, 0.4);
     return coreBands.map((band, index) => {
-      const rootId = rootSourceId(doc.subpaths, band.id) ?? band.id;
-      const source = doc.subpaths.find((item) => item.id === rootId);
-      const color = source?.color ?? PALETTE[index % PALETTE.length];
+      const sourceIndex = doc.subpaths.findIndex((item) => item.id === band.id);
+      const subpath = doc.subpaths[sourceIndex];
+      const color = subpath ? effectivePathColor(doc, subpath, sourceIndex) : '#93a4b8';
       return {
         id: band.id,
         color,

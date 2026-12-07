@@ -19,6 +19,7 @@ import { StripRuler } from '../StripRuler';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { computeStripMetrics, modulo } from '../../path/strip';
+import { effectivePathIds } from '../../path/groups';
 
 function signed(value: number): string {
   if (Math.abs(value) < 0.005) return '0.00';
@@ -28,8 +29,9 @@ function signed(value: number): string {
 export function StripSection() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
-  const activeSubpathId = useProjectStore((state) => state.activeSubpathId);
-  const setActiveSubpath = useProjectStore((state) => state.setActiveSubpath);
+  const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
+  const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
+  const selectPath = useProjectStore((state) => state.selectPath);
   const commit = useProjectStore((state) => state.commit);
   const beginHistory = useProjectStore((state) => state.beginHistory);
   const mutate = useProjectStore((state) => state.mutate);
@@ -40,12 +42,23 @@ export function StripSection() {
   const setMagnet = useUIStore((state) => state.setMagnet);
   const seamHistory = useRef(false);
 
+  const selectedSet = useMemo(
+    () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
+    [doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds],
+  );
+  const selectedPaths = useMemo(
+    () => doc.subpaths.filter((subpath) => selectedSet.has(subpath.id)),
+    [doc.subpaths, selectedSet],
+  );
   const metrics = useMemo(
     () =>
-      doc.subpaths.map((subpath) =>
-        computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
+      new Map(
+        doc.subpaths.map((subpath) => [
+          subpath.id,
+          computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
+        ]),
       ),
-    [doc],
+    [doc.subpaths, doc.tape.cutPitch],
   );
 
   const fitEnd = (subpathId: string, nodeIndex: number) => {
@@ -101,13 +114,17 @@ export function StripSection() {
         <Text size="xs" c="dimmed">
           {t('strip.noPaths')}
         </Text>
+      ) : selectedPaths.length === 0 ? (
+        <Text size="xs" c="dimmed">
+          {t('strip.noSelection')}
+        </Text>
       ) : null}
 
       <Stack gap="xs">
-        {doc.subpaths.map((subpath, index) => {
-          const strip = metrics[index];
+        {selectedPaths.map((subpath) => {
+          const strip = metrics.get(subpath.id);
           if (!strip) return null;
-          const active = subpath.id === activeSubpathId;
+          const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
           const tone = strip.fits ? 'teal' : 'orange';
           const maxSeam = Math.max(strip.length, 1);
           const seamValue = modulo(subpath.seamOffset, maxSeam);
@@ -117,16 +134,13 @@ export function StripSection() {
               withBorder
               p={7}
               radius="sm"
-              onClick={() => setActiveSubpath(subpath.id)}
-              style={{
-                cursor: 'pointer',
-                borderColor: active ? 'var(--mantine-color-teal-6)' : undefined,
-              }}
+              onClick={(event) => selectPath(subpath.id, event.shiftKey)}
+              style={{ cursor: 'pointer' }}
             >
               <Stack gap={5}>
                 <Group justify="space-between" wrap="nowrap">
                   <Group gap={6} wrap="nowrap">
-                    <Badge size="xs" variant="light" color={active ? 'teal' : 'gray'}>
+                    <Badge size="xs" variant="light" color="teal">
                       {index + 1}
                     </Badge>
                     <Text size="xs" fw={500}>
@@ -201,7 +215,7 @@ export function StripSection() {
                 ) : (
                   <>
                 {subpath.closed ? (
-                  <div>
+                  <div onClick={(event) => event.stopPropagation()}>
                     <Group justify="space-between">
                       <Text size="xs">{t('strip.seamOffset')}</Text>
                       <Text size="xs" c="dimmed" className="mono">
@@ -231,7 +245,7 @@ export function StripSection() {
                     />
                   </div>
                 ) : (
-                  <div>
+                  <div onClick={(event) => event.stopPropagation()}>
                     <Text size="xs" mb={3}>
                       {t('strip.holeMode')}
                     </Text>

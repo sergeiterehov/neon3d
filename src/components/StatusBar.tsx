@@ -6,11 +6,13 @@ import { useUIStore } from '../store/uiStore';
 import { useModelStore } from '../store/modelStore';
 import { computeStripMetrics } from '../path/strip';
 import { totalLength } from '../path/segments';
+import { effectivePathIds } from '../path/groups';
 
 export function StatusBar() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
-  const activeId = useProjectStore((state) => state.activeSubpathId);
+  const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
+  const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const cursor = useUIStore((state) => state.cursor);
   const zoom = useUIStore((state) => state.zoom);
   const mode = useUIStore((state) => state.mode);
@@ -25,10 +27,16 @@ export function StatusBar() {
     [doc.subpaths],
   );
   const active = useMemo(() => {
-    const subpath = doc.subpaths.find((sp) => sp.id === activeId) ?? doc.subpaths[0];
+    const selectedIds = effectivePathIds(
+      doc.groups,
+      doc.subpaths,
+      selectedGroupIds,
+      selectedPathIds,
+    );
+    const subpath = doc.subpaths.find((sp) => sp.id === selectedIds[0]);
     if (!subpath || subpath.kind === 'construction') return null;
     return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
-  }, [doc.subpaths, doc.tape.cutPitch, activeId]);
+  }, [doc.groups, doc.subpaths, doc.tape.cutPitch, selectedGroupIds, selectedPathIds]);
 
   const dotColor = error
     ? 'var(--mantine-color-red-5)'

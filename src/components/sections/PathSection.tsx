@@ -1,15 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ActionIcon,
   Badge,
   Button,
-  ColorPicker,
-  ColorSwatch,
   Divider,
   Group,
   Menu,
   Paper,
-  Popover,
   Stack,
   Switch,
   Text,
@@ -40,81 +37,8 @@ import { makeId } from '../../lib/id';
 import { flattenSubpath } from '../../path/segments';
 import { buildTree, effectivePathIds, type TreeNode } from '../../path/groups';
 import { finishDrawing } from '../../lib/finishDrawing';
-
-function PathColorControl({
-  color,
-  fallback,
-  onChange,
-}: {
-  color?: string;
-  fallback: string;
-  onChange: (color: string | null) => void;
-}) {
-  const { t } = useTranslation();
-  const [opened, setOpened] = useState(false);
-  const [draft, setDraft] = useState(color ?? fallback);
-
-  return (
-    <Popover
-      opened={opened}
-      onChange={(next) => {
-        setOpened(next);
-        if (next) setDraft(color ?? fallback);
-      }}
-      position="bottom-end"
-      withArrow
-      shadow="md"
-      withinPortal
-    >
-      <Popover.Target>
-        <button
-          type="button"
-          title={t('path.color')}
-          aria-label={t('path.color')}
-          onClick={(event) => {
-            event.stopPropagation();
-            setOpened((open) => !open);
-          }}
-          style={{
-            border: 'none',
-            background: 'none',
-            padding: 2,
-            cursor: 'pointer',
-            display: 'flex',
-          }}
-        >
-          <ColorSwatch color={color ?? fallback} size={14} />
-        </button>
-      </Popover.Target>
-      <Popover.Dropdown onClick={(event) => event.stopPropagation()}>
-        <Stack gap="xs">
-          <ColorPicker value={draft} onChange={setDraft} format="hex" size="xs" />
-          <Group justify="space-between">
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              onClick={() => {
-                onChange(null);
-                setOpened(false);
-              }}
-            >
-              {t('common.reset')}
-            </Button>
-            <Button
-              size="compact-xs"
-              onClick={() => {
-                onChange(draft);
-                setOpened(false);
-              }}
-            >
-              {t('common.apply')}
-            </Button>
-          </Group>
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
-  );
-}
+import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
+import { PaletteColorControl } from '../PaletteColorControl';
 
 export function PathSection() {
   const { t } = useTranslation();
@@ -143,6 +67,7 @@ export function PathSection() {
   const tool = useUIStore((state) => state.tool);
   const setTool = useUIStore((state) => state.setTool);
 
+  const palette = useMemo(() => paletteOf(doc), [doc]);
   const selectedSet = useMemo(
     () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
     [doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds],
@@ -189,7 +114,6 @@ export function PathSection() {
     const { subpath } = node;
     const index = doc.subpaths.findIndex((sp) => sp.id === subpath.id);
     const length = flattenSubpath(subpath).length;
-    const active = subpath.id === activeSubpathId;
     const selected = selectedSet.has(subpath.id);
     return (
       <Paper
@@ -199,7 +123,6 @@ export function PathSection() {
         radius="sm"
         onClick={(event) => {
           selectPath(subpath.id, event.shiftKey || event.metaKey || event.ctrlKey);
-          setActiveSubpath(subpath.id);
         }}
         style={{
           cursor: 'pointer',
@@ -212,7 +135,7 @@ export function PathSection() {
       >
         <Group justify="space-between" wrap="nowrap" gap={4}>
           <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
-            <Badge size="xs" variant="light" color={active ? 'teal' : 'gray'} circle>
+            <Badge size="xs" variant="light" color={selected ? 'teal' : 'gray'} circle>
               {index + 1}
             </Badge>
             {subpath.cloneOf ? (
@@ -233,10 +156,13 @@ export function PathSection() {
             </Text>
           </Group>
           <Group gap={4} wrap="nowrap">
-            {subpath.cloneOf ? null : (
-              <PathColorControl
+            {subpath.kind === 'construction' ? null : (
+              <PaletteColorControl
                 color={subpath.color}
-                fallback="#93a4b8"
+                inherited={inheritedPathColor(doc, subpath)}
+                effective={effectivePathColor(doc, subpath, index)}
+                palette={palette}
+                clone={!!subpath.cloneOf}
                 onChange={(color) => setPathColor(subpath.id, color)}
               />
             )}

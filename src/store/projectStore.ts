@@ -26,6 +26,7 @@ import {
 } from '../path/arc';
 import { joinSubpaths } from '../path/join';
 import { cascadingCloneIds, makeClone, rootSourceId, syncClones } from '../path/clones';
+import { normalizePalette } from '../path/colors';
 import { makeId } from '../lib/id';
 
 type Recipe = (draft: ProjectDoc) => void;
@@ -65,6 +66,7 @@ interface ProjectStore {
   setAutoSplit: (value: boolean) => void;
   setPathColor: (id: string, color: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
+  setPalette: (colors: string[]) => void;
   addArc: (center: Vec2, start: Vec2, end: Vec2, attachToId: string | null) => string | null;
   moveArcCenter: (subpathId: string, arcId: string, x: number, y: number, history?: boolean) => void;
   setNodePosition: (id: string, index: number, x: number, y: number, history?: boolean) => void;
@@ -266,12 +268,13 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     });
   },
   setPathColor: (id, color) => {
-    if (!get().doc.subpaths.some((subpath) => subpath.id === id)) return;
+    const subpath = get().doc.subpaths.find((item) => item.id === id);
+    if (!subpath || subpath.kind === 'construction') return;
     get().commit((draft) => {
-      const subpath = draft.subpaths.find((item) => item.id === id);
-      if (!subpath) return;
-      if (color) subpath.color = color;
-      else delete subpath.color;
+      const target = draft.subpaths.find((item) => item.id === id);
+      if (!target) return;
+      if (color) target.color = color;
+      else delete target.color;
     });
   },
   setPathKind: (id, kind) => {
@@ -279,7 +282,15 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     if (!subpath || subpath.cloneOf) return;
     get().commit((draft) => {
       const target = draft.subpaths.find((item) => item.id === id);
-      if (target) target.kind = kind;
+      if (target) {
+        target.kind = kind;
+        if (kind === 'construction') delete target.color;
+      }
+    });
+  },
+  setPalette: (colors) => {
+    get().commit((draft) => {
+      draft.tape.palette = normalizePalette(colors);
     });
   },
   setAutoSplit: (value) => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useProjectStore } from '../store/projectStore';
 import { createDefaultProject } from '../lib/defaults';
 import type { ProjectDoc, Subpath } from '../types/project';
+import { effectivePathColor, inheritedPathColor } from '../path/colors';
 
 const path = (id: string, x: number, y: number): Subpath => ({
   id,
@@ -179,16 +180,86 @@ describe('selection and grouping', () => {
     expect(useProjectStore.getState().selectedPathIds).toEqual(['p1']);
   });
 
-  it('stores per-path display colour and construction kind', () => {
+  it('stores per-path display colour; construction paths lose their colour', () => {
     const store = useProjectStore.getState();
     store.setPathColor('p1', '#ff3366');
     expect(useProjectStore.getState().doc.subpaths[0].color).toBe('#ff3366');
     store.setPathColor('p1', null);
     expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
+    store.setPathColor('p1', '#ff3366');
     store.setPathKind('p1', 'construction');
     expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('construction');
+    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
+    store.setPathColor('p1', '#00ff00');
+    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
     store.setPathKind('p1', 'strip');
     expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('strip');
+  });
+
+  it('stores a normalized strip palette', () => {
+    const store = useProjectStore.getState();
+    store.setPalette(['#123456', 'bad', '#ABCDEF']);
+    expect(useProjectStore.getState().doc.tape.palette).toEqual(['#123456', '#ABCDEF']);
+    store.setPalette(['bad']);
+    expect(useProjectStore.getState().doc.tape.palette).toEqual([
+      '#ff4fd8',
+      '#4fe3ff',
+      '#ffe14f',
+      '#8cff4f',
+      '#ff8a4f',
+      '#b18cff',
+    ]);
+  });
+
+  it('inherits a clone colour from its source and allows an override', () => {
+    const store = useProjectStore.getState();
+    store.setPathColor('p1', '#ff3366');
+    store.selectPath('p1');
+    store.cloneSelection();
+    const state = useProjectStore.getState();
+    const clone = state.doc.subpaths.find((subpath) => subpath.cloneOf === 'p1');
+    expect(clone).toBeDefined();
+    const cloneIndex = state.doc.subpaths.findIndex((subpath) => subpath.id === clone?.id);
+    if (!clone) return;
+    expect(inheritedPathColor(state.doc, clone)).toBe('#ff3366');
+    expect(effectivePathColor(state.doc, clone, cloneIndex)).toBe('#ff3366');
+    store.setPathColor(clone.id, '#00ff00');
+    const overridden = useProjectStore
+      .getState()
+      .doc.subpaths.find((subpath) => subpath.id === clone.id);
+    expect(overridden?.color).toBe('#00ff00');
+    expect(
+      effectivePathColor(useProjectStore.getState().doc, overridden ?? clone, cloneIndex),
+    ).toBe('#00ff00');
+    store.setPathColor(clone.id, null);
+    const reset = useProjectStore
+      .getState()
+      .doc.subpaths.find((subpath) => subpath.id === clone.id);
+    expect(reset?.color).toBeUndefined();
+    expect(effectivePathColor(useProjectStore.getState().doc, reset ?? clone, cloneIndex)).toBe(
+      '#ff3366',
+    );
+  });
+
+  it('clears clone colours when the source becomes construction', () => {
+    const store = useProjectStore.getState();
+    store.setPathColor('p1', '#ff3366');
+    store.selectPath('p1');
+    store.cloneSelection();
+    const clone = useProjectStore
+      .getState()
+      .doc.subpaths.find((subpath) => subpath.cloneOf === 'p1');
+    expect(clone).toBeDefined();
+    if (!clone) return;
+    store.setPathColor(clone.id, '#00ff00');
+    store.setPathKind('p1', 'construction');
+    const state = useProjectStore.getState();
+    const source = state.doc.subpaths.find((subpath) => subpath.id === 'p1');
+    const updated = state.doc.subpaths.find((subpath) => subpath.id === clone.id);
+    expect(source?.kind).toBe('construction');
+    expect(source?.color).toBeUndefined();
+    expect(updated?.kind).toBe('construction');
+    expect(updated?.color).toBeUndefined();
   });
 
   it('toggles strip auto-split in the document', () => {

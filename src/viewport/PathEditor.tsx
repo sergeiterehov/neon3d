@@ -16,6 +16,7 @@ import {
 } from '../path/arc';
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
+import { effectivePathColor } from '../path/colors';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
@@ -135,19 +136,18 @@ export function PathEditor() {
 
   const paths = useMemo(
     () =>
-      doc.subpaths.map((subpath) => {
+      doc.subpaths.map((subpath, index) => {
         const flat = flattenSubpath(subpath, 0.04);
         const points: [number, number, number][] = flat.points.map((p) => [p.x, p.y, zLine]);
         if (subpath.closed && points.length > 1) points.push(points[0]);
         return {
           id: subpath.id,
           points,
-          color: subpath.color,
-          clone: subpath.cloneOf,
+          color: effectivePathColor(doc, subpath, index),
           construction: subpath.kind === 'construction',
         };
       }),
-    [doc.subpaths, zLine],
+    [doc, zLine],
   );
 
   const arcRadius =
@@ -583,21 +583,16 @@ export function PathEditor() {
       </mesh>
 
       {showPath
-        ? paths.map(({ id, points, color: pathColor, clone, construction }) => {
+        ? paths.map(({ id, points, color: pathColor, construction }) => {
             if (points.length < 2) return null;
             const editing = tool === 'pen' || tool === 'arc';
             const selected = selectedSet.has(id) || (editing && id === activeId);
             const dimmed = mode === '2d' && selectedSet.size > 0 && !selected;
-            const color = construction
-              ? pathColor ?? '#6f7d8c'
-              : clone
-                ? '#a08cff'
-                : pathColor ?? '#93a4b8';
             return (
               <Line
                 key={id}
                 points={points}
-                color={selected ? '#2ee6c5' : color}
+                color={selected ? '#2ee6c5' : pathColor}
                 lineWidth={selected ? 2.4 : 1.4}
                 dashed={construction}
                 dashSize={2.5}
