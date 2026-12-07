@@ -482,14 +482,23 @@ describe('seam list and seam-relative dovetails', () => {
   const build = (doc: ProjectDoc) =>
     createCutPlan(doc, createBuildRequest(doc), runs, []);
 
-  it('lists every seam even when no tab fits', () => {
-    const plan = build(makeDoc({ width: 200, depth: 30 }));
+  it('lists every seam, placed or not', () => {
+    const plan = build(makeDoc({ width: 24, depth: 8 }));
     expect(plan?.seams).toHaveLength(3);
     expect(plan?.seams.map((seam) => seam.index)).toEqual([0, 1, 2]);
-    expect(plan?.seams.every((seam) => !seam.hasTab)).toBe(true);
+    expect(plan?.seams.every((seam) => seam.hasTab)).toBe(true);
     // A run is 90 mm wide here, from -165 to -75 and so on.
     expect(plan?.seams[0].length).toBeCloseTo(90, 0);
     expect(plan?.seams[1].start).toBeLessThan(plan?.seams[1].end ?? 0);
+
+    // Material too thin for any lock still gets a seam point.
+    const thin: FacePoly[] = runs.map((face) => ({
+      outer: face.outer.map((point) => ({ x: point.x, y: point.y * 0.02 })),
+      holes: [],
+    }));
+    const none = createCutPlan(makeDoc({ width: 24, depth: 8 }), createBuildRequest(makeDoc({})), thin, []);
+    expect(none?.seams).toHaveLength(3);
+    expect(none?.seams.every((seam) => !seam.hasTab)).toBe(true);
   });
 
   it('keeps the default position in the middle of its own seam', () => {
@@ -536,6 +545,29 @@ describe('seam list and seam-relative dovetails', () => {
     expect(plan?.seams[0].hasTab).toBe(true);
   });
 
+  it('shrinks the tab when the requested one does not fit', () => {
+    const narrow: FacePoly[] = [
+      {
+        outer: [
+          { x: -50, y: -7 },
+          { x: 50, y: -7 },
+          { x: 50, y: 7 },
+          { x: -50, y: 7 },
+        ],
+        holes: [],
+      },
+    ];
+    const doc = makeDoc({ width: 24, depth: 8 });
+    doc.cut.cuts[0].a = { x: 0, y: -100 };
+    doc.cut.cuts[0].b = { x: 0, y: 100 };
+    const plan = createCutPlan(doc, createBuildRequest(doc), narrow, []);
+    expect(plan?.dovetails).toHaveLength(1);
+    const tab = plan?.dovetails[0];
+    expect(tab?.settings.width).toBeLessThan(24);
+    expect(tab?.settings.depth).toBeLessThanOrEqual(8);
+    expect(plan?.seams[0].hasTab).toBe(true);
+  });
+
   it('finds a fitting tab instead of giving up', () => {
     const narrow: FacePoly[] = [
       {
@@ -553,7 +585,9 @@ describe('seam list and seam-relative dovetails', () => {
     doc.cut.cuts[0].b = { x: 0, y: 100 };
     const request = createBuildRequest(doc);
     const tight = createCutPlan(doc, request, narrow, []);
-    expect(tight?.dovetails).toHaveLength(0);
+    // The planner shrinks the tab by itself instead of leaving the seam empty.
+    expect(tight?.dovetails).toHaveLength(1);
+    expect(tight?.dovetails[0].settings.depth).toBeLessThan(8);
     const fit = fitDovetail({
       cut: doc.cut.cuts[0],
       seam: 0,

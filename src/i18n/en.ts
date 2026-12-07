@@ -205,6 +205,7 @@ export const en = {
     seamPosition: 'Offset along the seam',
     seamHint: 'The offset sets where the lock sits on the seam: 50% is its middle.',
     seamShifted: 'The lock does not fit at the requested spot — shifted to {{value}}%.',
+    seamShrunk: 'Lock reduced to {{width}}×{{depth}} mm so it fits the seam.',
     seamNoRoom: 'The lock does not fit on this seam — move it or make it smaller.',
     pieces: 'Pieces',
     pieceExcess: 'Does not fit the bed: {{value}} mm too big',

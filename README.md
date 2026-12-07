@@ -216,6 +216,9 @@ model.
   The offset is a fraction of the seam itself, so 50% is always its middle. Pick the seam with the
   numbers in the inspector or by clicking its point in the viewport; “To all seams” copies the
   current one onto the whole cut.
+- **Shrinking lock:** when the requested tab does not fit a seam, it is reduced step by step
+  (smaller width/depth, then the other tab side) until it fits instead of leaving the seam empty; the
+  inspector says “Lock reduced to W×D mm”.
 - **Seam points:** every seam shows a point in the viewport even when no lock could be placed
   (green — tab, teal — plate, amber — nothing), so a failed seam can be dragged and fixed instead
   of silently disappearing. “Auto” searches width, depth, flank angle, tab side and offset for the

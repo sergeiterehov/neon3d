@@ -464,6 +464,17 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 <Text size="xs">{t('cut.seamNoRoom')}</Text>
               </Alert>
             ) : null}
+            {dovetail &&
+            seam &&
+            (Math.abs(dovetail.settings.width - seam.width) > 0.01 ||
+              Math.abs(dovetail.settings.depth - seam.depth) > 0.01) ? (
+              <Text size="xs" c="dimmed">
+                {t('cut.seamShrunk', {
+                  width: dovetail.settings.width,
+                  depth: dovetail.settings.depth,
+                })}
+              </Text>
+            ) : null}
             {dovetail && Math.abs(dovetail.position - seam.position) > 0.015 ? (
               <Text size="xs" c="orange.4">
                 {t('cut.seamShifted', { value: Math.round(dovetail.position * 100) })}

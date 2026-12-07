@@ -56,10 +56,12 @@ export interface DovetailPlacement {
   polygon: Vec2[];
   center: Vec2;
   clearance: number;
-  /** Effective position along the cut (may differ from the requested one). */
+  /** Effective position inside its seam (0..1); may differ from the requested one. */
   position: number;
   /** Position asked for in the settings. */
   requested: number;
+  /** Settings actually used — a tab shrinks when the requested one does not fit. */
+  settings: CutSeamSettings;
 }
 
 export interface FrameCutSegment {
@@ -884,45 +886,81 @@ function placeDovetail(
   // The position is a fraction of the seam itself, so 0.5 is always its middle.
   const requested = clamp01(cut.seam.position);
 
-  const stepMm = 2;
-  const offsets = [0];
-  for (let step = 1; step <= 60; step += 1) offsets.push(step * stepMm, -step * stepMm);
 
-  for (const run of picked) {
-    const span = run.end - run.start;
-    if (span < 4) continue;
-    const wanted = run.start + span * requested;
-    for (const offset of offsets) {
-      const along = Math.max(run.start, Math.min(run.end, wanted + offset));
-      const center = pointAt(runs, along);
-      const seam = { ...cut.seam, position: span > 1e-6 ? (along - run.start) / span : requested };
-      const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, seam);
-      if (!polygon) continue;
-      if (
-        !tabFits(
-          polygon,
-          seam,
-          center,
-          runs.extendedUx,
-          runs.extendedUy,
-          baseFaces,
-          channelFaces,
-          frameRing,
-          holes,
-          holeRadius,
-        )
-      ) {
-        continue;
+  // Shrink the tab instead of leaving the seam empty when the requested size
+  // does not fit; the first variant is always the requested one.
+  const variants: CutSeamSettings[] = [cut.seam];
+  const pair = (width: number, depth: number) => ({ width, depth });
+  const candidates = [
+    pair(cut.seam.width, cut.seam.depth * 0.6),
+    pair(cut.seam.width * 0.6, cut.seam.depth * 0.6),
+    pair(16, 5),
+    pair(12, 4),
+    pair(10, 3),
+    pair(8, 3),
+  ];
+  const seen = new Set([`${Math.round(cut.seam.width)}:${Math.round(cut.seam.depth)}`]);
+  for (const candidate of candidates) {
+    const key = `${Math.round(candidate.width)}:${Math.round(candidate.depth)}`;
+    const fills = candidate.width >= 8 && candidate.depth >= 3 && !seen.has(key);
+    if (!fills) continue;
+    seen.add(key);
+    variants.push({
+      ...cut.seam,
+      width: Math.round(candidate.width),
+      depth: Math.round(candidate.depth * 10) / 10,
+    });
+  }
+
+  for (const variant of variants) {
+    for (const direction of [variant.direction, (variant.direction === -1 ? 1 : -1) as 1 | -1]) {
+      const settings = { ...variant, direction };
+      for (const run of picked) {
+        const span = run.end - run.start;
+        if (span < 4) continue;
+        const wanted = run.start + span * requested;
+        // Narrow seams need a fine sweep, long ones are fine with a coarser one.
+        const stepMm = span > 60 ? 2 : 1;
+        const maxSteps = Math.max(1, Math.ceil(span / stepMm));
+        const offsets: number[] = [0];
+        for (let step = 1; step <= maxSteps; step += 1) offsets.push(step * stepMm, -step * stepMm);
+        for (const offset of offsets) {
+          const along = Math.max(run.start, Math.min(run.end, wanted + offset));
+          const center = pointAt(runs, along);
+          const seam = {
+            ...settings,
+            position: span > 1e-6 ? (along - run.start) / span : requested,
+          };
+          const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, seam);
+          if (!polygon) continue;
+          if (
+            !tabFits(
+              polygon,
+              seam,
+              center,
+              runs.extendedUx,
+              runs.extendedUy,
+              baseFaces,
+              channelFaces,
+              frameRing,
+              holes,
+              holeRadius,
+            )
+          ) {
+            continue;
+          }
+          return {
+            cutId: cut.id,
+            seam: seamIndex ?? 0,
+            polygon,
+            center,
+            clearance: cut.clearance,
+            position: seam.position,
+            requested,
+            settings: seam,
+          };
+        }
       }
-      return {
-        cutId: cut.id,
-        seam: seamIndex ?? 0,
-        polygon,
-        center,
-        clearance: cut.clearance,
-        position: seam.position,
-        requested,
-      };
     }
   }
   return null;
