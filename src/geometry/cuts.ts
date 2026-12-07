@@ -898,11 +898,14 @@ function placeDovetail(
     pair(12, 4),
     pair(10, 3),
     pair(8, 3),
+    pair(7, 3),
+    pair(6, 3),
+    pair(6, 2.5),
   ];
   const seen = new Set([`${Math.round(cut.seam.width)}:${Math.round(cut.seam.depth)}`]);
   for (const candidate of candidates) {
     const key = `${Math.round(candidate.width)}:${Math.round(candidate.depth)}`;
-    const fills = candidate.width >= 8 && candidate.depth >= 3 && !seen.has(key);
+    const fills = candidate.width >= 6 && candidate.depth >= 2.5 && !seen.has(key);
     if (!fills) continue;
     seen.add(key);
     variants.push({
@@ -987,7 +990,7 @@ export function fitDovetail(input: DovetailFitInput): CutSeamSettings | null {
   if (!runs || !run) return null;
   const span = run.end - run.start;
   if (span < 10) return null;
-  const widths = [48, 40, 32, 24, 20, 16, 13, 11, 9, 8].filter((width) => width <= span - 2);
+  const widths = [48, 40, 32, 24, 20, 16, 13, 11, 9, 8, 7, 6].filter((width) => width <= span - 2);
   const depths = [8, 4, 3];
   const angles = [12, 0];
   const directions: (1 | -1)[] = [1, -1];

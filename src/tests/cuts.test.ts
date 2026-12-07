@@ -545,6 +545,37 @@ describe('seam list and seam-relative dovetails', () => {
     expect(plan?.seams[0].hasTab).toBe(true);
   });
 
+  it('goes down to a tiny tab in a very narrow seam', () => {
+    // A 20 mm band with the frame ring eating 3 mm at both ends leaves 14 mm
+    // along the cut: the 24 mm tab has to shrink.
+    const band: FacePoly[] = [
+      {
+        outer: [
+          { x: -100, y: -10 },
+          { x: 100, y: -10 },
+          { x: 100, y: 10 },
+          { x: -100, y: 10 },
+        ],
+        holes: [],
+      },
+    ];
+    const strip = (y0: number, y1: number): FacePoly => ({
+      outer: [
+        { x: -100, y: y0 },
+        { x: 100, y: y0 },
+        { x: 100, y: y1 },
+        { x: -100, y: y1 },
+      ],
+      holes: [],
+    });
+    const doc = makeDoc({ width: 24, depth: 8 });
+    doc.cut.cuts[0].a = { x: 0, y: -100 };
+    doc.cut.cuts[0].b = { x: 0, y: 100 };
+    const plan = createCutPlan(doc, createBuildRequest(doc), band, [strip(7, 10), strip(-10, -7)]);
+    expect(plan?.dovetails).toHaveLength(1);
+    expect(plan?.dovetails[0].settings.width).toBeLessThanOrEqual(12);
+  });
+
   it('shrinks the tab when the requested one does not fit', () => {
     const narrow: FacePoly[] = [
       {
