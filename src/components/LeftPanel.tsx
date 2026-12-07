@@ -15,6 +15,7 @@ import {
   IconFolder,
   IconFolderPlus,
   IconHammer,
+  IconMaximize,
   IconLink,
   IconPolygon,
   IconPuzzle,
@@ -22,6 +23,7 @@ import {
   IconStack2,
   IconTrash,
   IconUnlink,
+  IconVectorBezierArc,
   IconVectorSpline,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +31,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import { buildTree, type TreeNode } from '../path/groups';
+import { buildTree, descendantGroupIds, type TreeNode } from '../path/groups';
 import { effectivePathColor, inheritedPathColor } from '../path/colors';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { notifications } from '@mantine/notifications';
@@ -54,6 +56,8 @@ export function LeftPanel() {
   const duplicateSelection = useProjectStore((state) => state.duplicateSelection);
   const cloneSelection = useProjectStore((state) => state.cloneSelection);
   const groupSelection = useProjectStore((state) => state.groupSelection);
+  const joinSelectedPaths = useProjectStore((state) => state.joinSelectedPaths);
+  const detachArcs = useProjectStore((state) => state.detachArcs);
   const ungroupSelection = useProjectStore((state) => state.ungroupSelection);
   const reverse = useProjectStore((state) => state.reverse);
   const toggleClosed = useProjectStore((state) => state.toggleClosed);
@@ -231,7 +235,7 @@ export function LeftPanel() {
           >
             {t('path.autoSplit')}
           </Menu.Item>
-          <Menu.Item leftSection={<IconArrowBackUp size={14} />} onClick={() => fitAll()}>
+          <Menu.Item leftSection={<IconMaximize size={14} />} onClick={() => fitAll()}>
             {t('path.fitAll')}
           </Menu.Item>
           <Menu.Divider />
@@ -304,7 +308,7 @@ export function LeftPanel() {
           <Menu.Item leftSection={<IconUnlink size={14} />} onClick={() => ungroupSelection()}>
             {t('path.ungroup')}
           </Menu.Item>
-          <Menu.Item leftSection={<IconArrowBackUp size={14} />} onClick={() => fitSelection()}>
+          <Menu.Item leftSection={<IconMaximize size={14} />} onClick={() => fitSelection()}>
             {t('path.fitSelection')}
           </Menu.Item>
           <Menu.Divider />
@@ -322,6 +326,57 @@ export function LeftPanel() {
       const id = value.slice(5);
       const subpath = doc.subpaths.find((item) => item.id === id);
       if (!subpath) return null;
+      const inSelection =
+        selectedPathIds.includes(id) ||
+        (!!subpath.groupId &&
+          selectedGroupIds.some((groupId) =>
+            descendantGroupIds(doc.groups, groupId).has(subpath.groupId as string),
+          ));
+      const multi = selectedPathIds.length + selectedGroupIds.length > 1;
+      if (multi && inSelection) {
+        return (
+          <>
+            <Menu.Item
+              leftSection={<IconVectorSpline size={14} />}
+              onClick={() => {
+                if (!joinSelectedPaths()) {
+                  notifications.show({ message: t('strip.cannotFit'), color: 'orange' });
+                }
+              }}
+            >
+              {t('path.join')}
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconFolderPlus size={14} />}
+              disabled={selectedGroupIds.length > 0}
+              onClick={() => groupSelection()}
+            >
+              {t('path.group')}
+            </Menu.Item>
+            <Menu.Item leftSection={<IconUnlink size={14} />} onClick={() => ungroupSelection()}>
+              {t('path.ungroup')}
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              leftSection={<IconCopy size={14} />}
+              onClick={() => duplicateSelection()}
+            >
+              {t('path.duplicate')}
+            </Menu.Item>
+            <Menu.Item leftSection={<IconMaximize size={14} />} onClick={() => fitSelection()}>
+              {t('path.fitSelection')}
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              color="red"
+              leftSection={<IconTrash size={14} />}
+              onClick={() => deleteSelection()}
+            >
+              {t('common.delete')}
+            </Menu.Item>
+          </>
+        );
+      }
       if (subpath.cloneOf) {
         return (
           <>
@@ -343,6 +398,7 @@ export function LeftPanel() {
       return (
         <>
           <Menu.Item
+            leftSection={<IconHammer size={14} />}
             onClick={() => setPathKind(id, subpath.kind === 'construction' ? 'strip' : 'construction')}
           >
             {subpath.kind === 'construction' ? t('path.makeStrip') : t('path.makeConstruction')}
@@ -350,7 +406,15 @@ export function LeftPanel() {
           <Menu.Item leftSection={<IconArrowBackUp size={14} />} onClick={() => reverse(id)}>
             {t('path.reverse')}
           </Menu.Item>
-          <Menu.Item onClick={() => toggleClosed(id)}>
+          {subpath.arcs?.length ? (
+            <Menu.Item
+              leftSection={<IconVectorSpline size={14} />}
+              onClick={() => detachArcs(id)}
+            >
+              {t('path.toSpline')}
+            </Menu.Item>
+          ) : null}
+          <Menu.Item leftSection={<IconPolygon size={14} />} onClick={() => toggleClosed(id)}>
             {subpath.closed ? t('path.openPath') : t('path.closePath')}
           </Menu.Item>
           <Menu.Divider />
@@ -360,7 +424,7 @@ export function LeftPanel() {
           <Menu.Item leftSection={<IconLink size={14} />} onClick={() => cloneSelection()}>
             {t('path.clone')}
           </Menu.Item>
-          <Menu.Item leftSection={<IconArrowBackUp size={14} />} onClick={() => fitSelection()}>
+          <Menu.Item leftSection={<IconMaximize size={14} />} onClick={() => fitSelection()}>
             {t('path.fitSelection')}
           </Menu.Item>
           <Menu.Divider />
@@ -425,6 +489,8 @@ export function LeftPanel() {
                 <IconScissors size={14} />
               ) : value === ROOT_PARTS || value.startsWith('piece:') ? (
                 <IconPuzzle size={14} />
+              ) : subpath?.arcs?.length ? (
+                <IconVectorBezierArc size={14} />
               ) : subpath?.cloneOf ? (
                 <IconLink size={14} />
               ) : subpath?.kind === 'construction' ? (

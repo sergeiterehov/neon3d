@@ -3,6 +3,10 @@ import i18n from '../i18n';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 
+/**
+ * Release the path being drawn (fit the last node, drop a stray single node) while
+ * keeping the active drawing tool so the next line starts immediately.
+ */
 export function finishDrawing(): void {
   const project = useProjectStore.getState();
   const ui = useUIStore.getState();
@@ -26,5 +30,5 @@ export function finishDrawing(): void {
       }
     }
   }
-  ui.setTool('select');
+  project.setActiveSubpath(null);
 }

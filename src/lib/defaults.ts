@@ -7,7 +7,7 @@ import type {
   ProjectDoc,
 } from '../types/project';
 import { syncClones } from '../path/clones';
-import { DEFAULT_PALETTE, normalizePalette } from '../path/colors';
+import { DEFAULT_PALETTE, isHexColor, normalizePalette } from '../path/colors';
 import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
@@ -41,6 +41,7 @@ export function createDefaultProject(): ProjectDoc {
       defaultHoleMode: 'both',
       snapTolerance: 2,
       palette: [...DEFAULT_PALETTE],
+      activeColor: DEFAULT_PALETTE[0],
     },
     base: {
       method: 'stroke',
@@ -100,6 +101,11 @@ export function createDefaultProject(): ProjectDoc {
   };
 }
 
+function normalizeActiveColor(value: unknown, palette: unknown): string {
+  if (isHexColor(value)) return value;
+  return normalizePalette(palette)[0];
+}
+
 export function cloneProject(doc: ProjectDoc): ProjectDoc {
   return structuredClone(doc);
 }
@@ -120,6 +126,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
       ...base.tape,
       ...(doc.tape ?? {}),
       palette: normalizePalette(doc.tape?.palette),
+      activeColor: normalizeActiveColor(doc.tape?.activeColor, doc.tape?.palette),
     },
     base: { ...base.base, ...(doc.base ?? {}) },
     frame: { ...base.frame, ...(doc.frame ?? {}) },

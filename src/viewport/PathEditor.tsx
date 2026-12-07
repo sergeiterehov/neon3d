@@ -12,6 +12,7 @@ import {
   angleOf,
   arcNodesFromCenter,
   minorArcDirection,
+  pointOnCircle,
   signedSweep,
 } from '../path/arc';
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
@@ -34,6 +35,7 @@ type DragState =
       started: boolean;
     }
   | { kind: 'arc-center'; subpathId: string; arcId: string }
+  | { kind: 'arc-radius'; subpathId: string; arcId: string }
   | { kind: 'cut'; a: Vec2 }
   | {
       kind: 'cut-drag';
@@ -105,6 +107,7 @@ export function PathEditor() {
   const tool = useUIStore((state) => state.tool);
   const mode = useUIStore((state) => state.mode);
   const showPath = useUIStore((state) => state.show.path);
+  const rawCursor = useUIStore((state) => state.cursor);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -112,7 +115,7 @@ export function PathEditor() {
 
   const arc = useUIStore((state) => state.arc);
   const setArc = useUIStore((state) => state.setArc);
-  const { center: arcCenter, start: arcStart, cursor: arcCursor } = arc;
+  const { center: arcCenter, start: arcStart, cursor: arcCursor, direction: arcDirection } = arc;
 
   const zPlane = doc.base.thickness + 0.4;
   const zLine = doc.base.thickness + 0.24;
@@ -184,7 +187,7 @@ export function PathEditor() {
     if (!arcCenter || !arcStart || !arcCursor || arcRadius < 1e-6) return null;
     const startAngle = angleOf(arcCenter, arcStart);
     const endAngle = angleOf(arcCenter, arcCursor);
-    const direction = minorArcDirection(startAngle, endAngle);
+    const direction = arcDirection ?? minorArcDirection(startAngle, endAngle);
     if (Math.abs(signedSweep(startAngle, endAngle, direction)) < 1e-6) return null;
     const nodes = arcNodesFromCenter({
       center: arcCenter,
@@ -197,7 +200,7 @@ export function PathEditor() {
     const flat = flattenSubpath(preview, 0.15);
     if (flat.points.length < 2) return null;
     return flat.points.map((p) => [p.x, p.y, zLine] as [number, number, number]);
-  }, [arcCenter, arcStart, arcCursor, arcRadius, zLine]);
+  }, [arcCenter, arcStart, arcCursor, arcRadius, arcDirection, zLine]);
 
   const getWorld = (clientX: number, clientY: number) =>
     pointerToWorld(clientX, clientY, glRef.current.domElement, cameraRef.current, zRef.current);
@@ -316,6 +319,14 @@ export function PathEditor() {
       const current = project.doc;
       const subpath = current.subpaths.find((sp) => sp.id === drag.subpathId);
       if (!subpath) return;
+      if (drag.kind === 'arc-radius') {
+        const subpath = project.doc.subpaths.find((item) => item.id === drag.subpathId);
+        const arcItem = subpath?.arcs?.find((item) => item.id === drag.arcId);
+        if (!arcItem) return;
+        const radius = Math.hypot(world.x - arcItem.center.x, world.y - arcItem.center.y);
+        project.setArcRadius(drag.subpathId, drag.arcId, Math.max(1, radius));
+        return;
+      }
       if (drag.kind === 'arc-center') {
         const snappedCenter = snapPoint(world, {
           gridStep: project.doc.workArea.gridStep,
@@ -334,6 +345,33 @@ export function PathEditor() {
         const found = subpath.nodes.findIndex((item) => item.id === drag.nodeId);
         if (found < 0) return;
         drag.index = found;
+      }
+      const arcEndpoint =
+        drag.kind === 'node'
+          ? subpath.arcs?.find(
+              (item) =>
+                item.startNodeId === subpath.nodes[drag.index]?.id ||
+                item.endNodeId === subpath.nodes[drag.index]?.id,
+            )
+          : undefined;
+      if (arcEndpoint) {
+        // Angle handles only rotate: keep the arc radius untouched.
+        const firstNode = subpath.nodes.find((item) => item.id === arcEndpoint.startNodeId);
+        const radius =
+          arcEndpoint.radius ??
+          (firstNode
+            ? Math.hypot(firstNode.x - arcEndpoint.center.x, firstNode.y - arcEndpoint.center.y)
+            : 0);
+        if (radius < 1e-6) return;
+        const angle = Math.atan2(world.y - arcEndpoint.center.y, world.x - arcEndpoint.center.x);
+        project.setNodePosition(
+          drag.subpathId,
+          drag.index,
+          arcEndpoint.center.x + Math.cos(angle) * radius,
+          arcEndpoint.center.y + Math.sin(angle) * radius,
+          false,
+        );
+        return;
       }
       const node = subpath.nodes[drag.index];
       if (!node) return;
@@ -476,6 +514,17 @@ export function PathEditor() {
     beginDrag(event, { kind: 'handle', subpathId, index, which });
   };
 
+  const onArcRadiusDown = (
+    event: ThreeEvent<PointerEvent>,
+    subpathId: string,
+    arcId: string,
+  ) => {
+    if (event.button !== 0) return;
+    useUIStore.getState().setSelectedCut(null);
+    useProjectStore.getState().selectPath(subpathId);
+    beginDrag(event, { kind: 'arc-radius', subpathId, arcId });
+  };
+
   const onArcCenterDown = (
     event: ThreeEvent<PointerEvent>,
     subpathId: string,
@@ -496,6 +545,19 @@ export function PathEditor() {
       useUIStore.getState().setCursor({ x: world.x, y: world.y });
     }
     if (tool === 'arc' && arcCenter && arcStart) {
+      if (!arcDirection) {
+        const startAngle = angleOf(arcCenter, arcStart);
+        const cursorAngle = angleOf(arcCenter, world);
+        const delta = Math.atan2(
+          Math.sin(cursorAngle - startAngle),
+          Math.cos(cursorAngle - startAngle),
+        );
+        if (Math.abs(delta) > 1e-3) {
+          setArc({ cursor: world, direction: delta >= 0 ? 1 : -1 });
+          return;
+        }
+        return;
+      }
       setArc({ cursor: world });
     }
   };
@@ -526,7 +588,7 @@ export function PathEditor() {
       active && last && Math.hypot(last.x - arcStart.x, last.y - arcStart.y) < 0.01
         ? active.id
         : null;
-    const pathId = project.addArc(arcCenter, arcStart, snapped, attachId);
+    const pathId = project.addArc(arcCenter, arcStart, snapped, attachId, arcDirection);
     if (!pathId) return;
     setArc({ center: null, start: null, cursor: null });
   };
@@ -626,11 +688,14 @@ export function PathEditor() {
       snapAngle: false,
       shift: false,
     });
-    const target = penTargetRef.current
-      ? current.subpaths.find(
-          (sp) => sp.id === penTargetRef.current && !sp.closed && !sp.cloneOf,
-        )
-      : undefined;
+    // A finished line releases the focus (activeSubpathId === null) so the next
+    // click starts a fresh path even though the tool stays active.
+    const target =
+      penTargetRef.current && project.activeSubpathId
+        ? current.subpaths.find(
+            (sp) => sp.id === penTargetRef.current && !sp.closed && !sp.cloneOf,
+          )
+        : undefined;
     const active = current.subpaths.find((sp) => sp.id === project.activeSubpathId);
     const candidate = target ?? active;
     const lastNode = candidate?.nodes[candidate.nodes.length - 1];
@@ -655,6 +720,7 @@ export function PathEditor() {
           closed: false,
           seamOffset: 0,
           groupId,
+          color: draft.tape.activeColor,
         });
       });
       project.setActiveSubpath(id);
@@ -755,6 +821,37 @@ export function PathEditor() {
           })
         : null}
 
+      {tool === 'pen' && activeSubpath && !activeSubpath.closed && !activeSubpath.cloneOf
+        ? (() => {
+            const last = activeSubpath.nodes[activeSubpath.nodes.length - 1];
+            if (!last || !rawCursor) return null;
+            const snapped = snapPoint(rawCursor, {
+              gridStep: doc.workArea.gridStep,
+              snapGrid: useUIStore.getState().snapGrid,
+              snapAngle: useUIStore.getState().snapAngle,
+              shift: false,
+              anchor: anchorForNode(activeSubpath.nodes, activeSubpath.nodes.length - 1, false),
+            });
+            return (
+              <Line
+                points={[
+                  [last.x, last.y, zLine],
+                  [snapped.x, snapped.y, zLine],
+                ]}
+                color="#2ee6c5"
+                lineWidth={1.4}
+                dashed
+                dashSize={4}
+                gapSize={3}
+                transparent
+                opacity={0.8}
+                depthTest={false}
+                renderOrder={28}
+              />
+            );
+          })()
+        : null}
+
       {showPath && activeSubpath && !activeSubpath.cloneOf
         ? activeSubpath.nodes.map((node, index) => {
             const selected =
@@ -827,17 +924,48 @@ export function PathEditor() {
       ) : null}
 
       {showPath && activeSubpath?.arcs?.length
-        ? activeSubpath.arcs.map((arc) => (
-            <NodeDot
-              key={arc.id}
-              position={[arc.center.x, arc.center.y, zNode]}
-              color="#f6c445"
-              size={5.5}
-              hollow
-              opacity={overlayOpacity * 0.9}
-              onPointerDown={(event) => onArcCenterDown(event, activeSubpath.id, arc.id)}
-            />
-          ))
+        ? activeSubpath.arcs.map((arcItem) => {
+            const startIndex = activeSubpath.nodes.findIndex(
+              (item) => item.id === arcItem.startNodeId,
+            );
+            const endIndex = activeSubpath.nodes.findIndex(
+              (item) => item.id === arcItem.endNodeId,
+            );
+            const startPoint = activeSubpath.nodes[startIndex];
+            const endPoint = activeSubpath.nodes[endIndex];
+            if (!startPoint || !endPoint) return null;
+            const radius =
+              arcItem.radius ??
+              Math.hypot(startPoint.x - arcItem.center.x, startPoint.y - arcItem.center.y);
+            const startAngle = angleOf(arcItem.center, startPoint);
+            const endAngle = angleOf(arcItem.center, endPoint);
+            const midAngle =
+              startAngle + signedSweep(startAngle, endAngle, arcItem.direction) / 2;
+            const mid = pointOnCircle(arcItem.center, radius, midAngle);
+            return (
+              <group key={arcItem.id}>
+                <NodeDot
+                  position={[arcItem.center.x, arcItem.center.y, zNode]}
+                  color="#f6c445"
+                  size={5.5}
+                  hollow
+                  opacity={overlayOpacity * 0.9}
+                  onPointerDown={(event) =>
+                    onArcCenterDown(event, activeSubpath.id, arcItem.id)
+                  }
+                />
+                <NodeDot
+                  position={[mid.x, mid.y, zNode]}
+                  color="#f6a623"
+                  size={6}
+                  opacity={overlayOpacity}
+                  onPointerDown={(event) =>
+                    onArcRadiusDown(event, activeSubpath.id, arcItem.id)
+                  }
+                />
+              </group>
+            );
+          })
         : null}
 
       {selectedNode && selection ? (

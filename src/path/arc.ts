@@ -95,7 +95,7 @@ export function rebuildArc(subpath: Subpath, arc: PathArc): Subpath {
   const { startIndex, endIndex } = range;
   const startNode = subpath.nodes[startIndex];
   const endNode = subpath.nodes[endIndex];
-  const radius = dist(startNode, arc.center);
+  const radius = arc.radius ?? dist(startNode, arc.center);
   if (radius < EPS) return subpath;
   const startAngle = angleOf(arc.center, startNode);
   const endAngle = angleOf(arc.center, endNode);

@@ -35,10 +35,9 @@ export function sourceSubpath(doc: ProjectDoc, subpath: Subpath): Subpath | unde
   return rootId ? doc.subpaths.find((item) => item.id === rootId) : undefined;
 }
 
-function basePathColor(doc: ProjectDoc, subpath: Subpath, index: number): string {
+function basePathColor(doc: ProjectDoc, subpath: Subpath, _index: number): string {
   if (subpath.color) return subpath.color;
-  const palette = paletteOf(doc);
-  return palette[index % palette.length] ?? DEFAULT_PATH_COLOR;
+  return doc.tape.activeColor ?? DEFAULT_PATH_COLOR;
 }
 
 /** Effective colour of a clone's root source, including its palette entry. */

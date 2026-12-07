@@ -30,6 +30,7 @@ import {
   angleOf,
   arcNodesFromCenter,
   minorArcDirection,
+  rebuildArc,
   signedSweep,
   translateArc,
 } from '../path/arc';
@@ -86,8 +87,20 @@ interface ProjectStore {
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   setPalette: (colors: string[]) => void;
-  addArc: (center: Vec2, start: Vec2, end: Vec2, attachToId: string | null) => string | null;
+  /** Set the current colour and paint the selection with it. */
+  setActiveColor: (color: string) => void;
+  addArc: (
+    center: Vec2,
+    start: Vec2,
+    end: Vec2,
+    attachToId: string | null,
+    direction?: 1 | -1,
+  ) => string | null;
   moveArcCenter: (subpathId: string, arcId: string, x: number, y: number, history?: boolean) => void;
+  /** Bake parametric arcs into plain cubic segments. */
+  detachArcs: (subpathId: string, history?: boolean) => void;
+  /** Set the radius of one parametric arc, keeping its start/end angles. */
+  setArcRadius: (subpathId: string, arcId: string, radius: number, history?: boolean) => void;
   setNodePosition: (id: string, index: number, x: number, y: number, history?: boolean) => void;
   setNodeHandle: (id: string, index: number, which: 'in' | 'out', x: number, y: number) => void;
   deleteNodeAt: (id: string, index: number) => void;
@@ -311,6 +324,18 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (target) {
         target.kind = kind;
         if (kind === 'construction') delete target.color;
+      }
+    });
+  },
+  setActiveColor: (color) => {
+    get().mutate((draft) => {
+      draft.tape.activeColor = color;
+      const ids = new Set(
+        effectivePathIds(draft.groups, draft.subpaths, get().selectedGroupIds, get().selectedPathIds),
+      );
+      for (const subpath of draft.subpaths) {
+        if (!ids.has(subpath.id) || subpath.kind === 'construction') continue;
+        subpath.color = color;
       }
     });
   },
@@ -538,12 +563,12 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     });
     return true;
   },
-  addArc: (center, start, end, attachToId) => {
+  addArc: (center, start, end, attachToId, requestedDirection) => {
     const radius = Math.hypot(start.x - center.x, start.y - center.y);
     if (radius < 1e-6) return null;
     const startAngle = angleOf(center, start);
     const endAngle = angleOf(center, end);
-    const direction = minorArcDirection(startAngle, endAngle);
+    const direction = requestedDirection ?? minorArcDirection(startAngle, endAngle);
     if (Math.abs(signedSweep(startAngle, endAngle, direction)) < 1e-6) return null;
     const nodes = arcNodesFromCenter({
       center: { ...center },
@@ -571,6 +596,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         startNodeId: attachId,
         endNodeId: endId,
         direction,
+        radius,
       };
       const mergedLast = { ...last, id: attachId, out: nodes[0].out, smooth: true };
       get().commit((draft) => {
@@ -597,6 +623,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       startNodeId: startId,
       endNodeId: endId,
       direction,
+      radius,
     };
     get().commit((draft) => {
       draft.subpaths.push({
@@ -605,11 +632,31 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         closed: false,
         seamOffset: 0,
         groupId,
+        color: draft.tape.activeColor,
         arcs: [arc],
       });
     });
     set({ selectedPathIds: [id], selectedGroupIds: [], selection: null, activeSubpathId: id });
     return id;
+  },
+  detachArcs: (subpathId, history = true) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === subpathId);
+    if (!subpath?.arcs?.length) return;
+    get().mutate((draft) => {
+      draft.subpaths = draft.subpaths.map((item) =>
+        item.id === subpathId ? { ...item, arcs: undefined } : item,
+      );
+    }, history);
+  },
+  setArcRadius: (subpathId, arcId, radius, history = false) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === subpathId);
+    const arc = subpath?.arcs?.find((item) => item.id === arcId);
+    if (!subpath || !arc || radius <= 1e-6) return;
+    const next = rebuildArc({ ...subpath, arcs: subpath.arcs?.map((item) =>
+      item.id === arcId ? { ...item, radius } : item) }, { ...arc, radius });
+    get().mutate((draft) => {
+      draft.subpaths = draft.subpaths.map((item) => (item.id === subpathId ? next : item));
+    }, history);
   },
   moveArcCenter: (subpathId, arcId, x, y, history = false) => {
     const subpath = get().doc.subpaths.find((item) => item.id === subpathId);

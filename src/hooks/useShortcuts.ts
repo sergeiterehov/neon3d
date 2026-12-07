@@ -57,6 +57,7 @@ export function useShortcuts(): void {
       if (key === 'escape') {
         finishDrawing();
         ui.resetArc();
+        if (ui.tool === 'pen' || ui.tool === 'arc') ui.setTool('select');
         project.clearSelection();
         return;
       }
@@ -99,7 +100,20 @@ export function useShortcuts(): void {
       if (key === '3') ui.setMode('3d');
       if (key === 'f') ui.setView(ui.view);
     };
+    const onContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('canvas')) return;
+      const ui = useUIStore.getState();
+      if (ui.tool !== 'pen' && ui.tool !== 'arc') return;
+      event.preventDefault();
+      finishDrawing();
+      ui.resetArc();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('contextmenu', onContextMenu);
+    };
   }, []);
 }

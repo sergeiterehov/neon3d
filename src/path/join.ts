@@ -109,5 +109,6 @@ export function joinSubpaths(input: Subpath[]): Subpath | null {
     if (part.arcs?.length) chain.arcs = [...(chain.arcs ?? []), ...part.arcs];
   }
 
-  return { ...chain, closed: false };
+  // Joining reshapes the nodes, so parametric arcs degrade into splines.
+  return { ...chain, closed: false, arcs: undefined };
 }

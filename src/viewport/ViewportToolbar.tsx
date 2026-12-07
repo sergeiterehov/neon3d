@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
   ActionIcon,
   Button,
@@ -25,10 +25,12 @@ import {
   IconPointer2,
   IconScissors,
   IconStack2,
-  IconVectorBezier2,
+  IconVectorBezierArc,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/uiStore';
+import { useProjectStore } from '../store/projectStore';
+import { normalizePalette } from '../path/colors';
 import { ModelSection } from '../components/inspector/ModelSection';
 
 export function ViewportToolbar() {
@@ -50,6 +52,10 @@ export function ViewportToolbar() {
   const show = useUIStore((state) => state.show);
   const toggleShow = useUIStore((state) => state.toggleShow);
   const openModal = useUIStore((state) => state.openModal);
+  const storedPalette = useProjectStore((state) => state.doc.tape.palette);
+  const palette = useMemo(() => normalizePalette(storedPalette), [storedPalette]);
+  const activeColor = useProjectStore((state) => state.doc.tape.activeColor);
+  const setActiveColor = useProjectStore((state) => state.setActiveColor);
 
   const toolButton = (
     value: 'select' | 'pen' | 'arc' | 'cut',
@@ -104,8 +110,47 @@ export function ViewportToolbar() {
           <Divider orientation="vertical" mx={2} />
           {toolButton('select', <IconPointer2 size={17} />, t('viewport.select'))}
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
-          {toolButton('arc', <IconVectorBezier2 size={17} />, t('viewport.arc'))}
+          {toolButton('arc', <IconVectorBezierArc size={17} />, t('viewport.arc'))}
           {toolButton('cut', <IconScissors size={17} />, t('viewport.cut'))}
+          <Divider orientation="vertical" mx={2} />
+          <Popover position="bottom" withArrow shadow="md" withinPortal>
+            <Popover.Target>
+              <Tooltip label={t('viewport.color')} withArrow openDelay={250}>
+                <ActionIcon size="md" variant="subtle" aria-label={t('viewport.color')}>
+                  <span
+                    style={{
+                      display: 'block',
+                      width: 16,
+                      height: 16,
+                      borderRadius: 999,
+                      background: activeColor,
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.35)',
+                    }}
+                  />
+                </ActionIcon>
+              </Tooltip>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <Group gap={6}>
+                {palette.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={color}
+                    onClick={() => setActiveColor(color)}
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 999,
+                      cursor: 'pointer',
+                      background: color,
+                      border: color === activeColor ? '2px solid white' : 'none',
+                    }}
+                  />
+                ))}
+              </Group>
+            </Popover.Dropdown>
+          </Popover>
           <Divider orientation="vertical" mx={2} />
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
             setSnapGrid(!snapGrid),

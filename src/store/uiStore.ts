@@ -8,6 +8,8 @@ export interface ArcState {
   center: Vec2 | null;
   start: Vec2 | null;
   cursor: Vec2 | null;
+  /** Sweep direction locked by the first cursor move, so the arc never flips past 180°. */
+  direction?: 1 | -1;
 }
 
 const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });

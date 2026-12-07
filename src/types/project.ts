@@ -28,6 +28,8 @@ export interface PathArc {
   endNodeId: string;
   /** +1 counter-clockwise, -1 clockwise. */
   direction: 1 | -1;
+  /** Fixed radius; when absent it is derived from the start node. */
+  radius?: number;
 }
 
 export type HoleMode = 'both' | 'start';
@@ -97,6 +99,8 @@ export interface TapeSettings {
   snapTolerance: number;
   /** Colours offered when assigning a display colour to a strip path. */
   palette?: string[];
+  /** Colour applied to new paths and to the current selection. */
+  activeColor?: string;
 }
 
 export interface BaseSettings {
