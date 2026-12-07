@@ -111,6 +111,37 @@ describe('open paths that meet', () => {
   });
 });
 
+describe('regions enclosed by several strokes', () => {
+  const sides: BuildPath[] = [
+    { id: 'a', closed: false, points: [[0, 0], [100, 0]] },
+    { id: 'b', closed: false, points: [[100, 0], [50, 80]] },
+    { id: 'c', closed: false, points: [[50, 80], [0, 0]] },
+  ];
+
+  it('fills a loop that neighbouring open paths close together', () => {
+    const faces = buildBaseFaces({
+      base: strokeBase(true),
+      workArea: createDefaultProject().workArea,
+      paths: sides,
+    });
+    // The band alone is ~2 900 mm²; the enclosed triangle adds its 4 000 mm².
+    expect(areaOfFaces(faces)).toBeGreaterThan(4800);
+  });
+
+  it('keeps a gap between strokes that enclose nothing', () => {
+    const parallel: BuildPath[] = [
+      { id: 'a', closed: false, points: [[0, 0], [100, 0]] },
+      { id: 'b', closed: false, points: [[0, 50], [100, 50]] },
+    ];
+    const faces = buildBaseFaces({
+      base: strokeBase(true),
+      workArea: createDefaultProject().workArea,
+      paths: parallel,
+    });
+    expect(areaOfFaces(faces)).toBeLessThan(2200);
+  });
+});
+
 describe('legacy contour base', () => {
   it('migrates to stroke with the fill flag', () => {
     const legacy = { ...createDefaultProject(), base: { method: 'contour', contourOffset: 4 } };

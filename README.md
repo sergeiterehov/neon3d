@@ -23,8 +23,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
 - **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, channel
   clearance.
-- **Base:** rounded rectangle, or a stroke band along every path with an optional fill of the
-  closed paths (open paths stay bands).
+- **Base:** rounded rectangle, or a stroke band along every path. “Fill closed paths” also fills
+  every region the bands enclose — including loops that neighbouring open paths close together.
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
 - **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
@@ -127,8 +127,8 @@ All profile dimensions are in millimetres:
   **OCCT/Replicad**.
 - The base area depends on the method:
   - *rectangle* — a rounded plate;
-  - *stroke* — a band of the given width along every subpath;
-  - *contour* — fill of closed subpaths plus an outer offset.
+  - *stroke* — a band of the given width along every subpath; with the fill flag the holes of the
+    whole band network are filled, so a loop closed by several paths becomes a solid plate.
 - The channel is subtracted along the path to `channelDepth`; at the base edge it forms an open
   notch.
 - The back groove is a ring between two inner offsets, subtracted to `lapDepth`.
