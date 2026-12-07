@@ -14,6 +14,7 @@ import {
   IconCopy,
   IconFolder,
   IconFolderPlus,
+  IconHammer,
   IconLink,
   IconPolygon,
   IconScissors,
@@ -27,7 +28,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
-import { effectivePathColor } from '../path/colors';
+import { effectivePathColor, inheritedPathColor } from '../path/colors';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork } from '../geometry/cuts';
 import { notifications } from '@mantine/notifications';
 
@@ -364,10 +365,8 @@ export function LeftPanel() {
               : -1;
             const tint = subpath
               ? subpath.cloneOf
-                ? '#b197fc'
-                : subpath.kind === 'construction'
-                  ? 'var(--mantine-color-dimmed)'
-                  : effectivePathColor(doc, subpath, index)
+                ? (inheritedPathColor(doc, subpath) ?? effectivePathColor(doc, subpath, index))
+                : effectivePathColor(doc, subpath, index)
               : undefined;
             const icon =
               value === ROOT_PATHS || value.startsWith('group:') ? (
@@ -376,6 +375,10 @@ export function LeftPanel() {
                 <IconCircleDot size={14} />
               ) : value === ROOT_CUTS || value.startsWith('cut:') ? (
                 <IconScissors size={14} />
+              ) : subpath?.cloneOf ? (
+                <IconLink size={14} />
+              ) : subpath?.kind === 'construction' ? (
+                <IconHammer size={14} />
               ) : subpath?.closed ? (
                 <IconPolygon size={14} />
               ) : (
@@ -405,9 +408,7 @@ export function LeftPanel() {
                   <span className="tree-row-icon" style={tint ? { color: tint } : undefined}>
                     {icon}
                   </span>
-                  <span className="tree-row-label" style={tint ? { color: tint } : undefined}>
-                    {node.label}
-                  </span>
+                  <span className="tree-row-label">{node.label}</span>
                   {warning ? (
                     <span className="tree-row-warning">!</span>
                   ) : null}

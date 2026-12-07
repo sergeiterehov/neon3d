@@ -310,11 +310,18 @@ textarea {
 
 /* Inputs: flat surfaces, border only on keyboard focus */
 .mantine-Input-input {
-  --input-bg: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7));
+  --input-bg: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-6));
   --input-bd: transparent;
   --input-bd-focus: transparent;
   background: var(--input-bg);
   border-color: transparent;
+}
+
+.mantine-Input-input:disabled,
+.mantine-Input-input[data-disabled] {
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+  color: var(--mantine-color-dimmed);
+  opacity: 1;
 }
 
 .mantine-Input-input:focus,

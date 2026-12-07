@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
-import { Group, Text, TextInput } from '@mantine/core';
-import { IconCircleDot, IconLink, IconRoute } from '@tabler/icons-react';
+import { Group, Stack, Text, TextInput } from '@mantine/core';
+import {
+  IconHammer,
+  IconLink,
+  IconPolygon,
+  IconVectorSpline,
+} from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { PaletteColorControl } from '../PaletteColorControl';
@@ -27,7 +32,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
 
   if (!active) {
     return (
-      <SectionCard variant={variant} title={t('sections.path')} icon={<IconRoute size={13} />}>
+      <SectionCard variant={variant} title={t('sections.path')}>
         <Text size="xs" c="dimmed">
           {t('path.selectHint')}
         </Text>
@@ -36,10 +41,20 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   }
 
   const length = flattenSubpath(active).length;
+  const subVariant: SectionVariant = variant === 'card' ? 'card' : 'sub';
+  const icon = active.cloneOf ? (
+    <IconLink size={13} />
+  ) : active.kind === 'construction' ? (
+    <IconHammer size={13} />
+  ) : active.closed ? (
+    <IconPolygon size={13} />
+  ) : (
+    <IconVectorSpline size={13} />
+  );
 
   return (
-    <>
-      <SectionCard variant={variant} title={t('sections.path')} icon={<IconRoute size={13} />}>
+    <Stack gap="md">
+      <SectionCard variant={variant} title={t('sections.path')}>
         <TextInput
           key={active.id}
           size="xs"
@@ -60,11 +75,17 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
         />
         <Group justify="space-between" wrap="nowrap">
           <Group gap={6} wrap="nowrap">
-            {active.closed ? <IconCircleDot size={13} /> : <IconRoute size={13} />}
+            {icon}
             <Text size="xs" c="dimmed">
-              {active.closed ? t('path.closed') : t('path.open')} · {length.toFixed(1)} mm
+              {active.cloneOf
+                ? t('path.cloneBadge')
+                : active.kind === 'construction'
+                  ? t('path.construction')
+                  : active.closed
+                    ? t('path.closed')
+                    : t('path.open')}{' '}
+              · {length.toFixed(1)} mm
             </Text>
-            {active.cloneOf ? <IconLink size={13} /> : null}
           </Group>
           {active.kind === 'construction' ? null : (
             <PaletteColorControl
@@ -78,8 +99,8 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
           )}
         </Group>
       </SectionCard>
-      <StripSection />
-      <NodeSection />
-    </>
+      <StripSection variant={subVariant} />
+      <NodeSection variant={subVariant} />
+    </Stack>
   );
 }
