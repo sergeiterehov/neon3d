@@ -7,13 +7,32 @@ import {
   totalLength,
 } from '../path/segments';
 import { computeHoles, computeStripMetrics, magnetFitNode } from '../path/strip';
-import { createSampleSubpath } from '../path/shapes';
+import { createRoundedRectSubpath, createSampleSubpath } from '../path/shapes';
 import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import { fitSubpathsToArea, scaleSubpathToLength, translateSubpath } from '../path/edit';
 import { snapPoint } from '../viewport/helpers';
 import { collectChecks } from '../geometry/checks';
 
 describe('path parsing and metrics', () => {
+  it('rounds all four corners of the sample rectangle without a cusp', () => {
+    const path = createRoundedRectSubpath(440, 260, 40);
+    const points = flattenSubpath(path).points;
+    const area = Math.abs(
+      points.reduce((acc, point, index) => {
+        const next = points[(index + 1) % points.length];
+        return acc + (point.x * next.y - next.x * point.y);
+      }, 0) / 2,
+    );
+    const expected = 440 * 260 - (4 - Math.PI) * 40 * 40;
+    // A folded corner handle would lose roughly 380 mm² here.
+    expect(area).toBeGreaterThan(expected - 5);
+    expect(area).toBeLessThan(expected + 5);
+    for (const point of points) {
+      expect(Math.abs(point.x)).toBeLessThanOrEqual(220.05);
+      expect(Math.abs(point.y)).toBeLessThanOrEqual(130.05);
+    }
+  });
+
   it('parses a closed square and measures its length', () => {
     const result = parsePathData('M 0 0 L 100 0 L 100 100 L 0 100 Z');
     expect(result.errors).toEqual([]);

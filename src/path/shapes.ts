@@ -36,7 +36,7 @@ export function createRoundedRectSubpath(
     { x: cx + w, y: cy - h + r, out: { x: cx + w, y: cy - h + r - k } },
     { x: cx + w - r, y: cy - h, in: { x: cx + w - r + k, y: cy - h } },
     { x: cx - w + r, y: cy - h, out: { x: cx - w + r - k, y: cy - h } },
-    { x: cx - w, y: cy - h + r, in: { x: cx - w, y: cy - h + r + k } },
+    { x: cx - w, y: cy - h + r, in: { x: cx - w, y: cy - h + r - k } },
     { x: cx - w, y: cy + h - r, out: { x: cx - w, y: cy + h - r + k } },
   ];
   nodes[0].in = { x: cx - w + r - k, y: cy + h };
