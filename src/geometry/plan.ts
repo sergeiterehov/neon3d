@@ -1,0 +1,57 @@
+import type { BuildHole, BuildWarning, ProjectDoc } from '../types/project';
+import { computeStripMetrics } from '../path/strip';
+import { buildBaseFaces, channelWidthFor } from './baseArea';
+import { collectChecks } from './checks';
+import type { FacePoly } from './clipper';
+import type { CutPlan } from './cuts';
+import { createBuildRequest } from './request';
+import { bandsFromPaths, findStripOverlaps, trimStripBands } from './strips';
+import type { BuildRequest } from './types';
+
+/** Everything the 2D editor needs from the worker for one document revision. */
+export interface PlanPayload {
+  revision: number;
+  baseFaces: FacePoly[];
+  channelFaces: FacePoly[];
+  overlaps: FacePoly[];
+  holes: BuildHole[];
+  cut: CutPlan | null;
+  checks: BuildWarning[];
+}
+
+const revisionCache = new WeakMap<object, number>();
+let nextRevision = 1;
+
+/** Stable revision per document object; every store mutation creates a new object. */
+export function docRevision(doc: ProjectDoc): number {
+  const known = revisionCache.get(doc);
+  if (known) return known;
+  revisionCache.set(doc, nextRevision);
+  return nextRevision++;
+}
+
+export function createPlan(
+  doc: ProjectDoc,
+  revision: number,
+  request: BuildRequest = createBuildRequest(doc),
+): PlanPayload {
+  const warnings: BuildWarning[] = [];
+  const baseFaces = buildBaseFaces(request, warnings);
+  const strips = request.paths.filter((path) => path.kind !== 'construction');
+  const bands = bandsFromPaths(strips, channelWidthFor(doc.base, doc.tape));
+  const channelFaces = doc.stripAutoSplit ? trimStripBands(bands) : bands.flatMap((band) => band.faces);
+  const overlaps = doc.stripAutoSplit ? [] : findStripOverlaps(bands);
+  const metrics = doc.subpaths.map((subpath) =>
+    computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
+  );
+  const checks = collectChecks(doc, request.holes, metrics);
+  return {
+    revision,
+    baseFaces,
+    channelFaces,
+    overlaps,
+    holes: request.holes,
+    cut: request.cutPlan ?? null,
+    checks,
+  };
+}

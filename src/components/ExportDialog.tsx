@@ -6,6 +6,7 @@ import {
   Group,
   Modal,
   SegmentedControl,
+  Select,
   Stack,
   Text,
 } from '@mantine/core';
@@ -208,13 +209,13 @@ export function ExportDialog() {
             <Text size="xs" mb={4}>
               {t('model.part')}
             </Text>
-            <SegmentedControl
+            <Select
               size="xs"
-              fullWidth
-              orientation={partOptions.length > 3 ? 'vertical' : 'horizontal'}
               value={part}
-              onChange={(value) => setPart(value as Part)}
-              data={partOptions}
+              onChange={(value) => value && setPart(value as Part)}
+              data={partOptions.map((option) => ({ value: option.value, label: option.label }))}
+              allowDeselect={false}
+              comboboxProps={{ withinPortal: true }}
             />
             {format === 'step' && part === 'assembly' && !frameExists ? (
               <Text size="xs" c="dimmed" mt={4}>

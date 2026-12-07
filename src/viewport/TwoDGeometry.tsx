@@ -2,16 +2,12 @@ import { useEffect, useMemo } from 'react';
 import { Line } from '@react-three/drei';
 import { useComputedColorScheme } from '@mantine/core';
 import * as THREE from 'three';
-import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { createBuildRequest } from '../geometry/request';
-import { buildBaseFaces, channelWidthFor } from '../geometry/baseArea';
-import { bandsFromPaths, trimStripBands } from '../geometry/strips';
+import { usePlanStore } from '../store/planStore';
 import { ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 /** Flat preview of the base and channel used while editing in 2D. */
 export function TwoDGeometry() {
-  const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
   const showBase = useUIStore((state) => state.show.base);
   const showBaseContour = useUIStore((state) => state.show.baseContour);
@@ -19,18 +15,14 @@ export function TwoDGeometry() {
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const scheme = useComputedColorScheme('dark');
 
-  const data = useMemo(() => {
-    const request = createBuildRequest(doc, 0.12);
-    const baseFaces = buildBaseFaces(request);
-    const bands = bandsFromPaths(
-      request.paths.filter((path) => path.kind !== 'construction'),
-      channelWidthFor(doc.base, doc.tape),
-    );
-    const channelFaces = doc.stripAutoSplit
-      ? trimStripBands(bands)
-      : bands.flatMap((band) => band.faces);
-    return { baseFaces, channelFaces };
-  }, [doc]);
+  const plan = usePlanStore((state) => state.plan);
+  const data = useMemo(
+    () => ({
+      baseFaces: plan?.baseFaces ?? [],
+      channelFaces: plan?.channelFaces ?? [],
+    }),
+    [plan],
+  );
 
   const baseFill = useMemo(() => shapesGeometry(data.baseFaces, 0.03), [data.baseFaces]);
   const channelFill = useMemo(

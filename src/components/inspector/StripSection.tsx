@@ -2,19 +2,19 @@ import { useMemo, useRef } from 'react';
 import {
   Badge,
   Button,
+  Checkbox,
   Group,
   NumberInput,
   Paper,
   SegmentedControl,
   Slider,
   Stack,
-  Switch,
   Text,
 } from '@mantine/core';
 import { IconCut, IconMagnet, IconRulerMeasure } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { StripRuler } from '../StripRuler';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
@@ -26,7 +26,7 @@ function signed(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
-export function StripSection() {
+export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
@@ -72,13 +72,19 @@ export function StripSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('sections.strip')}
       icon={<IconRulerMeasure size={13} />}
       description={t('tape.hint')}
       actions={
         <Group gap={6} wrap="nowrap">
           <IconMagnet size={14} opacity={0.7} />
-          <Switch size="xs" checked={magnet} onChange={(event) => setMagnet(event.currentTarget.checked)} />
+          <Checkbox
+            size="xs"
+            label={t('viewport.magnet')}
+            checked={magnet}
+            onChange={(event) => setMagnet(event.currentTarget.checked)}
+          />
         </Group>
       }
     >

@@ -1,11 +1,11 @@
 import { Badge, Button, Group, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
 import { IconTrash, IconVectorBezier2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 
-export function NodeSection() {
+export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const selection = useProjectStore((state) => state.selection);
@@ -22,7 +22,7 @@ export function NodeSection() {
   const node = selection && subpath ? subpath.nodes[selection.nodeIndex] : null;
 
   return (
-    <SectionCard title={t('sections.node')} icon={<IconVectorBezier2 size={13} />}>
+    <SectionCard variant={variant} title={t('sections.node')} icon={<IconVectorBezier2 size={13} />}>
       {!node || !subpath || !selection ? (
         <Text size="xs" c="dimmed">
           {t('node.noSelection')}

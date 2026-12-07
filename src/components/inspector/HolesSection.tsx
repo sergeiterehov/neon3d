@@ -2,17 +2,19 @@ import { useMemo } from 'react';
 import { Badge, Paper, Stack, Text } from '@mantine/core';
 import { IconCircleDot } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useProjectStore } from '../../store/projectStore';
-import { computeHoles } from '../../path/strip';
+import { usePlanStore } from '../../store/planStore';
 
-export function HolesSection() {
+export function HolesSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
-  const holes = useMemo(() => computeHoles(doc), [doc]);
+  const plan = usePlanStore((state) => state.plan);
+  const holes = useMemo(() => plan?.holes ?? [], [plan]);
 
   return (
     <SectionCard
+      variant={variant}
       title={t('holes.title')}
       icon={<IconCircleDot size={13} />}
       actions={

@@ -1,12 +1,20 @@
-import { Divider, Group, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
+import {
+  Checkbox,
+  Divider,
+  Group,
+  SegmentedControl,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { IconLayoutBoard } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
+import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { ProfileDiagram } from './ProfileDiagram';
 import { useProjectStore } from '../../store/projectStore';
 
-export function BaseSection() {
+export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -15,7 +23,7 @@ export function BaseSection() {
   const channelWidth = base.channelWidthMode === 'auto' ? autoChannel : base.channelWidth;
 
   return (
-    <SectionCard title={t('sections.base')} icon={<IconLayoutBoard size={13} />}>
+    <SectionCard variant={variant} title={t('sections.base')} icon={<IconLayoutBoard size={13} />}>
       <SegmentedControl
         size="xs"
         fullWidth
@@ -31,9 +39,12 @@ export function BaseSection() {
           { value: 'contour', label: t('base.contour') },
         ]}
       />
-      <Text size="xs" c="dimmed" lh={1.35}>
-        {t(`base.methodHint.${base.method}`)}
-      </Text>
+      <Group gap={6} wrap="nowrap">
+        <Text size="xs" c="dimmed">
+          {t('base.method')}
+        </Text>
+        <Hint text={t(`base.methodHint.${base.method}`)} />
+      </Group>
       <NumberField
         label={t('base.thickness')}
         value={base.thickness}
@@ -50,7 +61,7 @@ export function BaseSection() {
       />
       {base.method === 'rect' ? (
         <>
-          <Switch
+          <Checkbox
             size="xs"
             label={t('base.followWorkArea')}
             checked={base.followWorkArea}

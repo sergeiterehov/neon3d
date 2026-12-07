@@ -3,7 +3,7 @@ import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { createBuildRequest } from '../geometry/request';
+import { usePlanStore } from '../store/planStore';
 import type { CutCellPlan, JointPlacement } from '../geometry/cuts';
 import { shapesGeometry } from './faceGeometry';
 
@@ -76,10 +76,10 @@ export function CutEditor() {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
-  const plan = useMemo(
-    () => (doc.cut.enabled ? createBuildRequest(doc).cutPlan : null),
-    [doc],
-  );
+  const preview = useUIStore((state) => state.cutPreview);
+  const cuts = useProjectStore((state) => state.doc.cut.cuts);
+  const plannedCut = usePlanStore((state) => state.plan?.cut ?? null);
+  const plan = doc.cut.enabled ? plannedCut : null;
 
   if (mode !== '2d' || !plan) return null;
   const z = doc.base.thickness + 0.3;
@@ -113,6 +113,24 @@ export function CutEditor() {
           />
         );
       })}
+      {preview ? (
+        (() => {
+          const cut = cuts.find((item) => item.id === preview.cutId);
+          if (!cut) return null;
+          const x = cut.a.x + (cut.b.x - cut.a.x) * preview.position;
+          const y = cut.a.y + (cut.b.y - cut.a.y) * preview.position;
+          return (
+            <Line
+              key="cut-preview"
+              points={circlePoints(x, y, 5, z + 0.05)}
+              color="#ffffff"
+              lineWidth={2}
+              depthTest={false}
+              renderOrder={30}
+            />
+          );
+        })()
+      ) : null}
       {plan.frameCuts.map((segment, index) => (
         <Line
           key={`frame-cut-${index}`}

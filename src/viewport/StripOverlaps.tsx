@@ -3,9 +3,7 @@ import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { createBuildRequest } from '../geometry/request';
-import { channelWidthFor } from '../geometry/baseArea';
-import { bandsFromPaths, findStripOverlaps } from '../geometry/strips';
+import { usePlanStore } from '../store/planStore';
 import { ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 /** Red highlight of LED strip crossings shown while auto-split is disabled. */
@@ -17,15 +15,11 @@ export function StripOverlaps() {
   const zFill = doc.base.thickness + 0.1;
   const zLine = doc.base.thickness + 0.12;
 
+  const plan = usePlanStore((state) => state.plan);
   const overlaps = useMemo(() => {
     if (doc.stripAutoSplit || !show || doc.subpaths.length < 2) return [];
-    const request = createBuildRequest(doc, 0.12);
-    const bands = bandsFromPaths(
-      request.paths.filter((path) => path.kind !== 'construction'),
-      channelWidthFor(doc.base, doc.tape),
-    );
-    return findStripOverlaps(bands);
-  }, [doc, show]);
+    return plan?.overlaps ?? [];
+  }, [doc.stripAutoSplit, doc.subpaths.length, plan, show]);
 
   const fill = useMemo(() => shapesGeometry(overlaps, zFill), [overlaps, zFill]);
   const lines = useMemo(() => ringSegments(ringsOf(overlaps), zLine), [overlaps, zLine]);

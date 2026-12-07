@@ -3,12 +3,12 @@ import {
   ActionIcon,
   Badge,
   Button,
+  Checkbox,
   Divider,
   Group,
   Menu,
   Paper,
   Stack,
-  Switch,
   Text,
   Tooltip,
 } from '@mantine/core';
@@ -29,7 +29,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { createSampleSubpath } from '../../path/shapes';
@@ -40,7 +40,7 @@ import { finishDrawing } from '../../lib/finishDrawing';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
 import { PaletteColorControl } from '../PaletteColorControl';
 
-export function PathSection() {
+export function PathSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -323,6 +323,7 @@ export function PathSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('sections.path')}
       icon={<IconRoute size={13} />}
       description={t('path.instructions')}
@@ -426,18 +427,13 @@ export function PathSection() {
         {t('path.moveHint')}
       </Text>
 
-      <Group justify="space-between">
-        <Group gap={6}>
-          <IconScissors size={14} />
-          <Text size="xs">{t('path.autoSplit')}</Text>
-        </Group>
-        <Switch
-          size="xs"
-          aria-label={t('path.autoSplit')}
-          checked={doc.stripAutoSplit}
-          onChange={(event) => setAutoSplit(event.currentTarget.checked)}
-        />
-      </Group>
+      <Checkbox
+        size="xs"
+        icon={IconScissors}
+        label={t('path.autoSplit')}
+        checked={doc.stripAutoSplit}
+        onChange={(event) => setAutoSplit(event.currentTarget.checked)}
+      />
       <Text size="xs" c={doc.stripAutoSplit ? 'dimmed' : 'orange.4'}>
         {doc.stripAutoSplit ? t('path.autoSplitOn') : t('path.autoSplitOff')}
       </Text>

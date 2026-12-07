@@ -26,6 +26,7 @@ export interface ShowFlags {
   baseContour: boolean;
   channelContour: boolean;
   overlaps: boolean;
+  tape: boolean;
   glow: boolean;
 }
 
@@ -46,6 +47,8 @@ interface UIStore {
   explode: number;
   snapGrid: boolean;
   snapAngle: boolean;
+  /** Lightweight marker while dragging a joint slider (no rebuild yet). */
+  cutPreview: { cutId: string; position: number } | null;
   magnet: boolean;
   modal: 'import' | 'export' | 'help' | null;
   cursor: { x: number; y: number } | null;
@@ -67,6 +70,7 @@ interface UIStore {
   setShowEdges: (show: boolean) => void;
   setExplode: (explode: number) => void;
   setSnapGrid: (value: boolean) => void;
+  setCutPreview: (preview: { cutId: string; position: number } | null) => void;
   setSnapAngle: (value: boolean) => void;
   setMagnet: (value: boolean) => void;
   openModal: (modal: 'import' | 'export' | 'help') => void;
@@ -97,6 +101,7 @@ export const useUIStore = create<UIStore>()((set) => ({
     baseContour: true,
     channelContour: true,
     overlaps: true,
+    tape: true,
     glow: false,
   },
   baseDisplay: 'solid',
@@ -107,6 +112,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   explode: 0,
   snapGrid: true,
   snapAngle: true,
+  cutPreview: null,
   magnet: true,
   modal: null,
   cursor: null,
@@ -135,6 +141,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   setShowEdges: (showEdges) => set({ showEdges }),
   setExplode: (explode) => set({ explode }),
   setSnapGrid: (snapGrid) => set({ snapGrid }),
+  setCutPreview: (cutPreview) => set({ cutPreview }),
   setSnapAngle: (snapAngle) => set({ snapAngle }),
   setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),

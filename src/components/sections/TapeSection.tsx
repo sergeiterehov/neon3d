@@ -1,13 +1,13 @@
 import { Group, SegmentedControl, Text } from '@mantine/core';
 import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 import { paletteOf } from '../../path/colors';
 import { PaletteEditor } from '../PaletteEditor';
 
-export function TapeSection() {
+export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -19,7 +19,7 @@ export function TapeSection() {
       : doc.base.channelWidth;
 
   return (
-    <SectionCard title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>
+    <SectionCard variant={variant} title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>
       <Group grow gap="xs">
         <NumberField
           label={t('tape.width')}

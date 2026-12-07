@@ -1,11 +1,18 @@
-import { Group, Slider, Stack, Switch, Text } from '@mantine/core';
+import {
+  Checkbox,
+  Group,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { IconBorderAll } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
+import { DeferredSlider } from '../DeferredSlider';
+import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 
-export function FrameSection() {
+export function FrameSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -13,12 +20,14 @@ export function FrameSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('sections.frame')}
       icon={<IconBorderAll size={13} />}
       description={t('frame.separateHint')}
       actions={
-        <Switch
+        <Checkbox
           size="xs"
+          label={t('frame.enabled')}
           checked={frame.enabled}
           onChange={(event) =>
             commit((draft) => {
@@ -103,10 +112,13 @@ export function FrameSection() {
           }
         />
       </Group>
-      <Text size="xs" c="dimmed" lh={1.35}>
-        {t('frame.enabledHint')}
-      </Text>
-      <Switch
+      <Group gap={6} wrap="nowrap">
+        <Text size="xs" c="dimmed">
+          {t('sections.frame')}
+        </Text>
+        <Hint text={t('frame.enabledHint')} />
+      </Group>
+      <Checkbox
         size="xs"
         label={t('frame.cableHole')}
         checked={frame.cableHoleEnabled}
@@ -141,13 +153,13 @@ export function FrameSection() {
                 {Math.round(frame.cableHolePosition * 100)}%
               </Text>
             </Group>
-            <Slider
+            <DeferredSlider
               size="xs"
               min={0}
               max={1}
               step={0.01}
               value={frame.cableHolePosition}
-              onChange={(value) =>
+              onCommit={(value) =>
                 commit((draft) => {
                   draft.frame.cableHolePosition = value;
                 })

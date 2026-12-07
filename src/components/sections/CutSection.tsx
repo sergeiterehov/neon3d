@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import {
   ActionIcon,
   Badge,
@@ -7,31 +6,23 @@ import {
   Group,
   Paper,
   Stack,
-  Switch,
   Text,
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconScissors, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
-import { NumberField } from '../NumberField';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { useModelStore } from '../../store/modelStore';
-import { createBuildRequest, geometryRequestKey } from '../../geometry/request';
-import {
-  autoCutLines,
-  boundsOfFaces,
-  buildCutFaces,
-  trimCutToNetwork,
-} from '../../geometry/cuts';
+import { usePlanStore } from '../../store/planStore';
+import { autoCutLines, boundsOfFaces, trimCutToNetwork } from '../../geometry/cuts';
 
-export function CutSection() {
+export function CutSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const setCutEnabled = useProjectStore((state) => state.setCutEnabled);
-  const setCutPrinter = useProjectStore((state) => state.setCutPrinter);
   const setCuts = useProjectStore((state) => state.setCuts);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const clearSelection = useProjectStore((state) => state.clearSelection);
@@ -40,11 +31,11 @@ export function CutSection() {
   const setTool = useUIStore((state) => state.setTool);
   const building = useModelStore((state) => state.building);
   const pieces = useModelStore((state) => state.pieces);
-  const buildKey = useModelStore((state) => state.buildKey);
+  const buildRevision = useModelStore((state) => state.buildRevision);
+  const planPayload = usePlanStore((state) => state.plan);
 
-  const request = useMemo(() => createBuildRequest(doc), [doc]);
-  const plan = request.cutPlan ?? null;
-  const stale = doc.cut.enabled && buildKey !== geometryRequestKey(request);
+  const plan = planPayload?.cut ?? null;
+  const stale = doc.cut.enabled && (planPayload?.revision ?? -1) !== buildRevision;
   const cuts = doc.cut.cuts;
 
   const selectCut = (id: string) => {
@@ -53,8 +44,7 @@ export function CutSection() {
   };
 
   const autoSplit = () => {
-    const request = createBuildRequest(doc);
-    const { baseFaces } = buildCutFaces(request, doc.frame);
+    const baseFaces = planPayload?.baseFaces ?? [];
     const bounds = boundsOfFaces(baseFaces, 10);
     if (!bounds) {
       notifications.show({ message: t('cut.noRoom'), color: 'orange' });
@@ -82,63 +72,12 @@ export function CutSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('cut.title')}
       icon={<IconScissors size={13} />}
       description={t('cut.hint')}
-      actions={
-        <Switch
-          size="xs"
-          checked={doc.cut.enabled}
-          aria-label={t('cut.enabled')}
-          onChange={(event) => setCutEnabled(event.currentTarget.checked)}
-        />
-      }
     >
       <Stack gap="xs">
-        <Group grow gap="xs">
-          <NumberField
-            label={t('cut.bedX')}
-            value={doc.cut.printer.bedX}
-            min={60}
-            max={2000}
-            step={5}
-            precision={0}
-            suffix=" mm"
-            onChange={(value) => setCutPrinter({ bedX: value })}
-          />
-          <NumberField
-            label={t('cut.bedY')}
-            value={doc.cut.printer.bedY}
-            min={60}
-            max={2000}
-            step={5}
-            precision={0}
-            suffix=" mm"
-            onChange={(value) => setCutPrinter({ bedY: value })}
-          />
-        </Group>
-        <Group grow gap="xs">
-          <NumberField
-            label={t('cut.bedZ')}
-            value={doc.cut.printer.bedZ}
-            min={60}
-            max={2000}
-            step={5}
-            precision={0}
-            suffix=" mm"
-            onChange={(value) => setCutPrinter({ bedZ: value })}
-          />
-          <NumberField
-            label={t('cut.margin')}
-            value={doc.cut.printer.margin}
-            min={0}
-            max={50}
-            step={1}
-            precision={0}
-            suffix=" mm"
-            onChange={(value) => setCutPrinter({ margin: value })}
-          />
-        </Group>
 
         <Group grow gap="xs">
           <Button

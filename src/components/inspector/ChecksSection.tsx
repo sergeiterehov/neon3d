@@ -7,39 +7,34 @@ import {
   IconInfoCircle,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
-import { useProjectStore } from '../../store/projectStore';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useModelStore } from '../../store/modelStore';
-import { collectChecks } from '../../geometry/checks';
-import { computeHoles, computeStripMetrics } from '../../path/strip';
+import { usePlanStore } from '../../store/planStore';
 import type { BuildWarning } from '../../types/project';
 
 const order: Record<BuildWarning['severity'], number> = { error: 0, warning: 1, info: 2 };
 
-export function ChecksSection() {
+export function ChecksSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
-  const doc = useProjectStore((state) => state.doc);
   const workerWarnings = useModelStore((state) => state.warnings);
 
+  const plan = usePlanStore((state) => state.plan);
+  const planChecks = plan?.checks;
   const warnings = useMemo(() => {
-    const holes = computeHoles(doc);
-    const metrics = doc.subpaths.map((subpath) =>
-      computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
-    );
-    const checks = collectChecks(doc, holes, metrics);
-    const all = [...checks, ...workerWarnings];
+    const all = [...(planChecks ?? []), ...workerWarnings];
     const unique = new Map<string, BuildWarning>();
     for (const warning of all) {
       unique.set(`${warning.code}:${warning.message}`, warning);
     }
     return Array.from(unique.values()).sort((a, b) => order[a.severity] - order[b.severity]);
-  }, [doc, workerWarnings]);
+  }, [planChecks, workerWarnings]);
 
   const errors = warnings.filter((w) => w.severity === 'error').length;
   const warns = warnings.filter((w) => w.severity === 'warning').length;
 
   return (
     <SectionCard
+      variant={variant}
       title={t('checks.title')}
       icon={<IconCircleCheck size={13} />}
       actions={

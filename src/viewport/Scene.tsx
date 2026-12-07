@@ -95,7 +95,7 @@ export function Scene() {
           ) : null}
         </>
       )}
-      {cutEnabled ? null : <LedGlow />}
+      <LedGlow />
       <CutMarks />
       <HoleMarkers />
       <PathEditor />

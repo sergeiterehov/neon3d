@@ -1,26 +1,26 @@
 import {
   Alert,
   Button,
+  Checkbox,
   Group,
   Loader,
   SegmentedControl,
   Slider,
   Stack,
-  Switch,
   Text,
 } from '@mantine/core';
 import { IconAlertCircle, IconBox, IconRefresh } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useModelStore } from '../../store/modelStore';
 import { useUIStore } from '../../store/uiStore';
 import { useProjectStore } from '../../store/projectStore';
-import { createBuildRequest, geometryRequestKey } from '../../geometry/request';
 import { ensureModelBuilt } from '../../geometry/useModelBuild';
+import { usePlanStore } from '../../store/planStore';
 
 
-export function ModelSection() {
+export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t, i18n } = useTranslation();
   const nf = useMemo(
     () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }),
@@ -42,11 +42,9 @@ export function ModelSection() {
   const modelOpacity = useUIStore((state) => state.modelOpacity);
   const setModelOpacity = useUIStore((state) => state.setModelOpacity);
   const doc = useProjectStore((state) => state.doc);
-  const buildKey = useModelStore((state) => state.buildKey);
-  const dirty = useMemo(
-    () => geometryRequestKey(createBuildRequest(doc)) !== buildKey,
-    [doc, buildKey],
-  );
+  const buildRevision = useModelStore((state) => state.buildRevision);
+  const planRevision = usePlanStore((state) => state.plan?.revision ?? -1);
+  const dirty = planRevision !== buildRevision;
 
   const bbox = stats?.bbox;
   const dims = bbox
@@ -55,6 +53,7 @@ export function ModelSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('sections.model')}
       icon={<IconBox size={13} />}
       actions={
@@ -218,7 +217,7 @@ export function ModelSection() {
           ]}
         />
       </div>
-      <Switch
+      <Checkbox
         size="xs"
         label={t('model.showEdges')}
         checked={showEdges}

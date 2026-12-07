@@ -437,6 +437,7 @@ export const en = {
     overlayOpacity: '2D geometry opacity',
     autoSplit: 'Strip auto-split',
     overlaps: 'Strip crossings',
+    tape: 'Tape',
     glow: 'LED glow',
     cutHint: 'Cut: drag a line across the model. Click a cut line to select it.',
     arcHint: 'Arc: click the center, then the start point, then the end point. Drag the orange center or the end nodes to adjust. Esc cancels.',

@@ -2,17 +2,18 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { computeHoles } from '../path/strip';
+import { usePlanStore } from '../store/planStore';
 
 export function HoleMarkers() {
   const doc = useProjectStore((state) => state.doc);
   const show = useUIStore((state) => state.show.holes);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const plan = usePlanStore((state) => state.plan);
   const z = doc.base.thickness + 0.18;
   const radius = Math.max(0.2, doc.tape.holeDiameter / 2);
 
   const vertices = useMemo(() => {
-    const holes = computeHoles(doc);
+    const holes = plan?.holes ?? [];
     const data: number[] = [];
     const steps = 28;
     for (const hole of holes) {
@@ -31,7 +32,7 @@ export function HoleMarkers() {
       data.push(hole.x - 1, hole.y, z, hole.x + 1, hole.y, z, hole.x, hole.y - 1, z, hole.x, hole.y + 1, z);
     }
     return new Float32Array(data);
-  }, [doc, radius, z]);
+  }, [plan, radius, z]);
 
   const geometry = useMemo(() => {
     if (vertices.length === 0) return null;

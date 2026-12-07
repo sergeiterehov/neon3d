@@ -17,8 +17,8 @@ import {
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
 import { effectivePathColor } from '../path/colors';
-import { createBuildRequest } from '../geometry/request';
-import { buildCutFaces, trimCutToNetwork } from '../geometry/cuts';
+import { trimCutToNetwork } from '../geometry/cuts';
+import { usePlanStore } from '../store/planStore';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
@@ -342,8 +342,7 @@ export function PathEditor() {
         const project = useProjectStore.getState();
         const ui = useUIStore.getState();
         if (world && Math.hypot(world.x - drag.a.x, world.y - drag.a.y) > 3) {
-          const request = createBuildRequest(project.doc);
-          const { baseFaces } = buildCutFaces(request, project.doc.frame);
+          const baseFaces = usePlanStore.getState().plan?.baseFaces ?? [];
           const trimmed = trimCutToNetwork(
             baseFaces,
             project.doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })),

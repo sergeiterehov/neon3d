@@ -13,7 +13,7 @@ import {
 } from 'replicad';
 import opencascade from 'replicad-opencascadejs';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
-import type { BuildWarning, MeshData, ModelStats, Vec2 } from '../types/project';
+import type { BuildWarning, MeshData, ModelStats, ProjectDoc, Vec2 } from '../types/project';
 import type {
   BuildRequest,
   JointPartPayload,
@@ -23,6 +23,8 @@ import type {
 } from './types';
 import { pointInPolygon, type JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
+import { createPlan, type PlanPayload } from './plan';
+import { createBuildRequest } from './request';
 import { mergeBinaryStl } from './stl';
 import {
   areaOfFaces,
@@ -369,7 +371,9 @@ function frameCutSlab(
   return extrudeFaces([{ outer: polygon, holes: [] }], height, z0, warnings);
 }
 
-function build(request: BuildRequest): {
+type BuildProgress = (stage: 'outline' | 'base' | 'frame', meshes: { base?: MeshData; frame?: MeshData }) => void;
+
+function build(request: BuildRequest, onProgress?: BuildProgress): {
   base: Shape3D;
   frame: Shape3D | null;
   stats: ModelStats;
@@ -390,6 +394,7 @@ function build(request: BuildRequest): {
 
   let baseShape = extrudeFaces(baseFaces, base.thickness, 0, warnings);
   if (!baseShape) throw new Error('Could not extrude the base area');
+  onProgress?.('outline', { base: meshShape(baseShape, 0.2) });
 
   const frameEnabled = frame.enabled;
   const grooveWidth = frame.thickness + frame.glueGap * 2;
@@ -429,6 +434,8 @@ function build(request: BuildRequest): {
     holeTool = fuseShapes(cylinders, warnings);
     baseShape = safeCut(baseShape, holeTool, warnings, 'the wire holes');
   }
+
+  onProgress?.('base', { base: meshShape(baseShape, 0.15) });
 
   let frameShape: Shape3D | null = null;
   if (frameEnabled && frame.thickness > 0) {
@@ -671,6 +678,16 @@ function perimeter(ring: { x: number; y: number }[]): number {
   return total;
 }
 
+let planCache: { revision: number; request: BuildRequest; plan: PlanPayload } | null = null;
+
+function planFor(doc: ProjectDoc, revision: number) {
+  if (planCache && planCache.revision === revision) return planCache;
+  const request = createBuildRequest(doc);
+  const plan = createPlan(doc, revision, request);
+  planCache = { revision, request, plan };
+  return planCache;
+}
+
 scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const message = event.data;
   try {
@@ -689,9 +706,38 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     post({ type: 'ready' });
     return;
   }
+  if (message.type === 'plan') {
+    try {
+      const cached = planFor(message.doc, message.revision);
+      post({ type: 'plan-result', requestId: message.requestId, payload: cached.plan });
+    } catch (error) {
+      post({
+        type: 'build-error',
+        requestId: message.requestId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return;
+  }
   if (message.type === 'build') {
     try {
-      const result = build(message.request);
+      const cached = planFor(message.doc, message.revision);
+      const progress = (stage: 'outline' | 'base' | 'frame', meshes: { base?: MeshData; frame?: MeshData }) => {
+        const transfer: Transferable[] = [];
+        addMeshTransfers(meshes.base, transfer);
+        addMeshTransfers(meshes.frame, transfer);
+        post(
+          {
+            type: 'build-progress',
+            requestId: message.requestId,
+            revision: message.revision,
+            stage,
+            payload: meshes,
+          },
+          transfer,
+        );
+      };
+      const result = build(cached.request, progress);
       const jointParts: JointPartPayload[] = [];
       for (const plate of result.plateShapes) {
         const mesh = meshShape(plate.shape, 0.08);
@@ -737,6 +783,7 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         {
           type: 'build-result',
           requestId: message.requestId,
+          revision: message.revision,
           payload: {
             base: result.meshes.base,
             frame: result.meshes.frame,

@@ -1,5 +1,7 @@
+import type { ProjectDoc } from '../types/project';
 import type { FacePoly } from './clipper';
 import type { CutPlan } from './cuts';
+import type { PlanPayload } from './plan';
 import type {
   BaseSettings,
   BuildHole,
@@ -58,7 +60,8 @@ export interface BuildPayload {
 
 export type WorkerRequest =
   | { type: 'init' }
-  | { type: 'build'; requestId: number; request: BuildRequest }
+  | { type: 'plan'; requestId: number; doc: ProjectDoc; revision: number }
+  | { type: 'build'; requestId: number; doc: ProjectDoc; revision: number }
   | {
       type: 'export';
       requestId: number;
@@ -71,7 +74,15 @@ export type WorkerRequest =
 
 export type WorkerResponse =
   | { type: 'ready' }
-  | { type: 'build-result'; requestId: number; payload: BuildPayload }
+  | { type: 'plan-result'; requestId: number; payload: PlanPayload }
+  | {
+      type: 'build-progress';
+      requestId: number;
+      revision: number;
+      stage: 'outline' | 'base' | 'frame';
+      payload: { base?: MeshData; frame?: MeshData };
+    }
+  | { type: 'build-result'; requestId: number; revision: number; payload: BuildPayload }
   | { type: 'build-error'; requestId: number; message: string }
   | { type: 'export-result'; requestId: number; buffer: ArrayBuffer }
   | { type: 'export-error'; requestId: number; message: string };

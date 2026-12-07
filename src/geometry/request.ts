@@ -58,6 +58,3 @@ export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequ
   return request;
 }
 
-export function geometryRequestKey(request: BuildRequest): string {
-  return JSON.stringify(request);
-}

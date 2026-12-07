@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Checkbox,
   Group,
   Modal,
   NumberInput,
   SegmentedControl,
   Stack,
-  Switch,
   Text,
   Textarea,
 } from '@mantine/core';
@@ -111,13 +111,13 @@ export function PathImportDialog() {
           />
         </Group>
         <Group gap="lg">
-          <Switch
+          <Checkbox
             size="xs"
             label={t('svg.flipY')}
             checked={flipY}
             onChange={(event) => setFlipY(event.currentTarget.checked)}
           />
-          <Switch
+          <Checkbox
             size="xs"
             label={t('svg.center')}
             checked={center}

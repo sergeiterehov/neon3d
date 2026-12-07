@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   ActionIcon,
   Button,
+  Checkbox,
   Divider,
   Group,
   Menu,
@@ -10,7 +11,6 @@ import {
   SegmentedControl,
   Slider,
   Stack,
-  Switch,
   Text,
   Tooltip,
 } from '@mantine/core';
@@ -199,24 +199,26 @@ export function ViewportToolbar() {
                     ['baseContour', t('viewport.baseContour')],
                     ['channelContour', t('viewport.channelContour')],
                     ['overlaps', t('viewport.overlaps')],
+                    ['tape', t('viewport.tape')],
                     ['glow', t('viewport.glow')],
                     ['cutMarks', t('viewport.cutMarks')],
                     ['holes', t('viewport.holes')],
                   ] as const
                 ).map(([key, label]) => (
-                  <Group justify="space-between" key={key}>
-                    <Text size="xs">{label}</Text>
-                    <Switch size="xs" checked={show[key]} onChange={() => toggleShow(key)} />
-                  </Group>
-                ))}
-                <Group justify="space-between">
-                  <Text size="xs">{t('model.showEdges')}</Text>
-                  <Switch
+                  <Checkbox
+                    key={key}
                     size="xs"
-                    checked={showEdges}
-                    onChange={(event) => setShowEdges(event.currentTarget.checked)}
+                    label={label}
+                    checked={show[key]}
+                    onChange={() => toggleShow(key)}
                   />
-                </Group>
+                ))}
+                <Checkbox
+                  size="xs"
+                  label={t('model.showEdges')}
+                  checked={showEdges}
+                  onChange={(event) => setShowEdges(event.currentTarget.checked)}
+                />
                 <div>
                   <Group justify="space-between">
                     <Text size="xs">{t('model.opacity')}</Text>

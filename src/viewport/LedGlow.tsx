@@ -18,9 +18,10 @@ export function LedGlow() {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
   const glow = useUIStore((state) => state.show.glow);
+  const tape = useUIStore((state) => state.show.tape);
 
   const strips = useMemo<GlowStrip[]>(() => {
-    if (!glow || mode !== '3d') return [];
+    if (!glow || !tape || mode !== '3d') return [];
     const width = Math.max(doc.tape.width, 0.5);
     const stripsOnly = doc.subpaths.filter((subpath) => subpath.kind !== 'construction');
     const coreBands = bandsFromSubpaths(stripsOnly, width, 0.2);
@@ -44,7 +45,7 @@ export function LedGlow() {
         halo: shapesGeometry(haloFaces[index] ?? [], zBase + 0.02),
       };
     });
-  }, [doc, glow, mode]);
+  }, [doc, glow, mode, tape]);
 
   useEffect(
     () => () => {
@@ -56,7 +57,7 @@ export function LedGlow() {
     [strips],
   );
 
-  if (!glow || mode !== '3d' || strips.length === 0) return null;
+  if (!glow || !tape || mode !== '3d' || strips.length === 0) return null;
 
   return (
     <group>

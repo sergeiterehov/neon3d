@@ -1,12 +1,18 @@
-import { Group, Select, Stack, Switch, Text } from '@mantine/core';
+import {
+  Checkbox,
+  Group,
+  Select,
+  Stack,
+  Text,
+} from '@mantine/core';
 import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 
-export function WorkAreaSection() {
+export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -30,7 +36,7 @@ export function WorkAreaSection() {
   };
 
   return (
-    <SectionCard title={t('sections.workArea')} icon={<IconRuler2 size={13} />}>
+    <SectionCard variant={variant} title={t('sections.workArea')} icon={<IconRuler2 size={13} />}>
       <Group grow gap="xs">
         <NumberField
           label={t('workArea.width')}
@@ -53,7 +59,7 @@ export function WorkAreaSection() {
           onChange={setHeight}
         />
       </Group>
-      <Switch
+      <Checkbox
         size="xs"
         label={t('workArea.lockAspect')}
         checked={area.lockAspect}
@@ -84,7 +90,7 @@ export function WorkAreaSection() {
           allowDeselect={false}
         />
         <Stack gap={2} justify="flex-end">
-          <Switch
+          <Checkbox
             size="xs"
             label={t('workArea.guides')}
             checked={showGuides}

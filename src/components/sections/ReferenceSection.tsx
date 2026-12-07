@@ -3,24 +3,24 @@ import {
   ActionIcon,
   Box,
   Button,
+  Checkbox,
   FileButton,
   Group,
   Image,
   Progress,
-  Slider,
   Stack,
-  Switch,
   Text,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconPhoto, IconTrash, IconUpload } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
+import { DeferredSlider } from '../DeferredSlider';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 import { fittedImageSize, processReferenceImage } from '../../lib/image';
 
-export function ReferenceSection() {
+export function ReferenceSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
@@ -75,6 +75,7 @@ export function ReferenceSection() {
 
   return (
     <SectionCard
+      variant={variant}
       title={t('sections.reference')}
       icon={<IconPhoto size={13} />}
       description={t('reference.hint')}
@@ -138,7 +139,7 @@ export function ReferenceSection() {
               })}
             </Text>
           </Group>
-          <Switch
+          <Checkbox
             size="xs"
             label={t('reference.visible')}
             checked={ref.visible}
@@ -155,13 +156,13 @@ export function ReferenceSection() {
                 {Math.round(ref.opacity * 100)}%
               </Text>
             </Group>
-            <Slider
+            <DeferredSlider
               size="xs"
               min={0.05}
               max={1}
               step={0.05}
               value={ref.opacity}
-              onChange={(value) =>
+              onCommit={(value) =>
                 commit((draft) => {
                   draft.reference.opacity = value;
                 })

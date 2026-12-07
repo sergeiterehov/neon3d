@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Badge,
@@ -7,39 +7,40 @@ import {
   Group,
   Paper,
   SegmentedControl,
+  Select,
   Slider,
   Stack,
   Text,
 } from '@mantine/core';
 import { IconAlertTriangle, IconScissors, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { SectionCard } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
+import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { useModelStore } from '../../store/modelStore';
-import { createBuildRequest, geometryRequestKey } from '../../geometry/request';
+import { usePlanStore } from '../../store/planStore';
 
-export function CutInspector() {
+export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
-  const beginHistory = useProjectStore((state) => state.beginHistory);
-  const mutate = useProjectStore((state) => state.mutate);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const building = useModelStore((state) => state.building);
   const pieces = useModelStore((state) => state.pieces);
-  const buildKey = useModelStore((state) => state.buildKey);
-  const positionHistory = useRef(false);
-  const seamHistory = useRef(false);
+  const buildRevision = useModelStore((state) => state.buildRevision);
+  const [dragPosition, setDragPosition] = useState<number | null>(null);
+  const [dragSeam, setDragSeam] = useState<number | null>(null);
+  const setCutPreview = useUIStore((state) => state.setCutPreview);
 
   const cut = doc.cut.cuts.find((item) => item.id === selectedCutId);
-  const request = useMemo(() => createBuildRequest(doc), [doc]);
-  const plan = request.cutPlan ?? null;
-  const stale = doc.cut.enabled && buildKey !== geometryRequestKey(request);
+  const planPayload = usePlanStore((state) => state.plan);
+  const plan = planPayload?.cut ?? null;
+  const stale = doc.cut.enabled && (planPayload?.revision ?? -1) !== buildRevision;
   const placement = plan?.joints.find((joint) => joint.cutId === cut?.id);
   const dovetail = plan?.dovetails.find((item) => item.cutId === cut?.id);
   const seam = cut?.seam;
@@ -47,6 +48,7 @@ export function CutInspector() {
   if (!cut) {
     return (
       <SectionCard
+      variant={variant}
         title={t('cut.title')}
         icon={<IconScissors size={13} />}
         description={t('cut.noSelection')}
@@ -72,15 +74,9 @@ export function CutInspector() {
         cutLengthSq
       : 0.5;
   const position = joint.position ?? Math.max(0, Math.min(1, autoPosition));
-  const setPosition = (value: number) => {
-    if (!positionHistory.current) {
-      beginHistory();
-      positionHistory.current = true;
-    }
-    mutate((draft) => {
-      const current = draft.cut.cuts.find((item) => item.id === cut.id);
-      if (current) current.joint.position = value;
-    });
+  const shownPosition = dragPosition ?? position;
+  const previewAt = (value: number | null) => {
+    setCutPreview(value === null ? null : { cutId: cut.id, position: value });
   };
 
   return (
@@ -104,18 +100,19 @@ export function CutInspector() {
       }
     >
       <Stack gap="xs">
-        <SegmentedControl
+        <Select
           size="xs"
-          fullWidth
           value={joint.kind}
           onChange={(value) =>
-            setCutJoint(cut.id, { kind: value as typeof joint.kind })
+            value && setCutJoint(cut.id, { kind: value as typeof joint.kind })
           }
           data={[
             { value: 'plate-glue', label: t('cut.plateGlue') },
             { value: 'plate-screw', label: t('cut.plateScrew') },
             { value: 'frame-bridge', label: t('cut.frameBridge') },
           ]}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: true }}
         />
 
         {doc.cut.enabled && joint.kind !== 'frame-bridge' && !placement ? (
@@ -139,7 +136,12 @@ export function CutInspector() {
               </Alert>
             ) : null}
             <NumberField
-              label={t('cut.bridgeLength')}
+              label={
+                <Group gap={4} wrap="nowrap">
+                  <Text size="xs">{t('cut.bridgeLength')}</Text>
+                  <Hint text={t('cut.bridgeHint')} />
+                </Group>
+              }
               value={joint.bridgeLength}
               min={20}
               max={200}
@@ -148,9 +150,7 @@ export function CutInspector() {
               suffix=" mm"
               onChange={(value) => setCutJoint(cut.id, { bridgeLength: value })}
             />
-            <Text size="xs" c="dimmed">
-              {t('cut.bridgeHint')}
-            </Text>
+
           </>
         ) : (
           <>
@@ -203,9 +203,12 @@ export function CutInspector() {
         </Group>
 
         <Group justify="space-between" mt={4}>
-          <Text size="xs" fw={600}>
-            {t('cut.position')}
-          </Text>
+          <Group gap={4} wrap="nowrap">
+            <Text size="xs" fw={600}>
+              {t('cut.position')}
+            </Text>
+            <Hint text={t('cut.positionHint')} />
+          </Group>
           <Button
             size="compact-xs"
             variant="subtle"
@@ -219,16 +222,19 @@ export function CutInspector() {
           min={0}
           max={1}
           step={0.01}
-          value={position}
-          onChange={setPosition}
-          onChangeEnd={() => {
-            positionHistory.current = false;
+          value={shownPosition}
+          onChange={(value) => {
+            setDragPosition(value);
+            previewAt(value);
+          }}
+          onChangeEnd={(value) => {
+            setDragPosition(null);
+            previewAt(null);
+            setCutJoint(cut.id, { position: value });
           }}
           disabled={!doc.cut.enabled}
         />
-        <Text size="xs" c="dimmed">
-          {t('cut.positionHint')}
-        </Text>
+
 
         {joint.kind === 'plate-glue' ? (
           <>
@@ -402,21 +408,18 @@ export function CutInspector() {
               min={0.05}
               max={0.95}
               step={0.01}
-              value={seam.position}
+              value={dragSeam ?? seam.position}
               onChange={(value) => {
-                if (!seamHistory.current) {
-                  beginHistory();
-                  seamHistory.current = true;
-                }
+                setDragSeam(value);
+                previewAt(value);
+              }}
+              onChangeEnd={(value) => {
+                setDragSeam(null);
+                previewAt(null);
                 setCutSeam(cut.id, { position: value });
               }}
-              onChangeEnd={() => {
-                seamHistory.current = false;
-              }}
             />
-            <Text size="xs" c="dimmed">
-              {t('cut.seamHint')}
-            </Text>
+            <Hint text={t('cut.seamHint')} />
           </>
         ) : null}
 
