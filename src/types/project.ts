@@ -225,7 +225,8 @@ export interface CutSettings {
 }
 
 export interface ProjectDoc {
-  schemaVersion: 1;
+  /** 2: dovetail offsets are a fraction of their own seam. */
+  schemaVersion: 2;
   name: string;
   units: 'mm';
   workArea: WorkAreaSettings;

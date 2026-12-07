@@ -69,6 +69,24 @@ export interface FrameCutSegment {
   bridge: boolean;
 }
 
+/** One plate seam: a run of material along a cut. */
+export interface SeamPlacement {
+  cutId: string;
+  /** Index of the run along the cut, starting at its `a` end. */
+  index: number;
+  /** Middle of the run, world XY. */
+  center: Vec2;
+  /** Cut direction, radians. */
+  angle: number;
+  /** Run length along the cut, mm. */
+  length: number;
+  /** Where the run starts and ends along `a → b`, as fractions of the cut. */
+  start: number;
+  end: number;
+  hasTab: boolean;
+  hasJoint: boolean;
+}
+
 export interface CutPlan {
   bounds: Bounds;
   cells: CutCellPlan[];
@@ -80,6 +98,10 @@ export interface CutPlan {
   frameBridge: boolean;
   /** Cuts whose seams were all merged away: they separate no pieces. */
   inactiveCuts: string[];
+  /** Every plate seam of every cut, placed or not. */
+  seams: SeamPlacement[];
+  /** Frame ring used by the planner, kept for the seam auto-fit. */
+  frameRing: FacePoly[];
   warnings: string[];
 }
 
@@ -461,18 +483,36 @@ function baseIntervals(
   const dy = b.y - a.y;
   const total = Math.hypot(dx, dy);
   if (total < 1) return [];
+  const ux = dx / total;
+  const uy = dy / total;
+  const insideAt = (t: number) => pointInFaces(baseFaces, { x: a.x + ux * t, y: a.y + uy * t });
+  /** Bisect between two samples with different states; returns the flip point. */
+  const refine = (low: number, high: number): number => {
+    let lo = low;
+    let hi = high;
+    const loInside = insideAt(lo);
+    for (let stepCount = 0; stepCount < 12; stepCount += 1) {
+      const mid = (lo + hi) / 2;
+      if (insideAt(mid) === loInside) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
   const intervals: { start: number; end: number }[] = [];
   let start: number | null = null;
+  let previous: number | null = null;
   const count = Math.ceil(total / step);
   for (let index = 0; index <= count; index += 1) {
     const t = Math.min(total, index * step);
-    const point = { x: a.x + (dx / total) * t, y: a.y + (dy / total) * t };
-    const inside = pointInFaces(baseFaces, point);
-    if (inside && start === null) start = t;
+    const inside = insideAt(t);
+    if (inside && start === null) {
+      start = previous === null ? t : refine(previous, t);
+    }
     if (!inside && start !== null) {
-      intervals.push({ start, end: Math.max(start, t - step) });
+      intervals.push({ start, end: refine(t, previous ?? t) });
       start = null;
     }
+    previous = t;
   }
   if (start !== null) intervals.push({ start, end: total });
   return intervals.filter((interval) => interval.end - interval.start > 2);
@@ -755,7 +795,67 @@ function tabFits(
     if (frameRing.length > 0 && pointInFaces(frameRing, probe)) return false;
     if (holes.length > 0 && distanceToHoles(probe, holes, holeRadius) < 1.5) return false;
   }
+  // Corners alone are not enough: a wide tab can straddle a gap between two runs
+  // of material with every corner still on solid ground.
+  const tab: FacePoly = { outer: polygon, holes: [] };
+  const tabArea = areaOfFaces([tab]);
+  if (areaOfFaces(intersectFaces([tab], baseFaces)) < tabArea - 0.5) return false;
+  if (channelFaces.length > 0 && areaOfFaces(intersectFaces([tab], channelFaces)) > 0.05) {
+    return false;
+  }
+  if (frameRing.length > 0 && areaOfFaces(intersectFaces([tab], frameRing)) > 0.05) {
+    return false;
+  }
   return true;
+}
+
+/** Geometry of one cut: its line, the extended line and the runs of material. */
+interface CutRuns {
+  length: number;
+  ux: number;
+  uy: number;
+  extendedA: Vec2;
+  extendedUx: number;
+  extendedUy: number;
+  runs: { start: number; end: number }[];
+}
+
+function cutRuns(
+  cut: { a: Vec2; b: Vec2 },
+  baseFaces: FacePoly[],
+  bounds: Bounds,
+): CutRuns | null {
+  const dx = cut.b.x - cut.a.x;
+  const dy = cut.b.y - cut.a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return null;
+  const extended = extendLine(cut.a, cut.b, bounds);
+  const ex = extended.b.x - extended.a.x;
+  const ey = extended.b.y - extended.a.y;
+  const extendedLength = Math.hypot(ex, ey);
+  if (extendedLength < 1) return null;
+  return {
+    length,
+    ux: dx / length,
+    uy: dy / length,
+    extendedA: extended.a,
+    extendedUx: ex / extendedLength,
+    extendedUy: ey / extendedLength,
+    runs: baseIntervals(extended.a, extended.b, baseFaces),
+  };
+}
+
+/** World point at `along` mm from the extended start. */
+function pointAt(runs: CutRuns, along: number): Vec2 {
+  return {
+    x: runs.extendedA.x + runs.extendedUx * along,
+    y: runs.extendedA.y + runs.extendedUy * along,
+  };
+}
+
+/** Fraction of the cut (`a → b`) at a world point. */
+function fractionOf(cut: { a: Vec2 }, runs: CutRuns, point: Vec2): number {
+  return ((point.x - cut.a.x) * runs.ux + (point.y - cut.a.y) * runs.uy) / runs.length;
 }
 
 function placeDovetail(
@@ -769,39 +869,26 @@ function placeDovetail(
   seamIndex?: number,
 ): DovetailPlacement | null {
   if (cut.seam.kind !== 'dovetail') return null;
-  const dx = cut.b.x - cut.a.x;
-  const dy = cut.b.y - cut.a.y;
-  const length = Math.hypot(dx, dy);
-  if (length < 1) return null;
-  const ux = dx / length;
-  const uy = dy / length;
+  const runs = cutRuns(cut, baseFaces, bounds);
+  if (!runs) return null;
+  const picked =
+    seamIndex !== undefined && runs.runs[seamIndex] ? [runs.runs[seamIndex]] : runs.runs;
+  if (picked.length === 0) return null;
+  // The position is a fraction of the seam itself, so 0.5 is always its middle.
   const requested = clamp01(cut.seam.position);
-  const requestedPoint = { x: cut.a.x + dx * requested, y: cut.a.y + dy * requested };
-
-  // Seams are numbered on the line extended to the model bounds, exactly like
-  // the fastening placement, so both settings pick the same run.
-  const extended = extendLine(cut.a, cut.b, bounds);
-  const ex = extended.b.x - extended.a.x;
-  const ey = extended.b.y - extended.a.y;
-  const extendedLength = Math.hypot(ex, ey);
-  if (extendedLength < 1) return null;
-  const eux = ex / extendedLength;
-  const euy = ey / extendedLength;
-  const all = baseIntervals(extended.a, extended.b, baseFaces);
-  const intervals = seamIndex !== undefined && all[seamIndex] ? [all[seamIndex]] : all;
-  if (intervals.length === 0) return null;
-  const requestedAlong =
-    (requestedPoint.x - extended.a.x) * eux + (requestedPoint.y - extended.a.y) * euy;
 
   const stepMm = 2;
   const offsets = [0];
   for (let step = 1; step <= 60; step += 1) offsets.push(step * stepMm, -step * stepMm);
 
-  for (const interval of intervals) {
+  for (const run of picked) {
+    const span = run.end - run.start;
+    if (span < 4) continue;
+    const wanted = run.start + span * requested;
     for (const offset of offsets) {
-      const along = Math.max(interval.start, Math.min(interval.end, requestedAlong + offset));
-      const center = { x: extended.a.x + eux * along, y: extended.a.y + euy * along };
-      const t = ((center.x - cut.a.x) * ux + (center.y - cut.a.y) * uy) / length;
+      const along = Math.max(run.start, Math.min(run.end, wanted + offset));
+      const center = pointAt(runs, along);
+      const t = fractionOf(cut, runs, center);
       if (t < 0.02 || t > 0.98) continue;
       const seam = { ...cut.seam, position: t };
       const polygon = dovetailPolygon(cut, seam);
@@ -815,9 +902,79 @@ function placeDovetail(
         polygon,
         center,
         clearance: cut.clearance,
-        position: t,
+        position: span > 1e-6 ? (along - run.start) / span : requested,
         requested,
       };
+    }
+  }
+  return null;
+}
+
+export interface DovetailFitInput {
+  cut: { a: Vec2; b: Vec2 };
+  seam: number;
+  baseFaces: FacePoly[];
+  channelFaces: FacePoly[];
+  frameRing: FacePoly[];
+  holes: BuildHole[];
+  holeRadius: number;
+  bounds: Bounds;
+}
+
+/**
+ * Search tab size, flank angle, tab side and position that fit one seam.
+ * Tries the biggest tab first and stops at the first fit.
+ */
+export function fitDovetail(input: DovetailFitInput): CutSeamSettings | null {
+  const runs = cutRuns(input.cut, input.baseFaces, input.bounds);
+  const run = runs?.runs[input.seam];
+  if (!runs || !run) return null;
+  const span = run.end - run.start;
+  if (span < 10) return null;
+  const widths = [48, 40, 32, 24, 20, 16, 12, 10, 8].filter((width) => width <= span - 2);
+  const depths = [12, 10, 8, 6, 5, 4, 3];
+  const angles = [12, 6, 0];
+  const directions: (1 | -1)[] = [1, -1];
+  const positions = [0.5, 0.35, 0.65, 0.2, 0.8];
+  let attempts = 0;
+  for (const width of widths) {
+    for (const depth of depths) {
+      for (const angle of angles) {
+        for (const direction of directions) {
+          for (const position of positions) {
+            if (attempts >= 400) return null;
+            attempts += 1;
+            const along = run.start + span * position;
+            const t = fractionOf(input.cut, runs, pointAt(runs, along));
+            if (t < 0.02 || t > 0.98) continue;
+            const candidate: CutSeamSettings = {
+              kind: 'dovetail',
+              width,
+              depth,
+              angle,
+              direction,
+              position: t,
+            };
+            const polygon = dovetailPolygon(input.cut, candidate);
+            if (!polygon) continue;
+            if (
+              !tabFits(
+                polygon,
+                candidate,
+                input.cut,
+                input.baseFaces,
+                input.channelFaces,
+                input.frameRing,
+                input.holes,
+                input.holeRadius,
+              )
+            ) {
+              continue;
+            }
+            return { ...candidate, position };
+          }
+        }
+      }
     }
   }
   return null;
@@ -1016,6 +1173,29 @@ export function createCutPlan(
   const joints: JointPlacement[] = [];
   const dovetails: DovetailPlacement[] = [];
   const holeRadius = request.tape.holeDiameter / 2;
+  const seams: SeamPlacement[] = [];
+  for (const cut of doc.cut.cuts) {
+    const runs = cutRuns(cut, baseFaces, bounds);
+    if (!runs) continue;
+    const angle = Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x);
+    runs.runs.forEach((run, index) => {
+      const start = fractionOf(cut, runs, pointAt(runs, run.start));
+      const end = fractionOf(cut, runs, pointAt(runs, run.end));
+      seams.push({
+        cutId: cut.id,
+        index,
+        center: pointAt(runs, (run.start + run.end) / 2),
+        angle,
+        length: run.end - run.start,
+        start: Math.min(start, end),
+        end: Math.max(start, end),
+        hasTab: false,
+        hasJoint: false,
+      });
+    });
+  }
+  const seamKey = (cutId: string, index: number) => `${cutId}:${index}`;
+  const seamByKey = new Map(seams.map((seam) => [seamKey(seam.cutId, seam.index), seam]));
   for (const cut of doc.cut.cuts) {
     const template = cut.joints?.[0] ?? cut.joint;
     if (template.kind === 'frame-bridge') continue;
@@ -1082,6 +1262,14 @@ export function createCutPlan(
         labeled,
       )
     : [];
+  for (const joint of joints) {
+    const seam = seamByKey.get(seamKey(joint.cutId, joint.seam));
+    if (seam) seam.hasJoint = true;
+  }
+  for (const dovetail of dovetails) {
+    const seam = seamByKey.get(seamKey(dovetail.cutId, dovetail.seam));
+    if (seam) seam.hasTab = true;
+  }
   return {
     bounds,
     cells: labeled,
@@ -1090,6 +1278,8 @@ export function createCutPlan(
     frameCuts,
     frameBridge,
     inactiveCuts: inactiveCuts(doc.cut.cuts, labeled),
+    seams,
+    frameRing,
     warnings,
   };
 }

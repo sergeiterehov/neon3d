@@ -1,6 +1,7 @@
 import type { BuildHole, BuildWarning, ProjectDoc } from '../types/project';
 import { computeStripMetrics } from '../path/strip';
 import { buildBaseFaces, channelWidthFor } from './baseArea';
+import { buildCutFaces } from './cuts';
 import { collectChecks } from './checks';
 import type { FacePoly } from './clipper';
 import type { CutPlan } from './cuts';
@@ -16,6 +17,8 @@ export interface PlanPayload {
   overlaps: FacePoly[];
   holes: BuildHole[];
   cut: CutPlan | null;
+  /** Frame ring, so the UI can search dovetail parameters for a seam. */
+  frameRing: FacePoly[];
   checks: BuildWarning[];
 }
 
@@ -51,6 +54,7 @@ export function createPlan(
     overlaps,
     holes: request.holes,
     cut: request.cutPlan ?? null,
+    frameRing: request.cutPlan?.frameRing ?? buildCutFaces(request, doc.frame).frameRing,
     checks,
   };
 }

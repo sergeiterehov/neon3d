@@ -16,7 +16,7 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
-import { boundsOfFaces, seamsOf } from '../../geometry/cuts';
+import { boundsOfFaces, fitDovetail, seamsOf } from '../../geometry/cuts';
 import { useUIStore } from '../../store/uiStore';
 import { usePlanStore } from '../../store/planStore';
 import type { CutSeamSettings } from '../../types/project';
@@ -27,11 +27,13 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const applyCutSeamToAll = useProjectStore((state) => state.applyCutSeamToAll);
+  const resetCutSeam = useProjectStore((state) => state.resetCutSeam);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const [dragPosition, setDragPosition] = useState<number | null>(null);
   const [dragSeam, setDragSeam] = useState<number | null>(null);
+  const [autoFailed, setAutoFailed] = useState(false);
   const setCutPreview = useUIStore((state) => state.setCutPreview);
   const selectedJoint = useUIStore((state) => state.selectedJoint);
   const setSelectedJoint = useUIStore((state) => state.setSelectedJoint);
@@ -40,12 +42,15 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const planPayload = usePlanStore((state) => state.plan);
   const plan = planPayload?.cut ?? null;
   const planJoints = plan?.joints.filter((joint) => joint.cutId === cut?.id) ?? [];
-  const seamTotal = cut && planPayload?.baseFaces?.length
-    ? Math.max(1, (() => {
-        const bounds = boundsOfFaces(planPayload.baseFaces, 10);
-        return bounds ? seamsOf(cut, planPayload.baseFaces, bounds) : 1;
-      })())
-    : 1;
+  const planSeamCount = plan?.seams.filter((item) => item.cutId === cut?.id).length ?? 0;
+  const seamTotal = planSeamCount > 0
+    ? planSeamCount
+    : cut && planPayload?.baseFaces?.length
+      ? Math.max(1, (() => {
+          const bounds = boundsOfFaces(planPayload.baseFaces, 10);
+          return bounds ? seamsOf(cut, planPayload.baseFaces, bounds) : 1;
+        })())
+      : 1;
   const jointIndex = Math.min(selectedJoint, Math.max(0, seamTotal - 1));
   const placement = planJoints.find((joint) => joint.seam === jointIndex);
   const dovetail = plan?.dovetails.find(
@@ -127,7 +132,10 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
               <Select
                 size="xs"
                 value={String(jointIndex)}
-                onChange={(value) => setSelectedJoint(Number(value))}
+                onChange={(value) => {
+                  setAutoFailed(false);
+                  setSelectedJoint(Number(value));
+                }}
                 data={Array.from({ length: seamCount }, (_, index) => ({
                   value: String(index),
                   label: `${index + 1}`,
@@ -140,7 +148,10 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 size="xs"
                 fullWidth
                 value={String(jointIndex)}
-                onChange={(value) => setSelectedJoint(Number(value))}
+                onChange={(value) => {
+                  setAutoFailed(false);
+                  setSelectedJoint(Number(value));
+                }}
                 data={Array.from({ length: seamCount }, (_, index) => ({
                   value: String(index),
                   label: String(index + 1),
@@ -384,16 +395,58 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             </Text>
             {seamCount > 1 ? <Hint text={t('cut.seamHintPerSeam')} /> : null}
           </Group>
-          {seamCount > 1 && seamOverridden ? (
+          <Group gap={2} wrap="nowrap">
             <Button
               size="compact-xs"
               variant="subtle"
-              onClick={() => applyCutSeamToAll(cut.id, jointIndex)}
+              onClick={() => {
+                if (!planPayload || !plan) return;
+                const fit = fitDovetail({
+                  cut,
+                  seam: jointIndex,
+                  baseFaces: planPayload.baseFaces,
+                  channelFaces: planPayload.channelFaces,
+                  frameRing: plan.frameRing,
+                  holes: planPayload.holes,
+                  holeRadius: doc.tape.holeDiameter / 2,
+                  bounds: plan.bounds,
+                });
+                if (fit) {
+                  patchSeam(fit);
+                  setAutoFailed(false);
+                } else {
+                  setAutoFailed(true);
+                }
+              }}
             >
-              {t('cut.seamApplyAll')}
+              {t('cut.autoSeam')}
             </Button>
-          ) : null}
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={() => {
+                resetCutSeam(cut.id, jointIndex);
+                setAutoFailed(false);
+              }}
+            >
+              {t('cut.resetSeam')}
+            </Button>
+            {seamCount > 1 && seamOverridden ? (
+              <Button
+                size="compact-xs"
+                variant="subtle"
+                onClick={() => applyCutSeamToAll(cut.id, jointIndex)}
+              >
+                {t('cut.seamApplyAll')}
+              </Button>
+            ) : null}
+          </Group>
         </Group>
+        {autoFailed ? (
+          <Text size="xs" c="orange.4">
+            {t('cut.autoSeamFailed')}
+          </Text>
+        ) : null}
         <SegmentedControl
           size="xs"
           fullWidth

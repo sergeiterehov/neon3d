@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultProject } from '../lib/defaults';
 import { createBuildRequest } from '../geometry/request';
+import { fitDovetail } from '../geometry/cuts';
 import {
   autoCutLines,
   boundsOfFaces,
@@ -394,13 +395,14 @@ describe('dovetail seam', () => {
 
   it('shifts the tab to the nearest spot that fits', () => {
     const doc = makeDoc();
-    doc.cut.cuts[0].seam.position = 0.95;
+    // The position is a fraction of the seam, so 0.99 is right at its edge.
+    doc.cut.cuts[0].seam.position = 0.99;
     const plan = createBuildRequest(doc).cutPlan;
     expect(plan?.dovetails).toHaveLength(1);
     const placement = plan?.dovetails[0];
     if (!placement) return;
-    expect(placement.requested).toBeCloseTo(0.95, 2);
-    expect(placement.position).toBeLessThan(0.95);
+    expect(placement.requested).toBeCloseTo(0.99, 2);
+    expect(placement.position).toBeLessThan(0.99);
     expect(placement.position).toBeGreaterThan(0.3);
   });
 
@@ -449,6 +451,97 @@ describe('dovetail seam', () => {
     doc.cut.cuts[0].b = { x: 900, y: 300 };
     const plan = createBuildRequest(doc).cutPlan;
     expect(plan?.dovetails).toHaveLength(0);
+  });
+});
+
+describe('seam list and seam-relative dovetails', () => {
+  const runs: FacePoly[] = [-120, 0, 120].map((offset) => ({
+    outer: [
+      { x: offset - 45, y: -60 },
+      { x: offset + 45, y: -60 },
+      { x: offset + 45, y: 60 },
+      { x: offset - 45, y: 60 },
+    ],
+    holes: [],
+  }));
+  const makeDoc = (seam: Partial<ProjectDoc['cut']['seam']>): ProjectDoc => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = false;
+    doc.cut.enabled = true;
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: -200, y: 0 },
+        b: { x: 200, y: 0 },
+        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+        seam: { ...doc.cut.seam, kind: 'dovetail', ...seam },
+      },
+    ];
+    return doc;
+  };
+  const build = (doc: ProjectDoc) =>
+    createCutPlan(doc, createBuildRequest(doc), runs, []);
+
+  it('lists every seam even when no tab fits', () => {
+    const plan = build(makeDoc({ width: 200, depth: 30 }));
+    expect(plan?.seams).toHaveLength(3);
+    expect(plan?.seams.map((seam) => seam.index)).toEqual([0, 1, 2]);
+    expect(plan?.seams.every((seam) => !seam.hasTab)).toBe(true);
+    // A run is 90 mm wide here, from -165 to -75 and so on.
+    expect(plan?.seams[0].length).toBeCloseTo(90, 0);
+    expect(plan?.seams[1].start).toBeLessThan(plan?.seams[1].end ?? 0);
+  });
+
+  it('keeps the default position in the middle of its own seam', () => {
+    const plan = build(makeDoc({ position: 0.5 }));
+    const tab = plan?.dovetails.find((item) => item.seam === 1);
+    expect(tab?.center.x).toBeCloseTo(0, 0);
+    expect(tab?.position).toBeCloseTo(0.5, 1);
+  });
+
+  it('never moves a tab into a neighbouring seam', () => {
+    const plan = build(makeDoc({ position: 0.99 }));
+    const tab = plan?.dovetails.find((item) => item.seam === 1);
+    // Run 1 spans x -45..45, so the tab stays inside it.
+    expect(tab?.center.x).toBeLessThan(45);
+    expect(tab?.center.x).toBeGreaterThan(-45);
+    expect(tab?.position).toBeLessThanOrEqual(1);
+    expect(tab?.position).toBeGreaterThan(0.5);
+  });
+
+  it('finds a fitting tab instead of giving up', () => {
+    const narrow: FacePoly[] = [
+      {
+        outer: [
+          { x: -50, y: -7 },
+          { x: 50, y: -7 },
+          { x: 50, y: 7 },
+          { x: -50, y: 7 },
+        ],
+        holes: [],
+      },
+    ];
+    const doc = makeDoc({ width: 24, depth: 8 });
+    doc.cut.cuts[0].a = { x: 0, y: -100 };
+    doc.cut.cuts[0].b = { x: 0, y: 100 };
+    const request = createBuildRequest(doc);
+    const tight = createCutPlan(doc, request, narrow, []);
+    expect(tight?.dovetails).toHaveLength(0);
+    const fit = fitDovetail({
+      cut: doc.cut.cuts[0],
+      seam: 0,
+      baseFaces: narrow,
+      channelFaces: [],
+      frameRing: [],
+      holes: [],
+      holeRadius: 2,
+      bounds: { minX: -60, minY: -17, maxX: 60, maxY: 17 },
+    });
+    expect(fit).not.toBeNull();
+    if (!fit) return;
+    expect(fit.width).toBeLessThanOrEqual(12);
+    doc.cut.cuts[0].seam = { ...doc.cut.cuts[0].seam, ...fit };
+    expect(createCutPlan(doc, request, narrow, [])?.dovetails).toHaveLength(1);
   });
 });
 

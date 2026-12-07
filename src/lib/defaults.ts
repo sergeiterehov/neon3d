@@ -15,9 +15,12 @@ import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
 
+/** Bumped when stored data needs a migration (2: seam offsets became seam-relative). */
+export const SCHEMA_VERSION = 2;
+
 export function createDefaultProject(): ProjectDoc {
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     name: 'Neon sign',
     units: 'mm',
     workArea: {
@@ -158,7 +161,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
   const result: ProjectDoc = {
     ...base,
     ...doc,
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     units: 'mm',
     workArea: { ...base.workArea, ...(doc.workArea ?? {}), scaleModel: !!doc.workArea?.scaleModel },
     reference: { ...base.reference, ...(doc.reference ?? {}) },
@@ -224,7 +227,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
     groups: normalizeGroups(doc.groups),
     rulers: normalizeRulers(doc.rulers),
     stripAutoSplit: !!doc.stripAutoSplit,
-    cut: normalizeCut(doc.cut, base.cut),
+    cut: normalizeCut(doc.cut, base.cut, doc.schemaVersion !== SCHEMA_VERSION),
   };
 
   const groupIds = new Set(result.groups.map((group) => group.id));
@@ -274,7 +277,7 @@ function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSet
   };
 }
 
-function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
+function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false): CutSettings {
   const source = input && typeof input === 'object' ? (input as Partial<CutSettings>) : {};
   const printer = source.printer ?? fallback.printer;
   const number = (value: unknown, min: number, max: number, def: number): number => {
@@ -295,12 +298,18 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
       seen.add(cut.id);
       const joint = normalizeJoint(cut.joint, fallback.joint);
       const seam = normalizeSeam(cut.seam, fallback.seam);
+      // Older files stored the dovetail offset along the whole cut; it is now a
+      // fraction of its own seam, so a legacy value cannot be reused.
+      if (legacySeam) {
+        seam.position = 0.5;
+      }
       const joints = Array.isArray(cut.joints)
         ? cut.joints.map((item) => normalizeJoint(item, joint))
         : [];
       const seams = Array.isArray(cut.seams)
         ? cut.seams.map((item) => normalizeSeam(item, seam))
         : [];
+      if (legacySeam) for (const item of seams) item.position = 0.5;
       cuts.push({
         id: cut.id,
         a: { x: cut.a.x, y: cut.a.y },
@@ -330,7 +339,9 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
     minPiece: number(source.minPiece, 0, 30, fallback.minPiece),
     cuts,
     joint: jointDefaults,
-    seam: normalizeSeam(source.seam, fallback.seam),
+    seam: legacySeam
+      ? { ...normalizeSeam(source.seam, fallback.seam), position: 0.5 }
+      : normalizeSeam(source.seam, fallback.seam),
   };
 }
 

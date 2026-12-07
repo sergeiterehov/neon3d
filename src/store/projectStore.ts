@@ -98,6 +98,8 @@ interface ProjectStore {
   setCutSeam: (id: string, patch: Partial<CutSeamSettings>, seam?: number) => void;
   /** Copy one seam's dovetail settings to every seam of the cut. */
   applyCutSeamToAll: (id: string, seam?: number) => void;
+  /** Drop a seam's overrides and go back to the defaults (middle of the seam). */
+  resetCutSeam: (id: string, seam?: number) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   setPathColor: (id: string, color: string | null) => void;
@@ -511,6 +513,18 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       seams[seam] = settings;
       cut.seams = seams;
       if (seam === 0) cut.seam = settings;
+    });
+  },
+  resetCutSeam: (id, seam = 0) => {
+    const defaults = { ...get().doc.cut.seam, position: 0.5 };
+    get().commit((draft) => {
+      const cut = draft.cut.cuts.find((item) => item.id === id);
+      if (!cut) return;
+      const seams = [...(cut.seams ?? [])];
+      while (seams.length <= seam) seams.push({ ...cut.seam });
+      seams[seam] = { ...defaults };
+      cut.seams = seams;
+      if (seam === 0) cut.seam = { ...defaults };
     });
   },
   applyCutSeamToAll: (id, seam = 0) => {

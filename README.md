@@ -213,8 +213,13 @@ model.
   warning appears.
 - **Per seam:** a cut that crosses several runs of the plate produces one seam per run, and every
   seam keeps its own fastening *and* its own seam shape (butt/dovetail, size, tab side, offset).
-  Pick the seam with the numbers in the inspector or by clicking its tab in the viewport;
-  “To all seams” copies the current one onto the whole cut.
+  The offset is a fraction of the seam itself, so 50% is always its middle. Pick the seam with the
+  numbers in the inspector or by clicking its point in the viewport; “To all seams” copies the
+  current one onto the whole cut.
+- **Seam points:** every seam shows a point in the viewport even when no lock could be placed
+  (green — tab, teal — plate, amber — nothing), so a failed seam can be dragged and fixed instead
+  of silently disappearing. “Auto” searches width, depth, flank angle, tab side and offset for the
+  selected seam and applies the first lock that fits; “Reset” puts the seam back to the defaults.
 - **Frame without a bridge:** cut by the same planes; the seam is a butt joint with CA (the base
   remains the structural element).
 - **Checks:** every piece must fit the bed with the margin; the plate must lie fully inside the

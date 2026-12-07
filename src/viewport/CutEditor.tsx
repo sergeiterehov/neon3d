@@ -80,11 +80,13 @@ interface JointHandleProps {
   center: Vec2;
   z: number;
   color: string;
+  /** Fractions of the cut the handle may move between (default: the whole cut). */
+  range?: [number, number];
   onCommit: (position: number) => void;
 }
 
 /** Draggable marker that moves a fastening or a dovetail along the cut. */
-function JointHandle({ cut, center, z, color, onCommit }: JointHandleProps) {
+function JointHandle({ cut, center, z, color, range = [0, 1], onCommit }: JointHandleProps) {
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const controls = useThree((state) => state.controls) as unknown as {
@@ -114,6 +116,13 @@ function JointHandle({ cut, center, z, color, onCommit }: JointHandleProps) {
     return Math.max(0.02, Math.min(0.98, t));
   };
 
+  /** Pointer position as a 0..1 value inside `range`. */
+  const valueAt = (t: number): number => {
+    const span = range[1] - range[0];
+    if (span < 1e-6) return 0.5;
+    return Math.max(0, Math.min(1, (t - range[0]) / span));
+  };
+
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return;
     event.stopPropagation();
@@ -141,7 +150,7 @@ function JointHandle({ cut, center, z, color, onCommit }: JointHandleProps) {
       document.body.style.cursor = 'default';
       setCutPreview(null);
       const t = positionAt(ev.clientX, ev.clientY);
-      if (t !== null) onCommit(t);
+      if (t !== null) onCommit(range ? valueAt(t) : t);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', finish);
@@ -338,36 +347,86 @@ export function CutEditor() {
       {(() => {
         const selected = cuts.find((cut) => cut.id === selectedCutId);
         if (!selected) return null;
-        const plate = plan.joints.find(
-          (joint) => joint.cutId === selected.id && joint.seam === selectedJoint,
-        );
-        const tab = plan.dovetails.find(
-          (joint) => joint.cutId === selected.id && joint.seam === selectedJoint,
-        );
+        const seams = plan.seams.filter((seam) => seam.cutId === selected.id);
+        const length = Math.hypot(selected.b.x - selected.a.x, selected.b.y - selected.a.y);
+        const at = (fraction: number): Vec2 => ({
+          x: selected.a.x + (selected.b.x - selected.a.x) * fraction,
+          y: selected.a.y + (selected.b.y - selected.a.y) * fraction,
+        });
         return (
           <>
-            {plate ? (
-              <JointHandle
-                key={`handle-plate-${selected.id}-${selectedJoint}`}
-                cut={selected}
-                center={plate.center}
-                z={z + 0.3}
-                color="#2ee6c5"
-                onCommit={(position) =>
-                  setCutJoint(selected.id, { position }, selectedJoint)
-                }
-              />
-            ) : null}
-            {tab ? (
-              <JointHandle
-                key={`handle-tab-${selected.id}-${selectedJoint}`}
-                cut={selected}
-                center={tab.center}
-                z={z + 0.3}
-                color="#7bd88f"
-                onCommit={(position) => setCutSeam(selected.id, { position }, selectedJoint)}
-              />
-            ) : null}
+            {seams.map((seam) => {
+              const span = seam.end - seam.start;
+              const settings = selected.seams?.[seam.index] ?? selected.seam;
+              const plate = plan.joints.find(
+                (joint) => joint.cutId === selected.id && joint.seam === seam.index,
+              );
+              const tab = plan.dovetails.find(
+                (item) => item.cutId === selected.id && item.seam === seam.index,
+              );
+              const active = seam.index === selectedJoint;
+              const plateFraction = plate
+                ? ((plate.center.x - selected.a.x) * (selected.b.x - selected.a.x) +
+                    (plate.center.y - selected.a.y) * (selected.b.y - selected.a.y)) /
+                  Math.max(1e-6, length * length)
+                : 0.5;
+              // Where to draw the point: the placed tab, the placed plate or the
+              // spot the seam settings ask for.
+              const within = tab
+                ? tab.position
+                : plate && span > 1e-6
+                  ? (plateFraction - seam.start) / span
+                  : settings.position;
+              const point = at(seam.start + span * Math.min(1, Math.max(0, within)));
+              const color = tab ? '#7bd88f' : plate ? '#2ee6c5' : '#f0a13a';
+              return (
+                <group key={`seam-${selected.id}-${seam.index}`}>
+                  {!active ? (
+                    <>
+                      <Line
+                        points={circlePoints(point.x, point.y, 2.6, z + 0.24)}
+                        color={color}
+                        lineWidth={1.6}
+                        depthTest={false}
+                        renderOrder={28}
+                      />
+                      <SeamHit
+                        cutId={selected.id}
+                        seam={seam.index}
+                        center={point}
+                        z={z + 0.28}
+                        radius={6}
+                      />
+                    </>
+                  ) : null}
+                  {active && plate ? (
+                    <JointHandle
+                      key={`handle-plate-${selected.id}-${seam.index}`}
+                      cut={selected}
+                      center={plate.center}
+                      z={z + 0.3}
+                      color="#2ee6c5"
+                      onCommit={(position) =>
+                        setCutJoint(selected.id, { position }, seam.index)
+                      }
+                    />
+                  ) : null}
+                  {active ? (
+                    <JointHandle
+                      key={`handle-tab-${selected.id}-${seam.index}`}
+                      cut={selected}
+                      center={point}
+                      z={z + 0.3}
+                      color={color}
+                      range={[seam.start, seam.end]}
+                      onCommit={(position) =>
+                        setCutSeam(selected.id, { position }, seam.index)
+                      }
+                    />
+                  ) : null}
+                </group>
+              );
+            })}
           </>
         );
       })()}
