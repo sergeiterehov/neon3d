@@ -62,7 +62,7 @@ export type WorkerRequest =
   | {
       type: 'export';
       requestId: number;
-      part: 'base' | 'frame' | 'assembly' | 'piece' | 'plate';
+      part: 'base' | 'frame' | 'assembly' | 'cutAssembly' | 'piece' | 'plate';
       pieceId?: string;
       body?: 'base' | 'frame';
       format: 'step' | 'stl';

@@ -22,7 +22,7 @@ import { downloadBlob, sanitizeFilename } from '../lib/download';
 import { saveProjectFile } from '../lib/projectFile';
 
 type Format = 'step' | 'stl' | 'project';
-type Part = 'assembly' | 'base' | 'frame' | 'pieces';
+type Part = 'assembly' | 'cutAssembly' | 'base' | 'frame' | 'pieces';
 
 const QUALITY: Record<'draft' | 'normal' | 'fine', { tolerance: number; angular: number }> = {
   draft: { tolerance: 0.16, angular: 0.35 },
@@ -37,11 +37,12 @@ export function ExportDialog() {
   const building = useModelStore((state) => state.building);
   const error = useModelStore((state) => state.error);
   const [format, setFormat] = useState<Format>('step');
-  const [part, setPart] = useState<Part>('assembly');
+  const [part, setPart] = useState<Part>(doc.cut.enabled ? 'cutAssembly' : 'assembly');
   const [quality, setQuality] = useState<'draft' | 'normal' | 'fine'>('normal');
   const [busy, setBusy] = useState(false);
 
   const baseName = sanitizeFilename(doc.name);
+  const cutEnabled = doc.cut.enabled;
 
   const downloadPieces = async (tolerance: number) => {
     await ensureModelBuilt(doc);
@@ -115,7 +116,9 @@ export function ExportDialog() {
       const name =
         part === 'assembly'
           ? `${baseName}-assembly.${extension}`
-          : `${baseName}-${part}.${extension}`;
+          : part === 'cutAssembly'
+            ? `${baseName}-cut.${extension}`
+            : `${baseName}-${part}.${extension}`;
       const blob = new Blob([buffer], {
         type: format === 'step' ? 'application/step' : 'model/stl',
       });
@@ -135,6 +138,37 @@ export function ExportDialog() {
   };
 
   const frameExists = doc.frame.enabled;
+  const partOptions: { value: Part; label: string }[] =
+    format === 'step'
+      ? [
+          cutEnabled
+            ? { value: 'cutAssembly', label: t('export.cutAssembly') }
+            : { value: 'assembly', label: t('export.assembly') },
+          {
+            value: 'base',
+            label: cutEnabled ? t('export.basePartUncut') : t('export.basePart'),
+          },
+          {
+            value: 'frame',
+            label: cutEnabled ? t('export.framePartUncut') : t('export.framePart'),
+          },
+          ...(cutEnabled ? [{ value: 'pieces' as Part, label: t('export.pieces') }] : []),
+        ]
+      : [
+          ...(cutEnabled
+            ? [{ value: 'cutAssembly' as Part, label: t('export.cutAssemblyStl') }]
+            : []),
+          {
+            value: 'base' as Part,
+            label: cutEnabled ? t('export.basePartUncut') : t('export.basePart'),
+          },
+          {
+            value: 'frame' as Part,
+            label: cutEnabled ? t('export.framePartUncut') : t('export.framePart'),
+          },
+          ...(cutEnabled ? [{ value: 'pieces' as Part, label: t('export.pieces') }] : []),
+        ];
+  const partLabel = partOptions.find((option) => option.value === part)?.label;
 
   return (
     <Modal
@@ -157,7 +191,9 @@ export function ExportDialog() {
             onChange={(value) => {
               const next = value as Format;
               setFormat(next);
-              if (next === 'stl' && part === 'assembly') setPart('base');
+              if (next === 'stl' && part === 'assembly') {
+                setPart(cutEnabled ? 'cutAssembly' : 'base');
+              }
             }}
             data={[
               { value: 'step', label: t('export.step') },
@@ -175,30 +211,24 @@ export function ExportDialog() {
             <SegmentedControl
               size="xs"
               fullWidth
+              orientation={partOptions.length > 3 ? 'vertical' : 'horizontal'}
               value={part}
               onChange={(value) => setPart(value as Part)}
-              data={
-                format === 'step'
-                  ? [
-                      { value: 'assembly', label: t('export.assembly') },
-                      { value: 'base', label: t('export.basePart') },
-                      { value: 'frame', label: t('export.framePart') },
-                      ...(doc.cut.enabled
-                        ? [{ value: 'pieces', label: t('export.pieces') }]
-                        : []),
-                    ]
-                  : [
-                      { value: 'base', label: t('export.basePart') },
-                      { value: 'frame', label: t('export.framePart') },
-                      ...(doc.cut.enabled
-                        ? [{ value: 'pieces', label: t('export.pieces') }]
-                        : []),
-                    ]
-              }
+              data={partOptions}
             />
             {format === 'step' && part === 'assembly' && !frameExists ? (
               <Text size="xs" c="dimmed" mt={4}>
                 {t('checks.frameOff')}
+              </Text>
+            ) : null}
+            {part === 'cutAssembly' ? (
+              <Text size="xs" c="dimmed" mt={4}>
+                {t('export.cutAssemblyHint')}
+              </Text>
+            ) : null}
+            {cutEnabled && (part === 'base' || part === 'frame') ? (
+              <Text size="xs" c="dimmed" mt={4}>
+                {t('export.uncutHint')}
               </Text>
             ) : null}
             {part === 'pieces' ? (
@@ -246,11 +276,7 @@ export function ExportDialog() {
         <Divider />
         <Group justify="space-between">
           <Text size="xs" c="dimmed">
-            {format === 'stl'
-              ? t('export.stlHint')
-              : format === 'step'
-                ? t('export.assembly')
-                : t('export.project')}
+            {format === 'project' ? t('export.project') : partLabel}
           </Text>
           <Group gap="xs">
             <Button variant="default" size="sm" onClick={closeModal}>

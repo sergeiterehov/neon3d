@@ -23,6 +23,7 @@ import type {
 } from './types';
 import type { JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
+import { mergeBinaryStl } from './stl';
 import {
   areaOfFaces,
   differenceFaces,
@@ -182,8 +183,23 @@ function meshShape(shape: Shape3D | null, tolerance: number): MeshData | undefin
   }
 }
 
-function meshVolume(mesh: MeshData | undefined): number {
-  if (!mesh) return 0;
+function meshShapes(
+  shapes: Shape3D[],
+  tolerance: number,
+): { vertices: number[]; triangles: number[] }[] {
+  const meshes: { vertices: number[]; triangles: number[] }[] = [];
+  for (const shape of shapes) {
+    try {
+      const mesh = shape.mesh({ tolerance, angularTolerance: 0.25 });
+      meshes.push({ vertices: mesh.vertices, triangles: mesh.triangles });
+    } catch {
+      // skip shapes that cannot be meshed
+    }
+  }
+  return meshes;
+}
+
+function meshVolume(mesh: MeshData | undefined): number {  if (!mesh) return 0;
   const positions = mesh.positions;
   const indices = mesh.indices;
   let volume = 0;
@@ -628,6 +644,24 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       if ((message.part === 'frame' || message.part === 'assembly') && cachedFrame) {
         entries.push({ shape: cachedFrame, name: 'frame', color: '#c9a35b' });
       }
+      if (message.part === 'cutAssembly') {
+        for (const [pieceId, piece] of cachedPieces) {
+          if (piece.base) {
+            entries.push({
+              shape: piece.base,
+              name: `piece-${pieceId}-base`,
+              color: '#8aa0b8',
+            });
+          }
+          if (piece.frame) {
+            entries.push({
+              shape: piece.frame,
+              name: `piece-${pieceId}-frame`,
+              color: '#c9a35b',
+            });
+          }
+        }
+      }
       if (message.part === 'piece') {
         const piece = cachedPieces.get(message.pieceId ?? '');
         if (!piece) throw new Error('Piece is not built');
@@ -666,12 +700,21 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         );
       } else {
         if (message.part === 'assembly') throw new Error('STL export is per part');
-        if (entries.length !== 1) throw new Error('Choose one piece body for STL');
-        blob = entries[0].shape.blobSTL({
-          binary: true,
-          tolerance: message.tolerance ?? 0.05,
-          angularTolerance: 0.15,
-        });
+        if (message.part === 'cutAssembly') {
+          blob = mergeBinaryStl(
+            meshShapes(
+              entries.map((entry) => entry.shape),
+              message.tolerance ?? 0.05,
+            ),
+          );
+        } else {
+          if (entries.length !== 1) throw new Error('Choose one piece body for STL');
+          blob = entries[0].shape.blobSTL({
+            binary: true,
+            tolerance: message.tolerance ?? 0.05,
+            angularTolerance: 0.15,
+          });
+        }
       }
       const buffer = await blob.arrayBuffer();
       post({ type: 'export-result', requestId: message.requestId, buffer }, [buffer]);

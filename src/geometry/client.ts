@@ -85,7 +85,7 @@ class GeometryClient {
   }
 
   exportPart(
-    part: 'base' | 'frame' | 'assembly' | 'piece' | 'plate',
+    part: 'base' | 'frame' | 'assembly' | 'cutAssembly' | 'piece' | 'plate',
     format: 'step' | 'stl',
     tolerance?: number,
     pieceId?: string,
