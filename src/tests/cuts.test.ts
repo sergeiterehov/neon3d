@@ -13,7 +13,7 @@ import {
 } from '../geometry/cuts';
 import { buildCutFaces } from '../geometry/cuts';
 import { areaOfFaces, intersectFaces, type FacePoly } from '../geometry/clipper';
-import type { ProjectDoc, Subpath } from '../types/project';
+import type { ProjectDoc, Subpath, Vec2 } from '../types/project';
 
 const bounds: Bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
 
@@ -51,20 +51,15 @@ describe('cut cells', () => {
     expect(line.b.y).toBeCloseTo(100, 3);
   });
 
-  it('trims a cut to the base edge or the nearest other cut', () => {
-    const base: FacePoly[] = [
-      {
-        outer: [
-          { x: 0, y: 0 },
-          { x: 100, y: 0 },
-          { x: 100, y: 100 },
-          { x: 0, y: 100 },
-        ],
-        holes: [],
-      },
+  it('trims a cut to the work area edge or the nearest other cut', () => {
+    const ring: Vec2[] = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
     ];
     const trimmed = trimCutToNetwork(
-      base,
+      ring,
       [{ a: { x: 0, y: 45 }, b: { x: 100, y: 45 } }],
       { x: 50, y: 20 },
       { x: 50, y: 35 },
@@ -101,7 +96,7 @@ describe('cut plan', () => {
             id: 'cut-1',
             a: { x: 0, y: -300 },
             b: { x: 0, y: 300 },
-            joint: { ...doc.cut.joint },
+            joint: { ...doc.cut.joint, kind: 'plate-glue' },
             seam: { ...doc.cut.seam },
           },
         ],
@@ -207,6 +202,52 @@ describe('cut plan', () => {
       expect(joint.length).toBeLessThanOrEqual(64);
       expect(joint.width).toBeLessThanOrEqual(24);
     }
+  });
+
+  it('bridges a seam with a pair of frame cuts', () => {
+    const doc = makeDoc();
+    doc.frame = { ...doc.frame, enabled: true };
+    doc.cut.cuts[0].joint.kind = 'frame-bridge';
+    const request = createBuildRequest(doc);
+    const plan = request.cutPlan;
+    expect(plan?.frameCuts).toHaveLength(4);
+    expect(plan?.frameCuts.every((cut) => cut.bridge)).toBe(true);
+    for (const cut of plan?.frameCuts ?? []) {
+      expect(Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y)).toBeCloseTo(
+        doc.frame.thickness + 3,
+        1,
+      );
+    }
+  });
+
+  it('merges overlapping bridge spans instead of duplicating frame cuts', () => {
+    const doc = makeDoc();
+    doc.frame = { ...doc.frame, enabled: true };
+    doc.cut.joint.kind = 'frame-bridge';
+    doc.cut.joint.bridgeLength = 50;
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: 0, y: -300 },
+        b: { x: 0, y: 300 },
+        joint: { ...doc.cut.joint },
+        seam: { ...doc.cut.seam },
+      },
+      {
+        id: 'cut-2',
+        a: { x: 20, y: -300 },
+        b: { x: 20, y: 300 },
+        joint: { ...doc.cut.joint },
+        seam: { ...doc.cut.seam },
+      },
+    ];
+    const request = createBuildRequest(doc);
+    const plan = request.cutPlan;
+    expect(plan?.frameCuts).toHaveLength(4);
+    const signatures = new Set(
+      (plan?.frameCuts ?? []).map((cut) => `${cut.a.x.toFixed(1)}:${cut.a.y.toFixed(1)}`),
+    );
+    expect(signatures.size).toBe(4);
   });
 
   it('does not create a cut plan when cutting is disabled', () => {

@@ -673,61 +673,111 @@ function ringCrossings(ring: Vec2[], a: Vec2, b: Vec2): { point: Vec2; distance:
   return hits;
 }
 
-function outerRingOf(faces: FacePoly[]): Vec2[] | null {
-  let best: Vec2[] | null = null;
-  let bestArea = 0;
-  for (const face of faces) {
-    const area = Math.abs(signedArea(face.outer));
-    if (area > bestArea) {
-      bestArea = area;
-      best = face.outer;
-    }
-  }
-  return best;
-}
 
 /**
  * Frame cuts for the frame-bridge joint: the frame is cut `length` away from the
  * base seam (measured along the frame profile), so a segment of frame spans it.
+ * A crossing only splits the frame when the plates on either side of it differ;
+ * overlapping bridge spans are merged so a pair of crossing seams cannot emit
+ * duplicate cuts.
  */
 export function buildFrameCuts(
   cuts: { id: string; a: Vec2; b: Vec2; joint: CutJointSettings }[],
   frameRing: FacePoly[],
   frameThickness: number,
+  cells: CutCellPlan[] = [],
 ): FrameCutSegment[] {
-  const ring = outerRingOf(frameRing);
-  if (!ring || ring.length < 3) return [];
-  const info = ringInfo(ring);
   const result: FrameCutSegment[] = [];
   const seen = new Set<string>();
-  const add = (distance: number, bridge: boolean) => {
-    const at = ringPointAt(info, distance);
-    if (!at) return;
-    const nx = -at.tangent.y;
-    const ny = at.tangent.x;
-    const probe = { x: at.point.x + nx * 1.2, y: at.point.y + ny * 1.2 };
-    const sign = pointInFaces(frameRing, probe) ? 1 : -1;
-    const ix = nx * sign;
-    const iy = ny * sign;
-    const a = { x: at.point.x - ix * 1.5, y: at.point.y - iy * 1.5 };
-    const b = {
-      x: at.point.x + ix * (frameThickness + 1.5),
-      y: at.point.y + iy * (frameThickness + 1.5),
+  const rings = frameRing
+    .map((face) => face.outer)
+    .filter((ring) => ring.length >= 3)
+    .sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)));
+
+  for (const ring of rings) {
+    const info = ringInfo(ring);
+    if (info.total < 1e-6) continue;
+
+    const add = (distance: number, bridge: boolean) => {
+      const at = ringPointAt(info, distance);
+      if (!at) return;
+      const nx = -at.tangent.y;
+      const ny = at.tangent.x;
+      const probe = { x: at.point.x + nx * 1.2, y: at.point.y + ny * 1.2 };
+      const sign = pointInFaces(frameRing, probe) ? 1 : -1;
+      const ix = nx * sign;
+      const iy = ny * sign;
+      const a = { x: at.point.x - ix * 1.5, y: at.point.y - iy * 1.5 };
+      const b = {
+        x: at.point.x + ix * (frameThickness + 1.5),
+        y: at.point.y + iy * (frameThickness + 1.5),
+      };
+      const key = `${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${bridge ? 1 : 0}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push({ a, b, bridge });
     };
-    const key = `${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${bridge ? 1 : 0}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    result.push({ a, b, bridge });
-  };
-  for (const cut of cuts) {
-    const hits = ringCrossings(ring, cut.a, cut.b);
-    for (const hit of hits) {
-      if (cut.joint.kind === 'frame-bridge') {
+
+    const cellLabelAt = (point: Vec2): string | null => {
+      for (const cell of cells) {
+        if (pointInPolygon(point, cell.polygon)) return cell.label;
+      }
+      return null;
+    };
+
+    const spans: { start: number; end: number }[] = [];
+    for (const cut of cuts) {
+      const hits = ringCrossings(ring, cut.a, cut.b);
+      for (const hit of hits) {
+        if (cut.joint.kind !== 'frame-bridge') {
+          add(hit.distance, false);
+          continue;
+        }
+        const before = ringPointAt(info, hit.distance - 2);
+        const after = ringPointAt(info, hit.distance + 2);
+        const labelBefore = before && cells.length ? cellLabelAt(before.point) : null;
+        const labelAfter = after && cells.length ? cellLabelAt(after.point) : null;
+        if (labelBefore && labelAfter && labelBefore === labelAfter) continue;
         const half = Math.max(4, cut.joint.bridgeLength / 2);
-        add(hit.distance - half, true);
-        add(hit.distance + half, true);
-      } else {
-        add(hit.distance, false);
+        spans.push({ start: hit.distance - half, end: hit.distance + half });
+      }
+    }
+
+    if (spans.length) {
+      const normalized = spans
+        .map((span) => ({
+          start: ((span.start % info.total) + info.total) % info.total,
+          length: span.end - span.start,
+        }))
+        .sort((a, b) => a.start - b.start)
+        .flatMap((span) =>
+          span.start + span.length > info.total
+            ? [
+                { start: span.start, end: info.total },
+                { start: 0, end: span.start + span.length - info.total },
+              ]
+            : [{ start: span.start, end: span.start + span.length }],
+        );
+      const merged: { start: number; end: number }[] = [];
+      for (const span of normalized) {
+        const last = merged[merged.length - 1];
+        if (last && span.start <= last.end + 1) {
+          last.end = Math.max(last.end, span.end);
+        } else {
+          merged.push({ ...span });
+        }
+      }
+      if (merged.length > 1) {
+        const first = merged[0];
+        const last = merged[merged.length - 1];
+        if (last.end >= info.total - 1) {
+          first.start = first.start - (info.total - last.start);
+          merged.pop();
+        }
+      }
+      for (const span of merged) {
+        add(span.start, true);
+        add(span.end, true);
       }
     }
   }
@@ -780,7 +830,7 @@ export function createCutPlan(
   const frameBridge =
     frameRing.length > 0 && doc.cut.cuts.some((cut) => cut.joint.kind === 'frame-bridge');
   const frameCuts = frameBridge
-    ? buildFrameCuts(doc.cut.cuts, frameRing, request.frame.thickness)
+    ? buildFrameCuts(doc.cut.cuts, frameRing, request.frame.thickness, labeled)
     : [];
   return { bounds, cells: labeled, joints, dovetails, frameCuts, frameBridge, warnings };
 }
@@ -820,12 +870,24 @@ function segmentIntersection(
   return { t, u };
 }
 
+/** Closed polygon of the work area, used as the boundary for cut lines. */
+export function workAreaRing(workArea: { width: number; height: number }): Vec2[] {
+  const halfWidth = Math.max(0.5, workArea.width / 2);
+  const halfHeight = Math.max(0.5, workArea.height / 2);
+  return [
+    { x: -halfWidth, y: -halfHeight },
+    { x: halfWidth, y: -halfHeight },
+    { x: halfWidth, y: halfHeight },
+    { x: -halfWidth, y: halfHeight },
+  ];
+}
+
 /**
- * Trim/extend a cut to the nearest base outer edge or another cut segment,
- * whichever comes first from each end. Used when a cut line is created.
+ * Trim/extend a cut to the nearest work area edge or another cut segment,
+ * whichever comes first from each end. Used when a cut line is created or moved.
  */
 export function trimCutToNetwork(
-  baseFaces: FacePoly[],
+  boundary: Vec2[],
   otherCuts: { a: Vec2; b: Vec2 }[],
   a: Vec2,
   b: Vec2,
@@ -836,12 +898,9 @@ export function trimCutToNetwork(
   if (length < 0.5) return { a, b };
 
   const events: number[] = [];
-  for (const face of baseFaces) {
-    const ring = face.outer;
-    for (let i = 0; i < ring.length; i += 1) {
-      const hit = segmentIntersection(a, b, ring[i], ring[(i + 1) % ring.length]);
-      if (hit && hit.u >= -1e-6 && hit.u <= 1 + 1e-6) events.push(hit.t);
-    }
+  for (let i = 0; i < boundary.length; i += 1) {
+    const hit = segmentIntersection(a, b, boundary[i], boundary[(i + 1) % boundary.length]);
+    if (hit && hit.u >= -1e-6 && hit.u <= 1 + 1e-6) events.push(hit.t);
   }
   for (const cut of otherCuts) {
     const hit = segmentIntersection(a, b, cut.a, cut.b);

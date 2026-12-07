@@ -29,7 +29,7 @@ import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
 import { effectivePathColor, inheritedPathColor } from '../path/colors';
-import { autoCutLines, boundsOfFaces, trimCutToNetwork } from '../geometry/cuts';
+import { autoCutLines, boundsOfFaces, trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { notifications } from '@mantine/notifications';
 
 const HOLE_COLOR = '#ff8b7a';
@@ -168,6 +168,7 @@ export function LeftPanel() {
 
   const autoCut = () => {
     const baseFaces = plan?.baseFaces ?? [];
+    const ring = workAreaRing(doc.workArea);
     const bounds = boundsOfFaces(baseFaces, 10);
     if (!bounds) {
       notifications.show({ message: t('cut.noRoom'), color: 'orange' });
@@ -176,7 +177,7 @@ export function LeftPanel() {
     const lines = autoCutLines(bounds, doc.cut.printer);
     const trimmed = lines.map((line, index) =>
       trimCutToNetwork(
-        baseFaces,
+        ring,
         lines.filter((_, other) => other !== index),
         line.a,
         line.b,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useProjectStore } from '../store/projectStore';
-import { createDefaultProject } from '../lib/defaults';
+import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import type { ProjectDoc, Subpath } from '../types/project';
 import { effectivePathColor, inheritedPathColor } from '../path/colors';
 
@@ -260,6 +260,23 @@ describe('selection and grouping', () => {
     expect(source?.color).toBeUndefined();
     expect(updated?.kind).toBe('construction');
     expect(updated?.color).toBeUndefined();
+  });
+
+  it('keeps per-cut joints while defaulting new cuts to the frame bridge', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
+    legacy.cut.joint.kind = 'plate-glue';
+    legacy.cut.cuts = [
+      {
+        id: 'legacy-cut',
+        a: { x: 0, y: -100 },
+        b: { x: 0, y: 100 },
+        joint: { ...legacy.cut.joint },
+        seam: { ...legacy.cut.seam },
+      },
+    ];
+    const doc = normalizeProject(legacy);
+    expect(doc.cut.joint.kind).toBe('frame-bridge');
+    expect(doc.cut.cuts[0].joint.kind).toBe('plate-glue');
   });
 
   it('toggles strip auto-split in the document', () => {

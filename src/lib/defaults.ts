@@ -75,7 +75,7 @@ export function createDefaultProject(): ProjectDoc {
       auto: false,
       cuts: [],
       joint: {
-        kind: 'plate-glue',
+        kind: 'frame-bridge',
         plateLength: 64,
         plateWidth: 24,
         plateThickness: 3,
@@ -244,6 +244,12 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
       });
     }
   }
+  const jointDefaults = normalizeJoint(source.joint, fallback.joint);
+  // Glue plates were the legacy default; documents that never changed the template
+  // should hand the new default (frame bridge) to freshly created cuts.
+  if (jointDefaults.kind === 'plate-glue' && fallback.joint.kind !== 'plate-glue') {
+    jointDefaults.kind = fallback.joint.kind;
+  }
   return {
     enabled: !!source.enabled,
     printer: {
@@ -254,7 +260,7 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
     },
     auto: !!source.auto,
     cuts,
-    joint: normalizeJoint(source.joint, fallback.joint),
+    joint: jointDefaults,
     seam: normalizeSeam(source.seam, fallback.seam),
   };
 }

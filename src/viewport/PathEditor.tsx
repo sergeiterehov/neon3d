@@ -17,8 +17,7 @@ import {
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
 import { effectivePathColor } from '../path/colors';
-import { trimCutToNetwork } from '../geometry/cuts';
-import { usePlanStore } from '../store/planStore';
+import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
@@ -379,11 +378,15 @@ export function PathEditor() {
         const project = useProjectStore.getState();
         const cut = project.doc.cut.cuts.find((item) => item.id === drag.cutId);
         if (!cut) return;
-        const baseFaces = usePlanStore.getState().plan?.baseFaces ?? [];
         const others = project.doc.cut.cuts
           .filter((item) => item.id !== cut.id)
           .map((item) => ({ a: item.a, b: item.b }));
-        const trimmed = trimCutToNetwork(baseFaces, others, cut.a, cut.b);
+        const trimmed = trimCutToNetwork(
+          workAreaRing(project.doc.workArea),
+          others,
+          cut.a,
+          cut.b,
+        );
         const moved =
           Math.hypot(trimmed.a.x - cut.a.x, trimmed.a.y - cut.a.y) > 1e-6 ||
           Math.hypot(trimmed.b.x - cut.b.x, trimmed.b.y - cut.b.y) > 1e-6;
@@ -402,9 +405,8 @@ export function PathEditor() {
         const project = useProjectStore.getState();
         const ui = useUIStore.getState();
         if (world && Math.hypot(world.x - drag.a.x, world.y - drag.a.y) > 3) {
-          const baseFaces = usePlanStore.getState().plan?.baseFaces ?? [];
           const trimmed = trimCutToNetwork(
-            baseFaces,
+            workAreaRing(project.doc.workArea),
             project.doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })),
             drag.a,
             world,
@@ -413,6 +415,7 @@ export function PathEditor() {
           if (!project.doc.cut.enabled) project.setCutEnabled(true);
           project.clearSelection();
           ui.setSelectedCut(id);
+          ui.setRightTab('cut');
         }
         setCutDraft(null);
         return;
@@ -570,6 +573,7 @@ export function PathEditor() {
       if (hitCut) {
         project.clearSelection();
         ui.setSelectedCut(hitCut.id);
+        ui.setRightTab('cut');
         const handle = 9 / zoomLevel();
         const mode: 'move' | 'a' | 'b' =
           Math.hypot(world.x - hitCut.a.x, world.y - hitCut.a.y) <= handle

@@ -450,7 +450,8 @@ export const en = {
     overlaps: 'Strip crossings',
     tape: 'Tape',
     glow: 'LED glow',
-    cutHint: 'Cut: drag a line across the model. Click a cut line to select it.',
+    cutHint:
+      'Cut: drag a line across the work area. Ends snap to the area border or to another cut.',
     arcHint: 'Arc: click the center, then the start point, then the end point. Drag the orange center or the end nodes to adjust. Esc cancels.',
     navigate2d: '2D editing: two-finger scroll to pan · pinch or wheel to zoom · drag a path to move it',
     front: 'Front',
