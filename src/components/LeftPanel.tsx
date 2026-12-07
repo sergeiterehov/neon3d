@@ -32,6 +32,10 @@ import { effectivePathColor, inheritedPathColor } from '../path/colors';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork } from '../geometry/cuts';
 import { notifications } from '@mantine/notifications';
 
+const HOLE_COLOR = '#ff8b7a';
+const CUT_COLOR = '#ff4d4d';
+const CLONE_TEXT_COLOR = '#b197fc';
+
 const ROOT_PATHS = 'root:paths';
 const ROOT_HOLES = 'root:holes';
 const ROOT_CUTS = 'root:cuts';
@@ -367,6 +371,17 @@ export function LeftPanel() {
               ? subpath.cloneOf
                 ? (inheritedPathColor(doc, subpath) ?? effectivePathColor(doc, subpath, index))
                 : effectivePathColor(doc, subpath, index)
+              : value === ROOT_HOLES || value.startsWith('hole:')
+                ? HOLE_COLOR
+                : value === ROOT_CUTS || value.startsWith('cut:')
+                  ? CUT_COLOR
+                  : undefined;
+            const labelTint = subpath
+              ? subpath.cloneOf
+                ? CLONE_TEXT_COLOR
+                : subpath.kind === 'construction'
+                  ? tint
+                  : undefined
               : undefined;
             const icon =
               value === ROOT_PATHS || value.startsWith('group:') ? (
@@ -404,11 +419,16 @@ export function LeftPanel() {
                   setMenuValue(value);
                 }}
               >
-                <div className={`tree-row${elementProps['data-selected'] ? ' is-selected' : ''}`}>
+                <div className="tree-row">
                   <span className="tree-row-icon" style={tint ? { color: tint } : undefined}>
                     {icon}
                   </span>
-                  <span className="tree-row-label">{node.label}</span>
+                  <span
+                    className="tree-row-label"
+                    style={labelTint ? { color: labelTint } : undefined}
+                  >
+                    {node.label}
+                  </span>
                   {warning ? (
                     <span className="tree-row-warning">!</span>
                   ) : null}

@@ -97,20 +97,33 @@ export function CutEditor() {
       {doc.cut.cuts.map((cut) => {
         const selected = cut.id === selectedCutId;
         return (
-          <Line
-            key={cut.id}
-            points={[
-              [cut.a.x, cut.a.y, z],
-              [cut.b.x, cut.b.y, z],
-            ]}
-            color={selected ? '#2ee6c5' : '#ff4d4d'}
-            lineWidth={selected ? 2.6 : 1.5}
-            dashed
-            dashSize={3}
-            gapSize={2}
-            depthTest={false}
-            renderOrder={25}
-          />
+          <group key={cut.id}>
+            <Line
+              points={[
+                [cut.a.x, cut.a.y, z],
+                [cut.b.x, cut.b.y, z],
+              ]}
+              color={selected ? '#2ee6c5' : '#ff4d4d'}
+              lineWidth={selected ? 2.6 : 1.5}
+              dashed
+              dashSize={3}
+              gapSize={2}
+              depthTest={false}
+              renderOrder={25}
+            />
+            {selected
+              ? [cut.a, cut.b].map((point, index) => (
+                  <Line
+                    key={`${cut.id}-end-${index}`}
+                    points={circlePoints(point.x, point.y, 3.4, z + 0.03)}
+                    color="#2ee6c5"
+                    lineWidth={2.2}
+                    depthTest={false}
+                    renderOrder={29}
+                  />
+                ))
+              : null}
+          </group>
         );
       })}
       {preview ? (

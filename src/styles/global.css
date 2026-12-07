@@ -272,12 +272,13 @@ textarea {
   font-size: 12px;
 }
 
-.tree-row:hover {
-  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7));
+/* Single highlight: paint the native tree label, never the inner row */
+.mantine-Tree-label {
+  border-radius: 6px;
 }
 
-.tree-row.is-selected {
-  background: light-dark(var(--mantine-color-teal-1), rgba(32, 201, 151, 0.16));
+.mantine-Tree-label:hover:not([data-selected]) {
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7));
 }
 
 .tree-row-icon {

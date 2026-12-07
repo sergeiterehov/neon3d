@@ -35,7 +35,15 @@ type DragState =
       started: boolean;
     }
   | { kind: 'arc-center'; subpathId: string; arcId: string }
-  | { kind: 'cut'; a: Vec2 };
+  | { kind: 'cut'; a: Vec2 }
+  | {
+      kind: 'cut-drag';
+      cutId: string;
+      mode: 'move' | 'a' | 'b';
+      grab: Vec2;
+      origin: { a: Vec2; b: Vec2 };
+      started: boolean;
+    };
 
 interface NodeDotProps {
   position: [number, number, number];
@@ -240,6 +248,35 @@ export function PathEditor() {
         setCutDraft({ a: drag.a, b: world });
         return;
       }
+      if (drag.kind === 'cut-drag') {
+        let dx = world.x - drag.grab.x;
+        let dy = world.y - drag.grab.y;
+        const step = project.doc.workArea.gridStep;
+        if (ui.snapGrid && step > 0) {
+          dx = Math.round(dx / step) * step;
+          dy = Math.round(dy / step) * step;
+        }
+        if (drag.mode !== 'move' && event.shiftKey) {
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
+        if (!drag.started) {
+          if (Math.hypot(dx, dy) < 0.5) return;
+          drag.started = true;
+          project.beginHistory();
+        }
+        project.mutate((draft) => {
+          const cut = draft.cut.cuts.find((item) => item.id === drag.cutId);
+          if (!cut) return;
+          if (drag.mode !== 'b') {
+            cut.a = { x: drag.origin.a.x + dx, y: drag.origin.a.y + dy };
+          }
+          if (drag.mode !== 'a') {
+            cut.b = { x: drag.origin.b.x + dx, y: drag.origin.b.y + dy };
+          }
+        });
+        return;
+      }
       if (drag.kind === 'move') {
         let dx = world.x - drag.start.x;
         let dy = world.y - drag.start.y;
@@ -336,6 +373,29 @@ export function PathEditor() {
         glRef.current.domElement.releasePointerCapture(event.pointerId);
       } catch {
         // ignore
+      }
+      if (drag?.kind === 'cut-drag') {
+        if (!drag.started) return;
+        const project = useProjectStore.getState();
+        const cut = project.doc.cut.cuts.find((item) => item.id === drag.cutId);
+        if (!cut) return;
+        const baseFaces = usePlanStore.getState().plan?.baseFaces ?? [];
+        const others = project.doc.cut.cuts
+          .filter((item) => item.id !== cut.id)
+          .map((item) => ({ a: item.a, b: item.b }));
+        const trimmed = trimCutToNetwork(baseFaces, others, cut.a, cut.b);
+        const moved =
+          Math.hypot(trimmed.a.x - cut.a.x, trimmed.a.y - cut.a.y) > 1e-6 ||
+          Math.hypot(trimmed.b.x - cut.b.x, trimmed.b.y - cut.b.y) > 1e-6;
+        if (moved) {
+          project.mutate((draft) => {
+            const target = draft.cut.cuts.find((item) => item.id === cut.id);
+            if (!target) return;
+            target.a = trimmed.a;
+            target.b = trimmed.b;
+          });
+        }
+        return;
       }
       if (drag?.kind === 'cut') {
         const world = getWorld(event.clientX, event.clientY);
@@ -510,6 +570,27 @@ export function PathEditor() {
       if (hitCut) {
         project.clearSelection();
         ui.setSelectedCut(hitCut.id);
+        const handle = 9 / zoomLevel();
+        const mode: 'move' | 'a' | 'b' =
+          Math.hypot(world.x - hitCut.a.x, world.y - hitCut.a.y) <= handle
+            ? 'a'
+            : Math.hypot(world.x - hitCut.b.x, world.y - hitCut.b.y) <= handle
+              ? 'b'
+              : 'move';
+        dragRef.current = {
+          kind: 'cut-drag',
+          cutId: hitCut.id,
+          mode,
+          grab: world,
+          origin: { a: { ...hitCut.a }, b: { ...hitCut.b } },
+          started: false,
+        };
+        if (controlsRef.current) controlsRef.current.enabled = false;
+        try {
+          glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
+        } catch {
+          // ignore
+        }
         return;
       }
       ui.setSelectedCut(null);
