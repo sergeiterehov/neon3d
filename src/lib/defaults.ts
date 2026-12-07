@@ -137,6 +137,10 @@ export function normalizeProject(input: unknown): ProjectDoc {
             }));
             return {
               id: s.id || `path-${Math.random().toString(36).slice(2)}`,
+              name:
+                typeof s.name === 'string' && s.name.trim()
+                  ? s.name.trim().slice(0, 60)
+                  : undefined,
               closed: !!s.closed,
               seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
               holeMode: s.holeMode,

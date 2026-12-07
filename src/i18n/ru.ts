@@ -66,6 +66,7 @@ export const ru: Translation = {
     openProject: 'Открыть проект…',
     saveProject: 'Сохранить проект',
     export: 'Экспорт…',
+    importSvg: 'Импорт SVG…',
     help: 'Справка и клавиши',
     language: 'Язык',
     theme: 'Тема',
@@ -131,6 +132,9 @@ export const ru: Translation = {
     paletteHint: 'Цвета путей и свечения. Конструкционные пути не окрашиваются.',
   },
   cut: {
+    item: 'Рез {{n}}',
+    settings: 'Настройки реза',
+    disable: 'Отключить разрез',
     title: 'Разрез для печати',
     hint: 'Модель режется вертикальными плоскостями; детали печатаются передом вверх.',
     enabled: 'Разрезать модель',
@@ -245,6 +249,11 @@ export const ru: Translation = {
   },
   path: {
     group: 'Сгруппировать',
+    defaultName: 'Путь',
+    fitAll: 'Вписать всё в область',
+    fitSelection: 'Вписать выделенное в область',
+    nameLabel: 'Имя пути',
+    selectHint: 'Выберите путь в дереве слева.',
     ungroup: 'Разгруппировать',
     duplicate: 'Дублировать',
     moveHint: 'Перетащите путь или группу для перемещения · Shift — по оси · стрелки — точнее',
@@ -338,6 +347,7 @@ export const ru: Translation = {
     cutNearBend: 'Риска разреза близко к излому',
   },
   holes: {
+    item: 'Отверстие {{n}}',
     title: 'Отверстия под провода',
     count: 'Отверстий: {{count}}',
     empty: 'В текущей конфигурации отверстий нет',
@@ -432,6 +442,7 @@ export const ru: Translation = {
     noPath: 'Нет пути',
   },
   viewport: {
+    display: 'Отображение',
     cut: 'Разрез (линия реза)',
     arc: 'Дуга',
     baseContour: 'Контур основания',

@@ -57,7 +57,7 @@ export function SectionCard({
     );
   }
   return (
-    <Paper withBorder p="sm" radius="md">
+    <Paper p="sm" radius="md" bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))">
       <Stack gap="xs">
         {header}
         {body}

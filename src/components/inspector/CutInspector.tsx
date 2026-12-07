@@ -453,7 +453,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
             sy <= usableY &&
             sz <= doc.cut.printer.bedZ - doc.cut.printer.margin * 2;
           return (
-            <Paper key={`cut-piece-${piece.id}`} withBorder p={6} radius="sm">
+            <Paper key={`cut-piece-${piece.id}`} p={6} radius="sm" bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8))">
               <Group justify="space-between" wrap="nowrap">
                 <Group gap={6} wrap="nowrap">
                   <Badge size="xs" variant="light">

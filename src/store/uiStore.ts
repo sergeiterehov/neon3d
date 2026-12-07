@@ -12,6 +12,7 @@ export interface ArcState {
 
 const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });
 export type CameraView = 'front' | 'top' | 'iso';
+export type RightTab = 'workArea' | 'tape' | 'model' | 'cut' | 'path' | 'checks';
 export type DisplayMode = 'solid' | 'ghost' | 'hidden';
 
 export interface ShowFlags {
@@ -32,6 +33,7 @@ export interface ShowFlags {
 
 interface UIStore {
   mode: EditorMode;
+  rightTab: RightTab;
   tool: Tool;
   selectedCutId: string | null;
   arc: ArcState;
@@ -56,6 +58,7 @@ interface UIStore {
   hint: string | null;
   zoom: number;
   setMode: (mode: EditorMode) => void;
+  setRightTab: (tab: RightTab) => void;
   setTool: (tool: Tool) => void;
   setSelectedCut: (id: string | null) => void;
   setArc: (patch: Partial<ArcState>) => void;
@@ -83,6 +86,7 @@ interface UIStore {
 
 export const useUIStore = create<UIStore>()((set) => ({
   mode: '2d',
+  rightTab: 'workArea',
   tool: 'select',
   selectedCutId: null,
   arc: emptyArc(),
@@ -126,6 +130,7 @@ export const useUIStore = create<UIStore>()((set) => ({
         ? { view: 'front' as CameraView, viewRequest: state.viewRequest + 1, ortho: true }
         : {}),
     })),
+  setRightTab: (rightTab) => set({ rightTab }),
   setTool: (tool) => set({ tool, arc: emptyArc() }),
   setSelectedCut: (selectedCutId) => set({ selectedCutId }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),

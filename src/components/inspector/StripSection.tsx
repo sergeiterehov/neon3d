@@ -137,7 +137,6 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
           return (
             <Paper
               key={subpath.id}
-              withBorder
               p={7}
               radius="sm"
               onClick={(event) => selectPath(subpath.id, event.shiftKey)}

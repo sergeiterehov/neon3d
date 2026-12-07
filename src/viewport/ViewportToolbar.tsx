@@ -29,6 +29,7 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/uiStore';
+import { ModelSection } from '../components/inspector/ModelSection';
 
 export function ViewportToolbar() {
   const { t } = useTranslation();
@@ -36,8 +37,6 @@ export function ViewportToolbar() {
   const setTool = useUIStore((state) => state.setTool);
   const mode = useUIStore((state) => state.mode);
   const setMode = useUIStore((state) => state.setMode);
-  const modelOpacity = useUIStore((state) => state.modelOpacity);
-  const setModelOpacity = useUIStore((state) => state.setModelOpacity);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const setOverlayOpacity = useUIStore((state) => state.setOverlayOpacity);
   const snapGrid = useUIStore((state) => state.snapGrid);
@@ -50,14 +49,6 @@ export function ViewportToolbar() {
   const setView = useUIStore((state) => state.setView);
   const show = useUIStore((state) => state.show);
   const toggleShow = useUIStore((state) => state.toggleShow);
-  const baseDisplay = useUIStore((state) => state.baseDisplay);
-  const frameDisplay = useUIStore((state) => state.frameDisplay);
-  const setBaseDisplay = useUIStore((state) => state.setBaseDisplay);
-  const setFrameDisplay = useUIStore((state) => state.setFrameDisplay);
-  const showEdges = useUIStore((state) => state.showEdges);
-  const setShowEdges = useUIStore((state) => state.setShowEdges);
-  const explode = useUIStore((state) => state.explode);
-  const setExplode = useUIStore((state) => state.setExplode);
   const openModal = useUIStore((state) => state.openModal);
 
   const toolButton = (
@@ -168,27 +159,8 @@ export function ViewportToolbar() {
             </Popover.Target>
             <Popover.Dropdown>
               <Stack gap={8}>
-                <Text className="section-title">{t('viewport.showBase')}</Text>
-                <SegmentedControl
-                  size="xs"
-                  value={baseDisplay}
-                  onChange={(value) => setBaseDisplay(value as 'solid' | 'ghost' | 'hidden')}
-                  data={[
-                    { value: 'solid', label: t('common.solid') },
-                    { value: 'ghost', label: t('common.ghost') },
-                    { value: 'hidden', label: t('common.hidden') },
-                  ]}
-                />
-                <SegmentedControl
-                  size="xs"
-                  value={frameDisplay}
-                  onChange={(value) => setFrameDisplay(value as 'solid' | 'ghost' | 'hidden')}
-                  data={[
-                    { value: 'solid', label: t('common.solid') },
-                    { value: 'ghost', label: t('common.ghost') },
-                    { value: 'hidden', label: t('common.hidden') },
-                  ]}
-                />
+                <Text className="section-title">{t('viewport.display')}</Text>
+                <ModelSection variant="plain" />
                 <Divider />
                 {(
                   [
@@ -213,28 +185,6 @@ export function ViewportToolbar() {
                     onChange={() => toggleShow(key)}
                   />
                 ))}
-                <Checkbox
-                  size="xs"
-                  label={t('model.showEdges')}
-                  checked={showEdges}
-                  onChange={(event) => setShowEdges(event.currentTarget.checked)}
-                />
-                <div>
-                  <Group justify="space-between">
-                    <Text size="xs">{t('model.opacity')}</Text>
-                    <Text size="xs" c="dimmed" className="mono">
-                      {Math.round(modelOpacity * 100)}%
-                    </Text>
-                  </Group>
-                  <Slider
-                    size="xs"
-                    min={0.1}
-                    max={1}
-                    step={0.01}
-                    value={modelOpacity}
-                    onChange={setModelOpacity}
-                  />
-                </div>
                 <div>
                   <Group justify="space-between">
                     <Text size="xs">{t('viewport.overlayOpacity')}</Text>
@@ -249,22 +199,6 @@ export function ViewportToolbar() {
                     step={0.01}
                     value={overlayOpacity}
                     onChange={setOverlayOpacity}
-                  />
-                </div>
-                <div>
-                  <Group justify="space-between">
-                    <Text size="xs">{t('model.explode')}</Text>
-                    <Text size="xs" c="dimmed" className="mono">
-                      {Math.round(explode * 100)}%
-                    </Text>
-                  </Group>
-                  <Slider
-                    size="xs"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={explode}
-                    onChange={setExplode}
                   />
                 </div>
                 <Divider />

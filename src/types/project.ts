@@ -37,6 +37,8 @@ export type SubpathKind = 'strip' | 'construction';
 
 export interface Subpath {
   id: string;
+  /** Optional user-facing name shown in the object tree. */
+  name?: string;
   nodes: PathNode[];
   closed: boolean;
   /** Phase of the cut grid for closed loops, mm from the subpath start. */

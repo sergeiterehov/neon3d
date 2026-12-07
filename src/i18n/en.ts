@@ -64,6 +64,7 @@ export const en = {
     openProject: 'Open project…',
     saveProject: 'Save project',
     export: 'Export…',
+    importSvg: 'Import SVG…',
     help: 'Help & shortcuts',
     language: 'Language',
     theme: 'Theme',
@@ -129,6 +130,9 @@ export const en = {
     paletteHint: 'Path and glow colours. Construction paths are not coloured.',
   },
   cut: {
+    item: 'Cut {{n}}',
+    settings: 'Cut settings',
+    disable: 'Disable cutting',
     title: 'Print cut',
     hint: 'The model is split by vertical planes; pieces are printed face-up.',
     enabled: 'Split the model',
@@ -243,6 +247,11 @@ export const en = {
   },
   path: {
     group: 'Group',
+    defaultName: 'Path',
+    fitAll: 'Fit all to area',
+    fitSelection: 'Fit selection to area',
+    nameLabel: 'Path name',
+    selectHint: 'Select a path in the tree on the left.',
     ungroup: 'Ungroup',
     duplicate: 'Duplicate',
     moveHint: 'Drag a path or group to move it · Shift constrains to an axis · arrow keys nudge',
@@ -336,6 +345,7 @@ export const en = {
     cutNearBend: 'Cut mark is close to a bend',
   },
   holes: {
+    item: 'Hole {{n}}',
     title: 'Wire holes',
     count: '{{count}} holes',
     empty: 'No holes in the current configuration',
@@ -430,6 +440,7 @@ export const en = {
     noPath: 'No path',
   },
   viewport: {
+    display: 'Display',
     cut: 'Cut line',
     arc: 'Arc',
     baseContour: 'Base contour',

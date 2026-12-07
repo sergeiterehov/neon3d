@@ -1,108 +1,124 @@
-import { useState, type ReactNode } from 'react';
-import { ScrollArea, Tabs, Tooltip } from '@mantine/core';
+import { useMemo, type ReactNode } from 'react';
+import { Badge, ScrollArea, Tabs, Tooltip } from '@mantine/core';
 import {
   IconBox,
+  IconBulb,
   IconCircleCheck,
-  IconFrame,
-  IconLayoutBoard,
-  IconPhoto,
-  IconPrinter,
+  IconRoute,
   IconRuler2,
+  IconScissors,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { ReferenceSection } from './sections/ReferenceSection';
 import { WorkAreaSection } from './sections/WorkAreaSection';
+import { ReferenceSection } from './sections/ReferenceSection';
 import { TapeSection } from './sections/TapeSection';
 import { BaseSection } from './sections/BaseSection';
 import { FrameSection } from './sections/FrameSection';
 import { CutSettingsSection } from './sections/CutSettingsSection';
-import { ModelSection } from './inspector/ModelSection';
+import { PathInspector } from './sections/PathInspector';
 import { ChecksSection } from './inspector/ChecksSection';
-
-interface RightTab {
-  value: string;
-  icon: ReactNode;
-  label: string;
-  content: ReactNode;
-}
+import { usePlanStore } from '../store/planStore';
+import { useModelStore } from '../store/modelStore';
+import { useProjectStore } from '../store/projectStore';
+import { useUIStore, type RightTab } from '../store/uiStore';
 
 export function RightPanel() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState('reference');
+  const tab = useUIStore((state) => state.rightTab);
+  const setTab = useUIStore((state) => state.setRightTab);
+  const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
+  const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
+  const plan = usePlanStore((state) => state.plan);
+  const workerWarnings = useModelStore((state) => state.warnings);
 
-  const tabs: RightTab[] = [
-    {
-      value: 'reference',
-      icon: <IconPhoto size={17} />,
-      label: t('sections.reference'),
-      content: <ReferenceSection variant="panel" />,
-    },
-    {
-      value: 'workArea',
-      icon: <IconRuler2 size={17} />,
-      label: t('sections.workArea'),
-      content: <WorkAreaSection variant="panel" />,
-    },
-    {
-      value: 'tape',
-      icon: <IconLayoutBoard size={17} />,
-      label: t('sections.tape'),
-      content: <TapeSection variant="panel" />,
-    },
-    {
-      value: 'base',
-      icon: <IconBox size={17} />,
-      label: t('sections.base'),
-      content: <BaseSection variant="panel" />,
-    },
-    {
-      value: 'frame',
-      icon: <IconFrame size={17} />,
-      label: t('sections.frame'),
-      content: <FrameSection variant="panel" />,
-    },
-    {
-      value: 'cut',
-      icon: <IconPrinter size={17} />,
-      label: t('cut.title'),
-      content: <CutSettingsSection variant="panel" />,
-    },
-    {
-      value: 'model',
-      icon: <IconBox size={17} />,
-      label: t('sections.model'),
-      content: <ModelSection variant="panel" />,
-    },
+  const warnings = useMemo(() => {
+    const all = [...(plan?.checks ?? []), ...workerWarnings];
+    const seen = new Set<string>();
+    const unique = [];
+    for (const warning of all) {
+      const key = `${warning.code}:${warning.message}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(warning);
+    }
+    return unique;
+  }, [plan?.checks, workerWarnings]);
+  const errors = warnings.filter((warning) => warning.severity === 'error').length;
+  const warns = warnings.filter((warning) => warning.severity === 'warning').length;
+
+  const hasPathSelection = selectedPathIds.length > 0 || selectedGroupIds.length > 0;
+
+  const tabs: { value: RightTab; icon: ReactNode; label: string; badge?: ReactNode }[] = [
+    { value: 'workArea', icon: <IconRuler2 size={17} />, label: t('sections.workArea') },
+    { value: 'tape', icon: <IconBulb size={17} />, label: t('sections.tape') },
+    { value: 'model', icon: <IconBox size={17} />, label: t('sections.model') },
+    { value: 'cut', icon: <IconScissors size={17} />, label: t('cut.title') },
+    ...(hasPathSelection
+      ? [{ value: 'path' as RightTab, icon: <IconRoute size={17} />, label: t('sections.path') }]
+      : []),
     {
       value: 'checks',
       icon: <IconCircleCheck size={17} />,
       label: t('sections.checks'),
-      content: <ChecksSection variant="panel" />,
+      badge:
+        errors > 0 ? (
+          <Badge size="xs" color="red" variant="filled" px={4}>
+            {errors}
+          </Badge>
+        ) : warns > 0 ? (
+          <Badge size="xs" color="orange" variant="filled" px={4}>
+            {warns}
+          </Badge>
+        ) : null,
     },
   ];
 
+  const safeTab: RightTab = tabs.some((item) => item.value === tab) ? tab : 'workArea';
+
   return (
     <Tabs
-      value={tab}
-      onChange={(value) => setTab(value ?? 'reference')}
+      value={safeTab}
+      onChange={(value) => value && setTab(value as RightTab)}
       keepMounted={false}
       style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
     >
       <Tabs.List grow>
         {tabs.map((item) => (
           <Tooltip key={item.value} label={item.label} withArrow position="bottom">
-            <Tabs.Tab value={item.value} aria-label={item.label} px={0}>
+            <Tabs.Tab value={item.value} aria-label={item.label} px={0} pos="relative">
               {item.icon}
+              {item.badge ? (
+                <span style={{ position: 'absolute', top: 3, right: 8 }}>{item.badge}</span>
+              ) : null}
             </Tabs.Tab>
           </Tooltip>
         ))}
       </Tabs.List>
       <ScrollArea className="panel-scroll" scrollbarSize={8} style={{ flex: 1 }}>
-        {tabs.map((item) => (
-          <Tabs.Panel key={item.value} value={item.value} p="sm">
-            {item.content}
-          </Tabs.Panel>
-        ))}
+        <Tabs.Panel value="workArea" p="sm">
+          <WorkAreaSection variant="panel" />
+          <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+            <ReferenceSection />
+          </div>
+        </Tabs.Panel>
+        <Tabs.Panel value="tape" p="sm">
+          <TapeSection variant="panel" />
+        </Tabs.Panel>
+        <Tabs.Panel value="model" p="sm">
+          <BaseSection />
+          <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+            <FrameSection />
+          </div>
+        </Tabs.Panel>
+        <Tabs.Panel value="cut" p="sm">
+          <CutSettingsSection variant="panel" />
+        </Tabs.Panel>
+        <Tabs.Panel value="path" p="sm">
+          <PathInspector variant="panel" />
+        </Tabs.Panel>
+        <Tabs.Panel value="checks" p="sm">
+          <ChecksSection variant="panel" />
+        </Tabs.Panel>
       </ScrollArea>
     </Tabs>
   );

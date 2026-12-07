@@ -1,4 +1,4 @@
-import { Group, SegmentedControl, Text } from '@mantine/core';
+import { Checkbox, Group, SegmentedControl, Text } from '@mantine/core';
 import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
@@ -12,6 +12,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
   const setPalette = useProjectStore((state) => state.setPalette);
+  const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
   const tape = doc.tape;
   const channelWidth =
     doc.base.channelWidthMode === 'auto'
@@ -106,6 +107,12 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
         </div>
       </Group>
       <PaletteEditor palette={paletteOf(doc)} onChange={setPalette} />
+      <Checkbox
+        size="xs"
+        label={t('path.autoSplit')}
+        checked={doc.stripAutoSplit}
+        onChange={(event) => setAutoSplit(event.currentTarget.checked)}
+      />
       <div>
         <Text size="xs" mb={4}>
           {t('tape.defaultHoleMode')}

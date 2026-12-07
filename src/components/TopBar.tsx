@@ -18,6 +18,7 @@ import {
 import { notifications } from '@mantine/notifications';
 import {
   IconArrowBackUp,
+  IconVectorBezier2,
   IconArrowForwardUp,
   IconChevronDown,
   IconDeviceDesktop,
@@ -125,6 +126,12 @@ export function TopBar() {
               onClick={() => fileInput.current?.click()}
             >
               {t('topbar.openProject')}
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconVectorBezier2 size={15} />}
+              onClick={() => openModal('import')}
+            >
+              {t('topbar.importSvg')}
             </Menu.Item>
             <Menu.Item leftSection={<IconDeviceFloppy size={15} />} onClick={saveProject}>
               {t('topbar.saveProject')}

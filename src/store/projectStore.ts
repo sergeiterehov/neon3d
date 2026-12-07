@@ -84,6 +84,7 @@ interface ProjectStore {
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   setPathColor: (id: string, color: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
+  renamePath: (id: string, name: string) => void;
   setPalette: (colors: string[]) => void;
   addArc: (center: Vec2, start: Vec2, end: Vec2, attachToId: string | null) => string | null;
   moveArcCenter: (subpathId: string, arcId: string, x: number, y: number, history?: boolean) => void;
@@ -98,6 +99,7 @@ interface ProjectStore {
   setHoleMode: (id: string, mode: Subpath['holeMode']) => void;
   setSubpaths: (subpaths: Subpath[], history?: boolean) => void;
   fitPathsToWorkArea: () => void;
+  fitSelectionToWorkArea: () => void;
   fitSubpathToPitch: (id: string, pitch: number) => boolean;
   applyMagnet: (id: string, index: number, pitch: number, tolerance: number) => boolean;
 }
@@ -293,6 +295,12 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (!target) return;
       if (color) target.color = color;
       else delete target.color;
+    });
+  },
+  renamePath: (id, name) => {
+    get().commit((draft) => {
+      const subpath = draft.subpaths.find((item) => item.id === id);
+      if (subpath) subpath.name = name.trim().slice(0, 60) || undefined;
     });
   },
   setPathKind: (id, kind) => {
@@ -733,6 +741,22 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const { doc } = get();
     const next = fitSubpathsToArea(doc.subpaths, doc.workArea.width, doc.workArea.height);
     get().setSubpaths(next);
+  },
+  fitSelectionToWorkArea: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = new Set(
+      effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds),
+    );
+    if (ids.size === 0) {
+      get().fitPathsToWorkArea();
+      return;
+    }
+    const chosen = doc.subpaths.filter((subpath) => ids.has(subpath.id));
+    const fitted = fitSubpathsToArea(chosen, doc.workArea.width, doc.workArea.height);
+    const byId = new Map(fitted.map((subpath) => [subpath.id, subpath]));
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths.map((subpath) => byId.get(subpath.id) ?? subpath);
+    });
   },
   fitSubpathToPitch: (id, pitch) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
