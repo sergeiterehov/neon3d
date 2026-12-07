@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActionIcon, Group, Paper, Stack, Text, ThemeIcon, Tooltip } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
 
-export type SectionVariant = 'card' | 'panel' | 'plain';
+export type SectionVariant = 'card' | 'panel' | 'sub' | 'plain';
 
 interface SectionCardProps {
   title: string;
@@ -10,7 +10,10 @@ interface SectionCardProps {
   actions?: ReactNode;
   description?: string;
   children: ReactNode;
-  /** card = bordered card, panel = bare tab content with a title, plain = content only. */
+  /**
+   * card = bare card inside a section, panel = tab content with a title,
+   * sub = subsection of a tab (subtitle only), plain = content only.
+   */
   variant?: SectionVariant;
 }
 
@@ -34,7 +37,7 @@ export function SectionCard({
             {icon}
           </ThemeIcon>
         ) : null}
-        <Text className="section-title">{title}</Text>
+        <Text className={variant === 'sub' ? 'section-subtitle' : 'section-title'}>{title}</Text>
         {description ? (
           <Tooltip label={description} withArrow multiline maw={260} position="bottom-start">
             <ActionIcon size="xs" variant="subtle" color="gray" aria-label={description}>
@@ -48,7 +51,7 @@ export function SectionCard({
   );
 
   const body = <Stack gap="xs">{children}</Stack>;
-  if (variant === 'panel') {
+  if (variant === 'panel' || variant === 'sub') {
     return (
       <Stack gap="sm">
         {header}

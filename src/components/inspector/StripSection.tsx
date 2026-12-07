@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react';
 import {
+  ActionIcon,
   Badge,
   Button,
-  Checkbox,
   Group,
   NumberInput,
   Paper,
@@ -10,6 +10,7 @@ import {
   Slider,
   Stack,
   Text,
+  Tooltip,
 } from '@mantine/core';
 import { IconCut, IconMagnet, IconRulerMeasure } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
@@ -77,15 +78,18 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
       icon={<IconRulerMeasure size={13} />}
       description={t('tape.hint')}
       actions={
-        <Group gap={6} wrap="nowrap">
-          <IconMagnet size={14} opacity={0.7} />
-          <Checkbox
-            size="xs"
-            label={t('viewport.magnet')}
-            checked={magnet}
-            onChange={(event) => setMagnet(event.currentTarget.checked)}
-          />
-        </Group>
+        <Tooltip label={t('viewport.magnet')} withArrow>
+          <ActionIcon
+            size="sm"
+            variant={magnet ? 'light' : 'subtle'}
+            color={magnet ? 'teal' : 'gray'}
+            aria-label={t('viewport.magnet')}
+            aria-pressed={magnet}
+            onClick={() => setMagnet(!magnet)}
+          >
+            <IconMagnet size={14} />
+          </ActionIcon>
+        </Tooltip>
       }
     >
       <Group grow gap="xs">

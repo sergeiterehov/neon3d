@@ -24,20 +24,17 @@ export function FrameSection({ variant }: { variant?: SectionVariant } = {}) {
       title={t('sections.frame')}
       icon={<IconBorderAll size={13} />}
       description={t('frame.separateHint')}
-      actions={
-        <Checkbox
-          size="xs"
-          label={t('frame.enabled')}
-          checked={frame.enabled}
-          onChange={(event) =>
-            commit((draft) => {
-              draft.frame.enabled = event.currentTarget.checked;
-            })
-          }
-          aria-label={t('frame.enabled')}
-        />
-      }
     >
+      <Checkbox
+        size="xs"
+        label={t('frame.enabled')}
+        checked={frame.enabled}
+        onChange={(event) =>
+          commit((draft) => {
+            draft.frame.enabled = event.currentTarget.checked;
+          })
+        }
+      />
       <Group grow gap="xs">
         <NumberField
           label={t('frame.thickness')}

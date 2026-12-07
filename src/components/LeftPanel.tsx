@@ -1,11 +1,8 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
-  ActionIcon,
-  Badge,
   Menu,
   ScrollArea,
   Text,
-  Tooltip,
   Tree,
   getTreeExpandedState,
   useTree,
@@ -15,21 +12,22 @@ import {
   IconArrowBackUp,
   IconCircleDot,
   IconCopy,
-  IconDots,
   IconFolder,
   IconFolderPlus,
   IconLink,
-  IconRoute,
+  IconPolygon,
   IconScissors,
   IconStack2,
   IconTrash,
   IconUnlink,
+  IconVectorSpline,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
+import { effectivePathColor } from '../path/colors';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork } from '../geometry/cuts';
 import { notifications } from '@mantine/notifications';
 
@@ -42,7 +40,6 @@ export function LeftPanel() {
   const doc = useProjectStore((state) => state.doc);
   const plan = usePlanStore((state) => state.plan);
   const selectPath = useProjectStore((state) => state.selectPath);
-  const selectGroup = useProjectStore((state) => state.selectGroup);
   const clearSelection = useProjectStore((state) => state.clearSelection);
   const deleteSelection = useProjectStore((state) => state.deleteSelection);
   const duplicateSelection = useProjectStore((state) => state.duplicateSelection);
@@ -108,7 +105,7 @@ export function LeftPanel() {
         label: t('sections.holes'),
         children: (plan?.holes ?? []).map((hole, index) => ({
           value: `hole:${index}`,
-          label: `${t('holes.item', { n: index + 1 })} · ${pathName(hole.subpathId)}`,
+          label: `${index + 1} · ${pathName(hole.subpathId)}`,
         })),
       },
       {
@@ -127,42 +124,42 @@ export function LeftPanel() {
     multiple: true,
     initialExpandedState: getTreeExpandedState(data, '*'),
     selectedState: selectedValues,
-    onSelectedStateChange: (values) => {
-      const current = useProjectStore.getState();
-      const isPath = (value: string) => value.startsWith('path:');
-      const isGroup = (value: string) => value.startsWith('group:');
-      const added = [...values].reverse().find((value) => !selectedValues.includes(value));
-      if (!added) {
-        current.selectPaths(values.filter(isPath).map((value) => value.slice(5)));
-        for (const value of values.filter(isGroup)) current.selectGroup(value.slice(6), true);
-        return;
-      }
-      if (added.startsWith('cut:')) {
-        current.clearSelection();
-        setSelectedCut(added.slice(4));
-        setRightTab('cut');
-        return;
-      }
-      if (added.startsWith('hole:')) {
-        const hole = plan?.holes[Number(added.slice(5))];
-        if (hole) {
-          current.selectPath(hole.subpathId);
-          setSelectedCut(null);
-          setRightTab('path');
-        }
-        return;
-      }
-      if (added === ROOT_PATHS || added === ROOT_HOLES || added === ROOT_CUTS) {
-        tree.setSelectedState(selectedValues);
-        return;
-      }
+  });
+
+  const handleNodeClick = (value: string, additive: boolean) => {
+    const current = useProjectStore.getState();
+    if (value === ROOT_PATHS || value === ROOT_HOLES || value === ROOT_CUTS ||
+        value.startsWith('group:')) {
+      tree.toggleExpanded(value);
+    }
+    if (value.startsWith('cut:')) {
       current.clearSelection();
-      current.selectPaths(values.filter(isPath).map((value) => value.slice(5)));
-      for (const value of values.filter(isGroup)) current.selectGroup(value.slice(6), true);
+      setSelectedCut(value.slice(4));
+      setRightTab('cut');
+      return;
+    }
+    if (value.startsWith('hole:')) {
+      const hole = plan?.holes[Number(value.slice(5))];
+      if (hole) {
+        current.selectPath(hole.subpathId, additive);
+        setSelectedCut(null);
+        setRightTab('path');
+      }
+      return;
+    }
+    if (value.startsWith('group:')) {
+      current.selectGroup(value.slice(6), additive);
       setSelectedCut(null);
       setRightTab('path');
-    },
-  });
+      return;
+    }
+    if (value.startsWith('path:')) {
+      current.selectPath(value.slice(5), additive);
+      setSelectedCut(null);
+      setRightTab('path');
+      return;
+    }
+  };
 
   const autoCut = () => {
     const baseFaces = plan?.baseFaces ?? [];
@@ -184,12 +181,6 @@ export function LeftPanel() {
     setSelectedCut(null);
     if (!doc.cut.enabled) setCutEnabled(true);
     notifications.show({ message: t('cut.autoDone', { count: lines.length }), color: 'teal' });
-  };
-
-  const selectNode = (value: string) => {
-    if (value.startsWith('path:')) selectPath(value.slice(5));
-    else if (value.startsWith('group:')) selectGroup(value.slice(6));
-    else if (value.startsWith('cut:')) setSelectedCut(value.slice(4));
   };
 
   const menuItems = (value: string): ReactNode => {
@@ -357,9 +348,9 @@ export function LeftPanel() {
         <Tree
           data={data}
           tree={tree}
-          selectOnClick
           withLines
           levelOffset="md"
+          selectOnClick={false}
           renderNode={({ node, elementProps }) => {
             const value = node.value;
             const subpath = value.startsWith('path:')
@@ -367,6 +358,16 @@ export function LeftPanel() {
               : undefined;
             const cut = value.startsWith('cut:')
               ? doc.cut.cuts.find((item) => item.id === value.slice(4))
+              : undefined;
+            const index = subpath
+              ? doc.subpaths.findIndex((item) => item.id === subpath.id)
+              : -1;
+            const tint = subpath
+              ? subpath.cloneOf
+                ? '#b197fc'
+                : subpath.kind === 'construction'
+                  ? 'var(--mantine-color-dimmed)'
+                  : effectivePathColor(doc, subpath, index)
               : undefined;
             const icon =
               value === ROOT_PATHS || value.startsWith('group:') ? (
@@ -376,9 +377,9 @@ export function LeftPanel() {
               ) : value === ROOT_CUTS || value.startsWith('cut:') ? (
                 <IconScissors size={14} />
               ) : subpath?.closed ? (
-                <IconCircleDot size={14} />
+                <IconPolygon size={14} />
               ) : (
-                <IconRoute size={14} />
+                <IconVectorSpline size={14} />
               );
             const warning =
               cut && doc.cut.enabled && cut.joint.kind !== 'frame-bridge'
@@ -388,47 +389,33 @@ export function LeftPanel() {
               <div
                 {...elementProps}
                 style={{ ...elementProps.style, position: 'relative', width: '100%' }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  handleNodeClick(
+                    value,
+                    event.metaKey || event.ctrlKey || event.shiftKey,
+                  );
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  selectNode(value);
                   setMenuValue(value);
                 }}
               >
                 <div className={`tree-row${elementProps['data-selected'] ? ' is-selected' : ''}`}>
-                  <span className="tree-row-icon">{icon}</span>
-                  <span className="tree-row-label">{node.label}</span>
-                  {subpath?.cloneOf ? (
-                    <Tooltip label={t('path.cloneHint')} withArrow>
-                      <IconLink size={12} />
-                    </Tooltip>
-                  ) : null}
-                  {subpath?.kind === 'construction' ? (
-                    <Badge size="xs" variant="light" color="gray">
-                      {t('path.construction')}
-                    </Badge>
-                  ) : null}
+                  <span className="tree-row-icon" style={tint ? { color: tint } : undefined}>
+                    {icon}
+                  </span>
+                  <span className="tree-row-label" style={tint ? { color: tint } : undefined}>
+                    {node.label}
+                  </span>
                   {warning ? (
-                    <Badge size="xs" variant="light" color="orange">
-                      !
-                    </Badge>
+                    <span className="tree-row-warning">!</span>
                   ) : null}
                   {cut ? (
                     <Text size="xs" c="dimmed" className="mono">
                       {Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI)}°
                     </Text>
                   ) : null}
-                  <ActionIcon
-                    size="xs"
-                    variant="subtle"
-                    className="tree-row-menu"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      selectNode(value);
-                      setMenuValue(value);
-                    }}
-                  >
-                    <IconDots size={13} />
-                  </ActionIcon>
                 </div>
                 <Menu
                   opened={menuValue === value}

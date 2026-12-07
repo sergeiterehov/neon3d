@@ -97,17 +97,17 @@ export function RightPanel() {
       <ScrollArea className="panel-scroll" scrollbarSize={8} style={{ flex: 1 }}>
         <Tabs.Panel value="workArea" p="sm">
           <WorkAreaSection variant="panel" />
-          <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
-            <ReferenceSection />
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <ReferenceSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="tape" p="sm">
           <TapeSection variant="panel" />
         </Tabs.Panel>
         <Tabs.Panel value="model" p="sm">
-          <BaseSection />
-          <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
-            <FrameSection />
+          <BaseSection variant="panel" />
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <FrameSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="cut" p="sm">

@@ -102,6 +102,11 @@ textarea {
   overflow-x: hidden;
 }
 
+.section-subtitle {
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .section-title {
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -301,4 +306,29 @@ textarea {
 
 .mantine-Tree-label {
   padding-block: 1px;
+}
+
+/* Inputs: flat surfaces, border only on keyboard focus */
+.mantine-Input-input {
+  --input-bg: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7));
+  --input-bd: transparent;
+  --input-bd-focus: transparent;
+  background: var(--input-bg);
+  border-color: transparent;
+}
+
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within,
+.mantine-Input-wrapper:focus-within .mantine-Input-input {
+  box-shadow: inset 0 0 0 1px var(--mantine-color-teal-6);
+}
+
+.mantine-Input-input::placeholder {
+  color: color-mix(in srgb, var(--mantine-color-dimmed) 80%, transparent);
+}
+
+.mantine-NumberInput-control {
+  border-left-color: transparent;
+  border-top-color: transparent;
+  border-bottom-color: transparent;
 }
