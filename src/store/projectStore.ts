@@ -4,6 +4,7 @@ import type {
   CutJointSettings,
   CutLine,
   CutSeamSettings,
+  NodeKind,
   PathArc,
   PathGroup,
   ProjectDoc,
@@ -17,12 +18,14 @@ import {
   fitSubpathsToArea,
   insertNodeAtPoint,
   makeCorner,
+  makeFillet,
   makeSmooth,
   reverseSubpath,
   scaleSubpathToLength,
   setNodeHandle,
   setNodePosition,
   setSubpathClosed,
+  splitSubpathAtNode,
   translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
@@ -107,7 +110,10 @@ interface ProjectStore {
   setNodeHandle: (id: string, index: number, which: 'in' | 'out', x: number, y: number) => void;
   deleteNodeAt: (id: string, index: number) => void;
   insertNodeAt: (id: string, x: number, y: number) => void;
-  setNodeSmooth: (id: string, index: number, smooth: boolean) => void;
+  setNodeKind: (id: string, index: number, kind: NodeKind) => void;
+  setNodeFillet: (id: string, index: number, radius: number, history?: boolean) => void;
+  /** Break the path at a node: two paths for open, one open path for a loop. */
+  splitAtNode: (id: string, index: number) => void;
   toggleClosed: (id: string) => void;
   reverse: (id: string) => void;
   setSeamOffset: (id: string, value: number, history?: boolean) => void;
@@ -612,7 +618,13 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         direction,
         radius,
       };
-      const mergedLast = { ...last, id: attachId, out: nodes[0].out, smooth: true };
+      const mergedLast = {
+        ...last,
+        id: attachId,
+        out: nodes[0].out,
+        smooth: true,
+        kind: 'smooth' as const,
+      };
       get().commit((draft) => {
         const subpath = draft.subpaths.find((item) => item.id === target.id);
         if (!subpath) return;
@@ -749,12 +761,48 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     });
     set({ selection: { subpathId: id, nodeIndex: result.index } });
   },
-  setNodeSmooth: (id, index, smooth) => {
+  setNodeKind: (id, index, kind) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
-    const next = smooth ? makeSmooth(subpath, index) : makeCorner(subpath, index);
+    if (!subpath || subpath.cloneOf) return;
+    const next =
+      kind === 'smooth'
+        ? makeSmooth(subpath, index)
+        : kind === 'fillet'
+          ? makeFillet(subpath, index)
+          : makeCorner(subpath, index);
     get().commit((draft) => {
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
+    });
+  },
+  setNodeFillet: (id, index, radius, history = true) => {
+    const subpath = get().doc.subpaths.find((sp) => sp.id === id);
+    if (!subpath || subpath.cloneOf) return;
+    const next = makeFillet(subpath, index, radius);
+    get().mutate(
+      (draft) => {
+        draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
+      },
+      history,
+    );
+  },
+  splitAtNode: (id, index) => {
+    const subpath = get().doc.subpaths.find((sp) => sp.id === id);
+    if (!subpath || subpath.cloneOf) return;
+    const parts = splitSubpathAtNode(subpath, index);
+    if (parts.length === 1 && parts[0] === subpath) return;
+    const replacement = new Map(parts.map((part) => [part.id, part]));
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths.flatMap((sp) => {
+        if (sp.id !== id) return [sp];
+        return parts.map((part) => (part.id === sp.id ? part : replacement.get(part.id) ?? part));
+      });
+    });
+    const created = parts.filter((part) => part.id !== id);
+    set({
+      selection: null,
+      activeSubpathId: created[0]?.id ?? parts[0]?.id ?? id,
+      selectedPathIds: parts.map((part) => part.id),
+      selectedGroupIds: [],
     });
   },
   toggleClosed: (id) => {

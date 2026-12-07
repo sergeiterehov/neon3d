@@ -61,6 +61,7 @@ export function arcNodesFromCenter({
       in: { x: point.x - tangent.x * handle, y: point.y - tangent.y * handle },
       out: { x: point.x + tangent.x * handle, y: point.y + tangent.y * handle },
       smooth: true,
+      kind: 'smooth',
     });
   }
   nodes[0] = { ...nodes[0], in: undefined };

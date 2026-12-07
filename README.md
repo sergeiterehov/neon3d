@@ -22,6 +22,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   an outer offset).
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
+- **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
+  configurable radius is generated between the two neighbouring segments while the editor keeps
+  a single point) or a *curve* (tangent Bézier handles). Switching kinds never leaves stray
+  handles behind; “Split” at a node turns one curve into two (a closed loop becomes one open
+  curve that starts and ends at that node).
 - **Arcs:** the “Arc” tool takes three clicks — centre → start → end. The arc is stored
   parametrically (centre and ends), approximated with cubic segments and stays circular: drag
   the centre to move the whole arc, drag the start to change the radius, drag the end to change

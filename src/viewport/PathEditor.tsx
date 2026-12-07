@@ -416,6 +416,7 @@ export function PathEditor() {
             targetNode.out = { x: targetNode.x + ddx, y: targetNode.y + ddy };
             targetNode.in = { x: targetNode.x - ddx, y: targetNode.y - ddy };
             targetNode.smooth = true;
+            targetNode.kind = 'smooth';
           });
         }
         return;

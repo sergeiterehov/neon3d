@@ -33,6 +33,8 @@ function weldNode(a: PathNode, b: PathNode): PathNode {
     in: a.in ? { ...a.in } : undefined,
     out: b.out ? { ...b.out } : undefined,
     smooth: false,
+    kind: 'corner',
+    fillet: undefined,
   };
 }
 
@@ -98,7 +100,9 @@ export function joinSubpaths(input: Subpath[]): Subpath | null {
       const a = part.nodes[part.nodes.length - 1];
       const b = chain.nodes[0];
       if (dist(a, b) < WELD_EPS) {
-        part.arcs = remapArcNodeIds(part.arcs, a.id as string, b.id as string);
+        // The merged node keeps the id of the part's end, so chain arcs that
+        // referenced the chain start have to follow it.
+        chain.arcs = remapArcNodeIds(chain.arcs, b.id as string, a.id as string);
         const merged = weldNode(a, b);
         chain.nodes = [...part.nodes.slice(0, -1), merged, ...chain.nodes.slice(1)];
       } else {
@@ -109,6 +113,6 @@ export function joinSubpaths(input: Subpath[]): Subpath | null {
     if (part.arcs?.length) chain.arcs = [...(chain.arcs ?? []), ...part.arcs];
   }
 
-  // Joining reshapes the nodes, so parametric arcs degrade into splines.
-  return { ...chain, closed: false, arcs: undefined };
+  // Node ids are preserved, so parametric arcs stay valid after the join.
+  return { ...chain, closed: false, arcs: chain.arcs?.length ? chain.arcs : undefined };
 }

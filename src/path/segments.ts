@@ -135,7 +135,7 @@ function flattenCubic(
   flattenCubic(right, mid, t1, tolerance, depth + 1, out);
 }
 
-export function flattenSubpath(subpath: Subpath, tolerance = 0.02): Flattened {
+function flattenCore(subpath: Subpath, tolerance: number): Flattened {
   const nodes = subpath.nodes;
   if (nodes.length === 0) return { points: [], nodeLengths: [], length: 0 };
   const points: DetailedPoint[] = [{ x: nodes[0].x, y: nodes[0].y, seg: -1, t: 0 }];
@@ -166,6 +166,228 @@ export function flattenSubpath(subpath: Subpath, tolerance = 0.02): Flattened {
     }
   }
   return { points, nodeLengths, length };
+}
+
+/** A corner replaced by a tangent arc between its two neighbouring segments. */
+export interface FilletArc {
+  index: number;
+  /** Distance from the corner to each tangent point. */
+  trim: number;
+  radius: number;
+  center: Vec2;
+  /** Tangent point on the incoming segment. */
+  from: Vec2;
+  /** Tangent point on the outgoing segment. */
+  to: Vec2;
+  startAngle: number;
+  sweep: number;
+}
+
+function segmentTangent(seg: Segment, at: 0 | 1): Vec2 | null {
+  if (seg.isLine) {
+    const dx = seg.b.x - seg.a.x;
+    const dy = seg.b.y - seg.a.y;
+    const len = Math.hypot(dx, dy);
+    return len < EPS ? null : { x: dx / len, y: dy / len };
+  }
+  const t = at === 0 ? 0.001 : 0.999;
+  const before = cubicAt(seg, Math.max(0, t - 0.001));
+  const after = cubicAt(seg, Math.min(1, t + 0.001));
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const len = Math.hypot(dx, dy);
+  if (len < EPS) return null;
+  return { x: dx / len, y: dy / len };
+}
+
+/**
+ * Collect the fillets of a subpath. Each entry trims `trim` mm off both adjacent
+ * segments and joins them with a circular arc of `radius` tangent to both.
+ */
+export function filletArcs(
+  subpath: Subpath,
+  nodeLengths: number[],
+  total: number,
+): FilletArc[] {
+  const nodes = subpath.nodes;
+  const n = nodes.length;
+  if (n < 3) return [];
+  const segs = segmentsOf(subpath);
+  if (!segs.length) return [];
+  const lengthAt = (index: number): number =>
+    index >= 0 && index < nodeLengths.length ? nodeLengths[index] : total;
+  const result: FilletArc[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const node = nodes[i];
+    if (node.kind !== 'fillet') continue;
+    if (!subpath.closed && (i === 0 || i === n - 1)) continue;
+    const radius = node.fillet ?? 0;
+    if (!(radius > 0)) continue;
+    const prevSeg = segs[(i - 1 + n) % n];
+    const nextSeg = segs[i % n];
+    if (!prevSeg || !nextSeg) continue;
+    const tin = segmentTangent(prevSeg, 1);
+    const tout = segmentTangent(nextSeg, 0);
+    if (!tin || !tout) continue;
+    const din = { x: -tin.x, y: -tin.y };
+    const dout = tout;
+    const dot = Math.max(-1, Math.min(1, din.x * dout.x + din.y * dout.y));
+    const angle = Math.acos(dot);
+    // Straight or folded back corners cannot take a tangent arc.
+    if (angle < 0.02 || angle > Math.PI - 0.02) continue;
+    const prevLen = i === 0 ? total - lengthAt(n - 1) : lengthAt(i) - lengthAt(i - 1);
+    const nextLen = i === n - 1 ? total - lengthAt(n - 1) : lengthAt(i + 1) - lengthAt(i);
+    const limit = 0.45 * Math.min(prevLen, nextLen);
+    if (!(limit > EPS)) continue;
+    const wanted = radius / Math.tan(angle / 2);
+    const trim = Math.min(wanted, limit);
+    if (!(trim > EPS)) continue;
+    const effective = trim * Math.tan(angle / 2);
+    const bisector = { x: din.x + dout.x, y: din.y + dout.y };
+    const bisectorLen = Math.hypot(bisector.x, bisector.y);
+    if (bisectorLen < EPS) continue;
+    const center = {
+      x: node.x + (bisector.x / bisectorLen) * (effective / Math.sin(angle / 2)),
+      y: node.y + (bisector.y / bisectorLen) * (effective / Math.sin(angle / 2)),
+    };
+    const from = { x: node.x + din.x * trim, y: node.y + din.y * trim };
+    const to = { x: node.x + dout.x * trim, y: node.y + dout.y * trim };
+    const startAngle = Math.atan2(from.y - center.y, from.x - center.x);
+    const endAngle = Math.atan2(to.y - center.y, to.x - center.x);
+    let sweep = endAngle - startAngle;
+    while (sweep > Math.PI) sweep -= Math.PI * 2;
+    while (sweep < -Math.PI) sweep += Math.PI * 2;
+    result.push({ index: i, trim, radius: effective, center, from, to, startAngle, sweep });
+  }
+  return result;
+}
+
+function arcPoints(arc: FilletArc): DetailedPoint[] {
+  const steps = Math.max(2, Math.ceil(Math.abs(arc.sweep) / 0.12));
+  const points: DetailedPoint[] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = arc.startAngle + (arc.sweep * step) / steps;
+    points.push({
+      x: arc.center.x + Math.cos(angle) * arc.radius,
+      y: arc.center.y + Math.sin(angle) * arc.radius,
+      seg: -1,
+      t: 0,
+    });
+  }
+  return points;
+}
+
+interface LengthTable {
+  lengths: number[];
+  total: number;
+}
+
+function lengthTable(points: DetailedPoint[]): LengthTable {
+  const lengths: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    lengths.push(total);
+  }
+  return { lengths, total };
+}
+
+function basePointAt(
+  points: DetailedPoint[],
+  table: LengthTable,
+  distance: number,
+): DetailedPoint {
+  const target = Math.max(0, Math.min(distance, table.total));
+  let index = 1;
+  while (index < points.length - 1 && table.lengths[index] < target) index += 1;
+  const a = points[index - 1];
+  const b = points[index];
+  const span = table.lengths[index] - table.lengths[index - 1];
+  const t = span < EPS ? 0 : (target - table.lengths[index - 1]) / span;
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    seg: t >= 0.999 ? b.seg : a.seg,
+    t: a.t + (b.t - a.t) * t,
+  };
+}
+
+/** Append the part of the base polyline between two arc lengths. */
+function emitRange(
+  out: DetailedPoint[],
+  points: DetailedPoint[],
+  table: LengthTable,
+  fromLength: number,
+  toLength: number,
+  includeFirst: boolean,
+): void {
+  if (toLength < fromLength) return;
+  const first = basePointAt(points, table, fromLength);
+  if (!includeFirst) out.push(first);
+  for (let i = 0; i < points.length; i += 1) {
+    const at = table.lengths[i];
+    if (at > fromLength + EPS && at < toLength - EPS) out.push(points[i]);
+  }
+  out.push(basePointAt(points, table, toLength));
+}
+
+function spliceFillets(
+  subpath: Subpath,
+  base: Flattened,
+  arcs: FilletArc[],
+): Flattened {
+  const n = subpath.nodes.length;
+  const byIndex = new Map(arcs.map((arc) => [arc.index, arc]));
+  const table = lengthTable(base.points);
+  const lengthAt = (index: number): number =>
+    index >= 0 && index < base.nodeLengths.length ? base.nodeLengths[index] : table.total;
+  const out: DetailedPoint[] = [];
+  const boundary = new Array<number>(n).fill(0);
+  const first = byIndex.get(0);
+  const startLength = subpath.closed && first ? lengthAt(0) + first.trim : lengthAt(0);
+  emitRange(out, base.points, table, startLength, startLength, true);
+  let position = startLength;
+  const endLength = subpath.closed && first ? table.total - first.trim : table.total;
+  for (let i = 1; i < n; i += 1) {
+    const arc = byIndex.get(i);
+    if (!arc) {
+      emitRange(out, base.points, table, position, lengthAt(i), false);
+      boundary[i] = out.length - 1;
+      position = lengthAt(i);
+      continue;
+    }
+    emitRange(out, base.points, table, position, lengthAt(i) - arc.trim, false);
+    const points = arcPoints(arc);
+    const startIndex = out.length;
+    out.push(...points);
+    boundary[i] = startIndex + Math.floor(points.length / 2);
+    position = lengthAt(i) + arc.trim;
+  }
+  emitRange(out, base.points, table, position, endLength, false);
+  if (subpath.closed) {
+    if (first) {
+      const points = arcPoints(first);
+      const startIndex = out.length;
+      out.push(...points);
+      boundary[0] = startIndex + Math.floor(points.length / 2);
+    } else {
+      boundary[0] = 0;
+    }
+  } else {
+    boundary[0] = 0;
+  }
+
+  const final = lengthTable(out);
+  const nodeLengths = boundary.map((index) => final.lengths[Math.max(0, Math.min(index, final.lengths.length - 1))]);
+  return { points: out, nodeLengths, length: final.total };
+}
+
+export function flattenSubpath(subpath: Subpath, tolerance = 0.02): Flattened {
+  const base = flattenCore(subpath, tolerance);
+  if (subpath.nodes.length < 3) return base;
+  const arcs = filletArcs(subpath, base.nodeLengths, base.length);
+  if (!arcs.length) return base;
+  return spliceFillets(subpath, base, arcs);
 }
 
 export interface PointAtLength {

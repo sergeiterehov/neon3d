@@ -4,6 +4,14 @@ export interface Vec2 {
 }
 
 /**
+ * Corner — sharp, straight segments, no handles.
+ * Fillet — sharp join replaced under the hood by a tangent arc of `fillet` radius;
+ * the editor still shows a single point.
+ * Smooth — tangent handles, the segment bends through the node.
+ */
+export type NodeKind = 'corner' | 'fillet' | 'smooth';
+
+/**
  * Node of a subpath. Handles are absolute coordinates. A segment between two
  * nodes is a cubic Bezier that uses the outgoing handle of the first node and
  * the incoming handle of the second one. Missing handles mean a straight line.
@@ -13,7 +21,11 @@ export interface PathNode extends Vec2 {
   id?: string;
   in?: Vec2;
   out?: Vec2;
+  /** Legacy flag, mirrors `kind === 'smooth'`. */
   smooth?: boolean;
+  kind?: NodeKind;
+  /** Fillet radius in mm, used when `kind === 'fillet'`. */
+  fillet?: number;
 }
 
 /**

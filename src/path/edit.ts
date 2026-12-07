@@ -1,4 +1,4 @@
-import type { PathNode, Subpath, Vec2 } from '../types/project';
+import type { NodeKind, PathArc, PathNode, Subpath, Vec2 } from '../types/project';
 import {
   dropArcsOnDelete,
   dropArcsOnSplit,
@@ -6,6 +6,7 @@ import {
   reverseArcs,
   syncArcsAfterNodeMove,
 } from './arc';
+import { makeId } from '../lib/id';
 import {
   boundsOfSubpaths,
   dist,
@@ -48,6 +49,8 @@ export function setNodeHandle(
     else next.out = undefined;
   } else {
     next[which] = { x: point.x, y: point.y };
+    next.kind = 'smooth';
+    next.fillet = undefined;
     if (next.smooth) {
       const other = which === 'in' ? 'out' : 'in';
       const mirrored = { x: node.x * 2 - point.x, y: node.y * 2 - point.y };
@@ -60,19 +63,65 @@ export function setNodeHandle(
   return syncArcsAfterNodeMove({ ...subpath, nodes }, node.id, index);
 }
 
-export function makeCorner(subpath: Subpath, index: number): Subpath {
+export function nodeKind(node: PathNode): NodeKind {
+  if (node.kind) return node.kind;
+  return node.smooth || node.in || node.out ? 'smooth' : 'corner';
+}
+
+function withoutArcsAt(subpath: Subpath, index: number): Subpath {
+  if (!subpath.arcs?.length) return subpath;
+  const keep = subpath.arcs.filter((arc) => {
+    const start = subpath.nodes.findIndex((node) => node.id === arc.startNodeId);
+    const end = subpath.nodes.findIndex((node) => node.id === arc.endNodeId);
+    return start < 0 || end < 0 || index < start || index > end;
+  });
+  return { ...subpath, arcs: keep.length ? keep : undefined };
+}
+
+export function makeCorner(input: Subpath, index: number): Subpath {
+  const subpath = withoutArcsAt(input, index);
   const nodes = subpath.nodes.slice();
   const node = nodes[index];
   if (!node) return subpath;
-  nodes[index] = { ...node, smooth: false };
+  nodes[index] = {
+    ...node,
+    kind: 'corner',
+    smooth: false,
+    fillet: undefined,
+    in: undefined,
+    out: undefined,
+  };
   return { ...subpath, nodes };
 }
 
-export function makeSmooth(subpath: Subpath, index: number): Subpath {
+/** Sharp corner replaced by a tangent arc of the given radius. */
+export function makeFillet(input: Subpath, index: number, radius?: number): Subpath {
+  const subpath = withoutArcsAt(input, index);
   const nodes = subpath.nodes.slice();
   const node = nodes[index];
   if (!node) return subpath;
-  const next: PathNode = { ...node, smooth: true };
+  const n = nodes.length;
+  const prev = nodes[(index - 1 + n) % n] ?? node;
+  const next = nodes[(index + 1) % n] ?? node;
+  const room = Math.min(dist(node, prev), dist(node, next));
+  const fallback = Math.max(1, Math.min(100, room * 0.25 || 10));
+  nodes[index] = {
+    ...node,
+    kind: 'fillet',
+    smooth: false,
+    in: undefined,
+    out: undefined,
+    fillet: Math.max(0.1, radius ?? node.fillet ?? fallback),
+  };
+  return { ...subpath, nodes };
+}
+
+export function makeSmooth(input: Subpath, index: number): Subpath {
+  const subpath = withoutArcsAt(input, index);
+  const nodes = subpath.nodes.slice();
+  const node = nodes[index];
+  if (!node) return subpath;
+  const next: PathNode = { ...node, smooth: true, kind: 'smooth', fillet: undefined };
   if (next.in && !next.out) {
     next.out = { x: node.x * 2 - next.in.x, y: node.y * 2 - next.in.y };
   } else if (next.out && !next.in) {
@@ -112,6 +161,7 @@ export function splitSegment(subpath: Subpath, segmentIndex: number, t: number):
     in: seg.isLine ? undefined : { x: split.right.c1.x, y: split.right.c1.y },
     out: seg.isLine ? undefined : { x: split.left.c2.x, y: split.left.c2.y },
     smooth: !seg.isLine,
+    kind: seg.isLine ? 'corner' : 'smooth',
   };
   nodes[seg.index] = a;
   nodes[seg.nextIndex] = b;
@@ -132,6 +182,74 @@ export function insertNodeAtPoint(subpath: Subpath, point: Vec2): { subpath: Sub
     (node) => Math.abs(node.x - nearest.point.x) < 1e-6 && Math.abs(node.y - nearest.point.y) < 1e-6,
   );
   return { subpath: next, index: inserted >= 0 ? inserted : 0 };
+}
+
+function copyNode(node: PathNode): PathNode {
+  return {
+    ...node,
+    in: node.in ? { ...node.in } : undefined,
+    out: node.out ? { ...node.out } : undefined,
+  };
+}
+
+/** Keep only the parametric arcs fully inside the given node list. */
+function arcsWithin(arcs: PathArc[] | undefined, nodes: PathNode[]): PathArc[] | undefined {
+  if (!arcs?.length) return undefined;
+  const kept = arcs.filter((arc) => {
+    const start = nodes.findIndex((node) => node.id === arc.startNodeId);
+    const end = nodes.findIndex((node) => node.id === arc.endNodeId);
+    return start >= 0 && end > start;
+  });
+  return kept.length ? kept.map((arc) => ({ ...arc, center: { ...arc.center } })) : undefined;
+}
+
+/**
+ * Break a path at one node. An open path becomes two paths that share the node,
+ * a closed loop becomes one open path starting and ending at that node.
+ */
+export function splitSubpathAtNode(subpath: Subpath, index: number): Subpath[] {
+  const nodes = subpath.nodes;
+  const n = nodes.length;
+  if (n < 3 || index < 0 || index >= n) return [subpath];
+
+  if (!subpath.closed) {
+    if (index === 0 || index === n - 1) return [subpath];
+    const head = nodes.slice(0, index + 1).map(copyNode);
+    const tail = nodes.slice(index).map(copyNode);
+    return [
+      {
+        ...subpath,
+        nodes: head,
+        closed: false,
+        arcs: arcsWithin(subpath.arcs, head),
+      },
+      {
+        ...subpath,
+        id: makeId('path'),
+        name: undefined,
+        nodes: tail,
+        closed: false,
+        seamOffset: 0,
+        cloneOf: undefined,
+        cloneOffset: undefined,
+        color: subpath.color,
+        arcs: arcsWithin(subpath.arcs, tail),
+      },
+    ];
+  }
+
+  const rotated = [...nodes.slice(index), ...nodes.slice(0, index)].map(copyNode);
+  const last: PathNode = { ...copyNode(rotated[0]), id: makeId('node') };
+  rotated.push(last);
+  return [
+    {
+      ...subpath,
+      nodes: rotated,
+      closed: false,
+      seamOffset: 0,
+      arcs: arcsWithin(subpath.arcs, rotated),
+    },
+  ];
 }
 
 export function deleteNode(subpath: Subpath, index: number): Subpath | null {
@@ -210,6 +328,8 @@ export function scaleSubpath(subpath: Subpath, factor: number, center: Vec2): Su
       in: node.in ? transform(node.in) : undefined,
       out: node.out ? transform(node.out) : undefined,
       smooth: node.smooth,
+      kind: node.kind,
+      fillet: node.fillet ? node.fillet * Math.abs(factor) : undefined,
     })),
   };
 }

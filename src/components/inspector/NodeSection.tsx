@@ -1,16 +1,20 @@
 import { Badge, Button, Group, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
-import { IconTrash, IconVectorBezier2 } from '@tabler/icons-react';
+import { IconScissors, IconTrash, IconVectorBezier2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
+import { nodeKind } from '../../path/edit';
+import type { NodeKind } from '../../types/project';
 
 export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const selection = useProjectStore((state) => state.selection);
   const setNodePosition = useProjectStore((state) => state.setNodePosition);
-  const setNodeSmooth = useProjectStore((state) => state.setNodeSmooth);
+  const setNodeKind = useProjectStore((state) => state.setNodeKind);
+  const setNodeFillet = useProjectStore((state) => state.setNodeFillet);
+  const splitAtNode = useProjectStore((state) => state.splitAtNode);
   const deleteNodeAt = useProjectStore((state) => state.deleteNodeAt);
   const toggleClosed = useProjectStore((state) => state.toggleClosed);
   const reverse = useProjectStore((state) => state.reverse);
@@ -66,15 +70,30 @@ export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
           <SegmentedControl
             size="xs"
             fullWidth
-            value={node.smooth ? 'smooth' : 'corner'}
+            value={nodeKind(node)}
             onChange={(value) =>
-              setNodeSmooth(selection.subpathId, selection.nodeIndex, value === 'smooth')
+              setNodeKind(selection.subpathId, selection.nodeIndex, value as NodeKind)
             }
             data={[
               { value: 'corner', label: t('node.corner') },
+              { value: 'fillet', label: t('node.fillet') },
               { value: 'smooth', label: t('node.smooth') },
             ]}
           />
+          {nodeKind(node) === 'fillet' ? (
+            <NumberField
+              label={t('node.filletRadius')}
+              value={node.fillet ?? 0}
+              min={0.1}
+              max={500}
+              step={0.5}
+              precision={2}
+              suffix=" mm"
+              onChange={(value) =>
+                setNodeFillet(selection.subpathId, selection.nodeIndex, value, true)
+              }
+            />
+          ) : null}
           <Group grow gap={4}>
             <Button
               size="compact-xs"
@@ -84,6 +103,18 @@ export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
               onClick={() => deleteNodeAt(selection.subpathId, selection.nodeIndex)}
             >
               {t('node.delete')}
+            </Button>
+            <Button
+              size="compact-xs"
+              variant="light"
+              leftSection={<IconScissors size={13} />}
+              disabled={
+                !subpath.closed &&
+                (selection.nodeIndex === 0 || selection.nodeIndex === subpath.nodes.length - 1)
+              }
+              onClick={() => splitAtNode(selection.subpathId, selection.nodeIndex)}
+            >
+              {t('node.split')}
             </Button>
             <Button size="compact-xs" variant="light" onClick={() => toggleClosed(subpath.id)}>
               {subpath.closed ? t('path.openPath') : t('path.closePath')}

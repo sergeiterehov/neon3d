@@ -30,7 +30,7 @@ describe('joinSubpaths', () => {
     expect(new Set(joined?.nodes.map((node) => node.id)).size).toBe(3);
   });
 
-  it('bakes arcs into a spline when joining', () => {
+  it('keeps parametric arcs when joining', () => {
     const nodes = arcNodesFromCenter({
       center: { x: 0, y: 0 },
       radius: 10,
@@ -50,8 +50,12 @@ describe('joinSubpaths', () => {
     const arcPath: Subpath = { id: 'arc-path', nodes, closed: false, seamOffset: 0, arcs: [arc] };
     const tail = path('tail', [[0, 10], [0, 20]]);
     const joined = joinSubpaths([arcPath, tail]);
-    expect(joined?.arcs).toBeUndefined();
-    expect(joined?.nodes.findIndex((node) => node.id === 'arc-end')).toBeGreaterThan(0);
+    expect(joined?.arcs).toHaveLength(1);
+    expect(joined?.arcs?.[0].id).toBe('arc');
+    const startIndex = joined?.nodes.findIndex((node) => node.id === 'arc-start') ?? -1;
+    const endIndex = joined?.nodes.findIndex((node) => node.id === 'arc-end') ?? -1;
+    expect(startIndex).toBeGreaterThanOrEqual(0);
+    expect(endIndex).toBeGreaterThan(startIndex);
     expect(joined?.nodes.length).toBe(nodes.length + tail.nodes.length - 1);
   });
 

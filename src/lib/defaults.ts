@@ -141,6 +141,16 @@ export function normalizeProject(input: unknown): ProjectDoc {
               in: n.in ? { x: Number(n.in.x) || 0, y: Number(n.in.y) || 0 } : undefined,
               out: n.out ? { x: Number(n.out.x) || 0, y: Number(n.out.y) || 0 } : undefined,
               smooth: n.smooth,
+              kind:
+                n.kind === 'corner' || n.kind === 'fillet' || n.kind === 'smooth'
+                  ? n.kind
+                  : n.smooth || n.in || n.out
+                    ? ('smooth' as const)
+                    : ('corner' as const),
+              fillet:
+                Number.isFinite(n.fillet) && (n.fillet as number) > 0
+                  ? (n.fillet as number)
+                  : undefined,
             }));
             return {
               id: s.id || `path-${Math.random().toString(36).slice(2)}`,

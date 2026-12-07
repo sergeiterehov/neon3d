@@ -22,6 +22,8 @@ export function cloneNodes(source: Subpath, offset: Vec2): PathNode[] {
     in: node.in ? { x: node.in.x + offset.x, y: node.in.y + offset.y } : undefined,
     out: node.out ? { x: node.out.x + offset.x, y: node.out.y + offset.y } : undefined,
     smooth: node.smooth,
+    kind: node.kind,
+    fillet: node.fillet,
   }));
 }
 
