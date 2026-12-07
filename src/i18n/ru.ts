@@ -549,6 +549,7 @@ export const ru: Translation = {
     title: 'Справка и клавиши',
     general: 'Общее',
     shortcuts: 'Клавиши',
+    selectAll: 'Выбрать всё',
     undo: 'Отменить',
     redo: 'Повторить',
     delete: 'Удалить узел / выделение',

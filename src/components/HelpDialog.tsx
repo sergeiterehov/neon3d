@@ -7,6 +7,7 @@ export function HelpDialog() {
   const closeModal = useUIStore((state) => state.closeModal);
 
   const rows: [string, string][] = [
+    [t('help.selectAll'), '⌘/Ctrl + A'],
     [t('help.undo'), '⌘/Ctrl + Z'],
     [t('help.redo'), '⌘/Ctrl + Shift + Z'],
     [t('help.selectTool'), 'V'],

@@ -44,8 +44,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   move in 2D.
 - **Transparency:** separate sliders for the 3D model and the 2D geometry, plus toggles for the
   base/channel outlines and every layer.
-- **Selection and groups:** click to select, `Shift` to add/remove, empty click or `Esc` to
-  clear; nested groups (groups inside groups), duplicate, delete, drag to move, arrow keys and
+- **Selection and groups:** click to select, `Shift` to add/remove, `⌘/Ctrl + A` for everything,
+  a CAD-style box on empty space — left to right keeps only paths fully inside, right to left
+  keeps everything it touches; empty click or `Esc` to clear; nested groups (groups inside groups), duplicate, delete, drag to move, arrow keys and
   `Shift` axis constraint. Selection is shared by the tree, the viewport and the inspector; strip
   parameters are shown only for selected paths.
 - **Palette and path colour:** path colours come from a palette configured in the “Strip” tab;

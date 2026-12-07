@@ -105,6 +105,15 @@ function run(
   return treeToFaces(tree);
 }
 
+/** Force the same winding on every ring so NonZero unions add instead of cancel. */
+export function orientRings(rings: Ring[], clockwise = false): Ring[] {
+  return rings.map((ring) => {
+    const path = toPath(ring);
+    if (ClipperLib.Clipper.Orientation(path) !== clockwise) path.reverse();
+    return fromPath(path);
+  });
+}
+
 export function unionRings(rings: Ring[]): FacePoly[] {
   return run(rings, [], ClipperLib.ClipType.ctUnion);
 }

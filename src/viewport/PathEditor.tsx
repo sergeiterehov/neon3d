@@ -22,6 +22,7 @@ import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { penContinuation } from '../path/pen';
+import { rectOf, subpathInBox } from '../path/select';
 import { RulerMarks } from './RulerMarks';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
 
@@ -39,6 +40,7 @@ type DragState =
   | { kind: 'arc-center'; subpathId: string; arcId: string }
   | { kind: 'arc-radius'; subpathId: string; arcId: string }
   | { kind: 'cut'; a: Vec2 }
+  | { kind: 'box'; start: Vec2; additive: boolean }
   | { kind: 'ruler'; a: Vec2 }
   | {
       kind: 'ruler-drag';
@@ -56,6 +58,29 @@ type DragState =
       origin: { a: Vec2; b: Vec2 };
       started: boolean;
     };
+
+/** Direction the curve travels through a node; used for shift-sliding. */
+function nodeTangent(subpath: Subpath, index: number): Vec2 | null {
+  const nodes = subpath.nodes;
+  const node = nodes[index];
+  if (!node) return null;
+  const normalize = (x: number, y: number): Vec2 | null => {
+    const length = Math.hypot(x, y);
+    return length < 1e-6 ? null : { x: x / length, y: y / length };
+  };
+  if (node.in && node.out) {
+    return normalize(node.out.x - node.in.x, node.out.y - node.in.y);
+  }
+  if (node.out) return normalize(node.out.x - node.x, node.out.y - node.y);
+  if (node.in) return normalize(node.x - node.in.x, node.y - node.in.y);
+  const n = nodes.length;
+  const prev = subpath.closed || index > 0 ? nodes[(index - 1 + n) % n] : null;
+  const next = subpath.closed || index < n - 1 ? nodes[(index + 1) % n] : null;
+  if (prev && next) return normalize(next.x - prev.x, next.y - prev.y);
+  if (next) return normalize(next.x - node.x, next.y - node.y);
+  if (prev) return normalize(node.x - prev.x, node.y - prev.y);
+  return null;
+}
 
 interface NodeDotProps {
   position: [number, number, number];
@@ -140,6 +165,7 @@ export function PathEditor() {
   const dragRef = useRef<DragState | null>(null);
   const [cutDraft, setCutDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const [rulerDraft, setRulerDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
+  const [boxDraft, setBoxDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const cursorRef = useRef('');
   const cameraRef = useRef(camera);
   const glRef = useRef(gl);
@@ -158,6 +184,12 @@ export function PathEditor() {
     () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
     [doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds],
   );
+  // Nodes are only editable while their path is selected; clearing the
+  // selection hides them again.
+  const focusedSubpath =
+    activeSubpath && !activeSubpath.cloneOf && selectedSet.has(activeSubpath.id)
+      ? activeSubpath
+      : null;
 
   const paths = useMemo(
     () =>
@@ -284,6 +316,10 @@ export function PathEditor() {
       }
       if (drag.kind === 'ruler') {
         setRulerDraft({ a: drag.a, b: world });
+        return;
+      }
+      if (drag.kind === 'box') {
+        setBoxDraft({ a: drag.start, b: world });
         return;
       }
       if (drag.kind === 'ruler-drag') {
@@ -429,11 +465,30 @@ export function PathEditor() {
       }
       const node = subpath.nodes[drag.index];
       if (!node) return;
+      const tangent = event.shiftKey
+        ? nodeTangent(subpath, drag.index)
+        : null;
+      if (tangent) {
+        // Shift slides the node along its own tangent, so the profile keeps its
+        // shape and the Bézier handles travel with the node.
+        const dx = world.x - node.x;
+        const dy = world.y - node.y;
+        const along = dx * tangent.x + dy * tangent.y;
+        const moved = { x: node.x + tangent.x * along, y: node.y + tangent.y * along };
+        const snapped = snapPoint(moved, {
+          gridStep: current.workArea.gridStep,
+          snapGrid: ui.snapGrid,
+          snapAngle: false,
+          shift: false,
+        });
+        project.setNodePosition(drag.subpathId, drag.index, snapped.x, snapped.y, false);
+        return;
+      }
       const snapped = snapPoint(world, {
         gridStep: current.workArea.gridStep,
         snapGrid: ui.snapGrid,
         snapAngle: ui.snapAngle,
-        shift: event.shiftKey,
+        shift: false,
         anchor: anchorForNode(subpath.nodes, drag.index, subpath.closed),
       });
       if (drag.kind === 'pen-new') {
@@ -511,6 +566,33 @@ export function PathEditor() {
           ui.setRightTab('cut');
         }
         setCutDraft(null);
+        return;
+      }
+      if (drag?.kind === 'box') {
+        const world = getWorld(event.clientX, event.clientY) ?? drag.start;
+        const project = useProjectStore.getState();
+        const ui = useUIStore.getState();
+        setBoxDraft(null);
+        const zoom = zoomLevel();
+        const widthPx = Math.abs(world.x - drag.start.x) * zoom;
+        const heightPx = Math.abs(world.y - drag.start.y) * zoom;
+        if (widthPx < 4 && heightPx < 4) {
+          if (!drag.additive) {
+            project.clearSelection();
+            ui.setSelectedRuler(null);
+          }
+          return;
+        }
+        const rect = rectOf(drag.start, world);
+        const mode = world.x >= drag.start.x ? 'window' : 'crossing';
+        const hits = project.doc.subpaths
+          .filter((subpath) => subpathInBox(subpath, rect, mode))
+          .map((subpath) => subpath.id);
+        const base = drag.additive ? project.selectedPathIds : [];
+        project.selectPaths(Array.from(new Set([...base, ...hits])));
+        if (hits.length > 0) ui.setRightTab('path');
+        ui.setSelectedCut(null);
+        ui.setSelectedRuler(null);
         return;
       }
       if (drag?.kind === 'ruler') {
@@ -841,8 +923,18 @@ export function PathEditor() {
       ui.setSelectedRuler(null);
       const hit = pickPath(world);
       if (!hit) {
-        project.clearSelection();
-        ui.setSelectedRuler(null);
+        dragRef.current = {
+          kind: 'box',
+          start: world,
+          additive: event.shiftKey || event.metaKey || event.ctrlKey,
+        };
+        setBoxDraft({ a: world, b: world });
+        if (controlsRef.current) controlsRef.current.enabled = false;
+        try {
+          glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
+        } catch {
+          // ignore
+        }
         return;
       }
       const hitGroup = project.doc.subpaths.find((subpath) => subpath.id === hit)?.groupId;
@@ -856,6 +948,7 @@ export function PathEditor() {
       } else if (!insideSelectedGroup && !project.selectedPathIds.includes(hit)) {
         project.selectPath(hit);
       }
+      ui.setRightTab('path');
       startMove(world, event.nativeEvent.pointerId);
       return;
     }
@@ -1013,24 +1106,43 @@ export function PathEditor() {
           })()
         : null}
 
-      {showPath && activeSubpath && !activeSubpath.cloneOf
-        ? activeSubpath.nodes.map((node, index) => {
+      {showPath && focusedSubpath
+        ? focusedSubpath.nodes.map((node, index) => {
             const selected =
-              selection?.subpathId === activeSubpath.id && selection.nodeIndex === index;
+              selection?.subpathId === focusedSubpath.id && selection.nodeIndex === index;
             const isFirst = index === 0;
             return (
               <NodeDot
-                key={`${activeSubpath.id}-node-${index}`}
+                key={`${focusedSubpath.id}-node-${index}`}
                 position={[node.x, node.y, zNode]}
                 color={selected ? '#2ee6c5' : isFirst && tool === 'pen' ? '#f6c445' : '#d8e2ec'}
                 selected={selected}
                 hollow={!selected && !(isFirst && tool === 'pen')}
                 opacity={overlayOpacity}
-                onPointerDown={(event) => onNodeDown(event, activeSubpath.id, index)}
+                onPointerDown={(event) => onNodeDown(event, focusedSubpath.id, index)}
               />
             );
           })
         : null}
+
+      {boxDraft ? (
+        <Line
+          points={[
+            [boxDraft.a.x, boxDraft.a.y, zNode],
+            [boxDraft.b.x, boxDraft.a.y, zNode],
+            [boxDraft.b.x, boxDraft.b.y, zNode],
+            [boxDraft.a.x, boxDraft.b.y, zNode],
+            [boxDraft.a.x, boxDraft.a.y, zNode],
+          ]}
+          color={boxDraft.b.x >= boxDraft.a.x ? '#5b8def' : '#7bd88f'}
+          lineWidth={1.4}
+          dashed
+          dashSize={4}
+          gapSize={3}
+          depthTest={false}
+          renderOrder={30}
+        />
+      ) : null}
 
       <RulerMarks draft={rulerDraft} />
 

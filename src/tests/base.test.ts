@@ -59,6 +59,58 @@ describe('stroke base with closed fill', () => {
   });
 });
 
+describe('fill on a closed ring', () => {
+  const circle: BuildPath = {
+    id: 'circle',
+    closed: true,
+    points: Array.from({ length: 48 }, (_, index) => {
+      const angle = (index / 48) * Math.PI * 2;
+      return [Math.cos(angle) * 50, Math.sin(angle) * 50] as [number, number];
+    }),
+  };
+
+  it('turns the loop into a solid disc instead of a ring', () => {
+    const ring = buildBaseFaces({
+      base: strokeBase(false),
+      workArea: createDefaultProject().workArea,
+      paths: [circle],
+    });
+    const solid = buildBaseFaces({
+      base: strokeBase(true),
+      workArea: createDefaultProject().workArea,
+      paths: [circle],
+    });
+    const ringArea = areaOfFaces(ring);
+    const solidArea = areaOfFaces(solid);
+    // The band alone is ~2π·50·10, the filled disc is ~π·55².
+    expect(ringArea).toBeLessThan(Math.PI * 50 * 50);
+    expect(solidArea).toBeGreaterThan(Math.PI * 50 * 50);
+    expect(solidArea).toBeGreaterThan(ringArea * 2);
+  });
+});
+
+describe('open paths that meet', () => {
+  it('fills a path whose ends coincide even without the closed flag', () => {
+    const loop: BuildPath = {
+      id: 'loop',
+      closed: false,
+      points: [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+        [0, 0.2],
+      ],
+    };
+    const faces = buildBaseFaces({
+      base: strokeBase(true),
+      workArea: createDefaultProject().workArea,
+      paths: [loop],
+    });
+    expect(areaOfFaces(faces)).toBeGreaterThan(100 * 100);
+  });
+});
+
 describe('legacy contour base', () => {
   it('migrates to stroke with the fill flag', () => {
     const legacy = { ...createDefaultProject(), base: { method: 'contour', contourOffset: 4 } };

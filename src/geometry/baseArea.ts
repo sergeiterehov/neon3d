@@ -1,6 +1,7 @@
 import type { BaseSettings, TapeSettings } from '../types/project';
 import {
   facesToRings,
+  orientRings,
   roundedRectRing,
   strokePath,
   unionRings,
@@ -15,6 +16,15 @@ export function channelWidthFor(base: BaseSettings, tape: TapeSettings): number 
   return base.channelWidthMode === 'auto'
     ? tape.width + tape.channelClearance * 2
     : base.channelWidth;
+}
+
+/** Paths whose ends meet count as closed even when the flag is off. */
+export function isClosedForFill(path: BuildPath): boolean {
+  if (path.points.length < 3) return false;
+  if (path.closed) return true;
+  const first = path.points[0];
+  const last = path.points[path.points.length - 1];
+  return Math.hypot(last[0] - first[0], last[1] - first[1]) <= 1;
 }
 
 export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
@@ -38,15 +48,18 @@ export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
     );
   }
   if (!base.fillClosed) return unionRings(facesToRings(bands));
-  const filled = paths
-    .filter((path) => path.closed && path.points.length > 2)
+  // Filled: the inside of every closed path is solid, so only the outer band
+  // outlines take part — band holes would cancel the fill under NonZero.
+  const closedRings = paths
+    .filter((path) => isClosedForFill(path))
     .map((path) => path.points.map(([x, y]) => ({ x, y })));
-  const filledRings: Ring[] = [];
-  for (const face of unionRings(filled)) {
-    filledRings.push(face.outer);
-    filledRings.push(...face.holes);
+  const filled = unionRings(orientRings(closedRings));
+  const solidRings: Ring[] = [];
+  for (const face of filled) {
+    solidRings.push(face.outer);
+    solidRings.push(...face.holes);
   }
-  return unionRings([...facesToRings(bands), ...filledRings]);
+  return unionRings(orientRings([...bands.map((band) => band.outer), ...solidRings]));
 }
 
 export function buildChannelFaces(paths: BuildPath[], channelWidth: number): FacePoly[] {

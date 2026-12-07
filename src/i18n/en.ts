@@ -547,6 +547,7 @@ export const en = {
     title: 'Help & shortcuts',
     general: 'General',
     shortcuts: 'Shortcuts',
+    selectAll: 'Select all',
     undo: 'Undo',
     redo: 'Redo',
     delete: 'Delete node / selection',

@@ -43,6 +43,14 @@ export function useShortcuts(): void {
         notifications.show({ message: i18n.t('notifications.projectDownloaded'), color: 'teal' });
         return;
       }
+      if (mod && key === 'a') {
+        event.preventDefault();
+        project.selectPaths(project.doc.subpaths.map((subpath) => subpath.id));
+        ui.setSelectedCut(null);
+        ui.setSelectedRuler(null);
+        ui.setRightTab('path');
+        return;
+      }
       if (mod && key === 'd') {
         event.preventDefault();
         project.duplicateSelection();

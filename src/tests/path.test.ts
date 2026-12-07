@@ -16,6 +16,9 @@ import { collectChecks } from '../geometry/checks';
 describe('path parsing and metrics', () => {
   it('rounds all four corners of the sample rectangle without a cusp', () => {
     const path = createRoundedRectSubpath(440, 260, 40);
+    expect(path.nodes).toHaveLength(4);
+    expect(path.nodes.every((node) => node.kind === 'fillet')).toBe(true);
+    expect(path.nodes.every((node) => node.in === undefined && node.out === undefined)).toBe(true);
     const points = flattenSubpath(path).points;
     const area = Math.abs(
       points.reduce((acc, point, index) => {
@@ -24,9 +27,9 @@ describe('path parsing and metrics', () => {
       }, 0) / 2,
     );
     const expected = 440 * 260 - (4 - Math.PI) * 40 * 40;
-    // A folded corner handle would lose roughly 380 mm² here.
-    expect(area).toBeGreaterThan(expected - 5);
-    expect(area).toBeLessThan(expected + 5);
+    // Corners are tangent arcs, so the polyline is a hair under the exact area;
+    // a folded corner handle would lose roughly 380 mm² here.
+    expect(Math.abs(area - expected)).toBeLessThan(30);
     for (const point of points) {
       expect(Math.abs(point.x)).toBeLessThanOrEqual(220.05);
       expect(Math.abs(point.y)).toBeLessThanOrEqual(130.05);
