@@ -736,7 +736,28 @@ function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
-/** Tab polygon of a dovetail seam; null when the flanks are impossible. */
+/** Tab polygon centred on `center`; null when the flanks are impossible. */
+export function dovetailPolygonAt(
+  center: Vec2,
+  ux: number,
+  uy: number,
+  seam: CutSeamSettings,
+): Vec2[] | null {
+  const nx = -uy;
+  const ny = ux;
+  const tip = seam.width / 2;
+  const inset = seam.depth * Math.tan((seam.angle * Math.PI) / 180);
+  const neck = tip - inset;
+  if (neck < 2 || seam.depth < 2) return null;
+  const s = seam.direction === -1 ? -1 : 1;
+  const at = (u: number, v: number): Vec2 => ({
+    x: center.x + ux * u + nx * v,
+    y: center.y + uy * u + ny * v,
+  });
+  return [at(-neck, 0), at(neck, 0), at(tip, seam.depth * s), at(-tip, seam.depth * s)];
+}
+
+/** Tab polygon of a dovetail seam placed at a fraction of the cut; null when the flanks are impossible. */
 export function dovetailPolygon(
   cut: { a: Vec2; b: Vec2 },
   seam: CutSeamSettings,
@@ -745,68 +766,13 @@ export function dovetailPolygon(
   const dy = cut.b.y - cut.a.y;
   const length = Math.hypot(dx, dy);
   if (length < 1) return null;
-  const ux = dx / length;
-  const uy = dy / length;
-  const nx = -uy;
-  const ny = ux;
-  const tip = seam.width / 2;
-  const inset = seam.depth * Math.tan((seam.angle * Math.PI) / 180);
-  const neck = tip - inset;
-  if (neck < 2 || seam.depth < 2) return null;
-  const s = seam.direction === -1 ? -1 : 1;
   const t = clamp01(seam.position);
-  const cx = cut.a.x + dx * t;
-  const cy = cut.a.y + dy * t;
-  const at = (u: number, v: number): Vec2 => ({
-    x: cx + ux * u + nx * v,
-    y: cy + uy * u + ny * v,
-  });
-  return [at(-neck, 0), at(neck, 0), at(tip, seam.depth * s), at(-tip, seam.depth * s)];
-}
-
-function tabFits(
-  polygon: Vec2[],
-  seam: CutSeamSettings,
-  cut: { a: Vec2; b: Vec2 },
-  baseFaces: FacePoly[],
-  channelFaces: FacePoly[],
-  frameRing: FacePoly[],
-  holes: BuildHole[],
-  holeRadius: number,
-): boolean {
-  const dx = cut.b.x - cut.a.x;
-  const dy = cut.b.y - cut.a.y;
-  const length = Math.hypot(dx, dy);
-  if (length < 1) return false;
-  const nx = -dy / length;
-  const ny = dx / length;
-  const s = seam.direction === -1 ? -1 : 1;
-  const t = clamp01(seam.position);
-  const center = { x: cut.a.x + dx * t, y: cut.a.y + dy * t };
-  const probes = [
-    ...polygon,
-    { x: center.x + nx * s * 1, y: center.y + ny * s * 1 },
-    { x: center.x + nx * s * (seam.depth / 2), y: center.y + ny * s * (seam.depth / 2) },
-    { x: center.x - nx * s * 2, y: center.y - ny * s * 2 },
-  ];
-  for (const probe of probes) {
-    if (!pointInFaces(baseFaces, probe)) return false;
-    if (pointInFaces(channelFaces, probe)) return false;
-    if (frameRing.length > 0 && pointInFaces(frameRing, probe)) return false;
-    if (holes.length > 0 && distanceToHoles(probe, holes, holeRadius) < 1.5) return false;
-  }
-  // Corners alone are not enough: a wide tab can straddle a gap between two runs
-  // of material with every corner still on solid ground.
-  const tab: FacePoly = { outer: polygon, holes: [] };
-  const tabArea = areaOfFaces([tab]);
-  if (areaOfFaces(intersectFaces([tab], baseFaces)) < tabArea - 0.5) return false;
-  if (channelFaces.length > 0 && areaOfFaces(intersectFaces([tab], channelFaces)) > 0.05) {
-    return false;
-  }
-  if (frameRing.length > 0 && areaOfFaces(intersectFaces([tab], frameRing)) > 0.05) {
-    return false;
-  }
-  return true;
+  return dovetailPolygonAt(
+    { x: cut.a.x + dx * t, y: cut.a.y + dy * t },
+    dx / length,
+    dy / length,
+    seam,
+  );
 }
 
 /** Geometry of one cut: its line, the extended line and the runs of material. */
@@ -853,9 +819,50 @@ function pointAt(runs: CutRuns, along: number): Vec2 {
   };
 }
 
-/** Fraction of the cut (`a → b`) at a world point. */
+/** Fraction of the drawn cut (`a → b`) at a world point. */
 function fractionOf(cut: { a: Vec2 }, runs: CutRuns, point: Vec2): number {
   return ((point.x - cut.a.x) * runs.ux + (point.y - cut.a.y) * runs.uy) / runs.length;
+}
+
+function tabFits(
+  polygon: Vec2[],
+  seam: CutSeamSettings,
+  center: Vec2,
+  ux: number,
+  uy: number,
+  baseFaces: FacePoly[],
+  channelFaces: FacePoly[],
+  frameRing: FacePoly[],
+  holes: BuildHole[],
+  holeRadius: number,
+): boolean {
+  const nx = -uy;
+  const ny = ux;
+  const s = seam.direction === -1 ? -1 : 1;
+  const probes = [
+    ...polygon,
+    { x: center.x + nx * s * 1, y: center.y + ny * s * 1 },
+    { x: center.x + nx * s * (seam.depth / 2), y: center.y + ny * s * (seam.depth / 2) },
+    { x: center.x - nx * s * 2, y: center.y - ny * s * 2 },
+  ];
+  for (const probe of probes) {
+    if (!pointInFaces(baseFaces, probe)) return false;
+    if (pointInFaces(channelFaces, probe)) return false;
+    if (frameRing.length > 0 && pointInFaces(frameRing, probe)) return false;
+    if (holes.length > 0 && distanceToHoles(probe, holes, holeRadius) < 1.5) return false;
+  }
+  // Corners alone are not enough: a wide tab can straddle a gap between two runs
+  // of material with every corner still on solid ground.
+  const tab: FacePoly = { outer: polygon, holes: [] };
+  const tabArea = areaOfFaces([tab]);
+  if (areaOfFaces(intersectFaces([tab], baseFaces)) < tabArea - 0.5) return false;
+  if (channelFaces.length > 0 && areaOfFaces(intersectFaces([tab], channelFaces)) > 0.05) {
+    return false;
+  }
+  if (frameRing.length > 0 && areaOfFaces(intersectFaces([tab], frameRing)) > 0.05) {
+    return false;
+  }
+  return true;
 }
 
 function placeDovetail(
@@ -888,12 +895,23 @@ function placeDovetail(
     for (const offset of offsets) {
       const along = Math.max(run.start, Math.min(run.end, wanted + offset));
       const center = pointAt(runs, along);
-      const t = fractionOf(cut, runs, center);
-      if (t < 0.02 || t > 0.98) continue;
-      const seam = { ...cut.seam, position: t };
-      const polygon = dovetailPolygon(cut, seam);
+      const seam = { ...cut.seam, position: span > 1e-6 ? (along - run.start) / span : requested };
+      const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, seam);
       if (!polygon) continue;
-      if (!tabFits(polygon, seam, cut, baseFaces, channelFaces, frameRing, holes, holeRadius)) {
+      if (
+        !tabFits(
+          polygon,
+          seam,
+          center,
+          runs.extendedUx,
+          runs.extendedUy,
+          baseFaces,
+          channelFaces,
+          frameRing,
+          holes,
+          holeRadius,
+        )
+      ) {
         continue;
       }
       return {
@@ -902,7 +920,7 @@ function placeDovetail(
         polygon,
         center,
         clearance: cut.clearance,
-        position: span > 1e-6 ? (along - run.start) / span : requested,
+        position: seam.position,
         requested,
       };
     }
@@ -931,37 +949,39 @@ export function fitDovetail(input: DovetailFitInput): CutSeamSettings | null {
   if (!runs || !run) return null;
   const span = run.end - run.start;
   if (span < 10) return null;
-  const widths = [48, 40, 32, 24, 20, 16, 12, 10, 8].filter((width) => width <= span - 2);
-  const depths = [12, 10, 8, 6, 5, 4, 3];
-  const angles = [12, 6, 0];
+  const widths = [48, 40, 32, 24, 20, 16, 13, 11, 9, 8].filter((width) => width <= span - 2);
+  const depths = [8, 4, 3];
+  const angles = [12, 0];
   const directions: (1 | -1)[] = [1, -1];
-  const positions = [0.5, 0.35, 0.65, 0.2, 0.8];
+  // Narrow seams only take a tab in a narrow window, so scan them finely.
+  const positions = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.15, 0.85, 0.1, 0.9];
   let attempts = 0;
   for (const width of widths) {
-    for (const depth of depths) {
-      for (const angle of angles) {
+    for (const position of positions) {
+      for (const depth of depths) {
         for (const direction of directions) {
-          for (const position of positions) {
-            if (attempts >= 400) return null;
+          for (const angle of angles) {
+            if (attempts >= 1700) return null;
             attempts += 1;
             const along = run.start + span * position;
-            const t = fractionOf(input.cut, runs, pointAt(runs, along));
-            if (t < 0.02 || t > 0.98) continue;
+            const center = pointAt(runs, along);
             const candidate: CutSeamSettings = {
               kind: 'dovetail',
               width,
               depth,
               angle,
               direction,
-              position: t,
+              position,
             };
-            const polygon = dovetailPolygon(input.cut, candidate);
+            const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, candidate);
             if (!polygon) continue;
             if (
               !tabFits(
                 polygon,
                 candidate,
-                input.cut,
+                center,
+                runs.extendedUx,
+                runs.extendedUy,
                 input.baseFaces,
                 input.channelFaces,
                 input.frameRing,
@@ -971,7 +991,7 @@ export function fitDovetail(input: DovetailFitInput): CutSeamSettings | null {
             ) {
               continue;
             }
-            return { ...candidate, position };
+            return candidate;
           }
         }
       }

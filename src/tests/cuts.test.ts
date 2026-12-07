@@ -509,6 +509,33 @@ describe('seam list and seam-relative dovetails', () => {
     expect(tab?.position).toBeGreaterThan(0.5);
   });
 
+  it('places a tab on a seam outside the drawn cut', () => {
+    // The cut is extended to the model bounds, so most of its seams lie well
+    // beyond the segment the user drew; they still need locks.
+    const wide: FacePoly[] = [
+      {
+        outer: [
+          { x: -600, y: -60 },
+          { x: 600, y: -60 },
+          { x: 600, y: 60 },
+          { x: -600, y: 60 },
+        ],
+        holes: [],
+      },
+    ];
+    const doc = makeDoc({ position: 0.5 });
+    doc.cut.cuts[0].a = { x: 200, y: 0 };
+    doc.cut.cuts[0].b = { x: 300, y: 0 };
+    const plan = createCutPlan(doc, createBuildRequest(doc), wide, []);
+    expect(plan?.seams).toHaveLength(1);
+    expect(plan?.dovetails).toHaveLength(1);
+    // The tab sits at the middle of the run (x ≈ 0), well outside the drawn
+    // segment 200…300: it used to be rejected there.
+    expect(plan?.dovetails[0].center.x ?? 0).toBeLessThan(100);
+    expect(plan?.dovetails[0].position).toBeCloseTo(0.5, 1);
+    expect(plan?.seams[0].hasTab).toBe(true);
+  });
+
   it('finds a fitting tab instead of giving up', () => {
     const narrow: FacePoly[] = [
       {
