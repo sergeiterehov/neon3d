@@ -3,7 +3,7 @@ import type { Translation } from './en';
 export const ru: Translation = {
   app: {
     name: 'Neon3D',
-    tagline: 'Проектирование основания LED-неона',
+    tagline: 'Дизайн LED-неона',
   },
   common: {
     apply: 'Применить',

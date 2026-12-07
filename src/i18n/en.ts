@@ -1,7 +1,7 @@
 export const en = {
   app: {
     name: 'Neon3D',
-    tagline: 'LED neon base designer',
+    tagline: 'LED neon design',
   },
   common: {
     apply: 'Apply',

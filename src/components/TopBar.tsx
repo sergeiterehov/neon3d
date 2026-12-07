@@ -62,7 +62,10 @@ export function TopBar() {
 
   const commitName = (value: string) => {
     const next = value.trim() || t('topbar.untitled');
-    if (next !== doc.name) commit((draft) => (draft.name = next));
+    if (next === doc.name) return;
+    commit((draft) => {
+      draft.name = next;
+    });
   };
 
   const newProject = () => {

@@ -1,364 +1,352 @@
 # Neon3D
 
-Браузерный CAD для проектирования **печатного основания LED-неона**: референс → рабочая
-область в мм → параметры ленты и шага разреза → путь → 3D-модель основания и отдельной
-рамки → экспорт **STEP/STL**.
+Browser CAD for designing **3D-printable LED neon sign bases**: reference image → work area in
+millimetres → strip and cut-pitch parameters → path → 3D model of the base and the separate
+frame → **STEP/STL** export.
 
-![Интерфейс Neon3D](docs/screenshot.png)
+![Neon3D interface](docs/demo.png)
 
-Работа ведётся в плоскости XY (вид спереди, +Z к зрителю). Приложение стартует в режиме
-**2D** — рисование и редактирование (путь, контуры основания и канавки, отверстия, риски);
-**3D** — объёмная модель для контроля. Интерфейс — в логике CAD-редактора, с русским/английским языком,
-светлой/тёмной темой и управлением под трекпад.
+Everything is designed in the XY plane (front view, +Z towards the viewer); 3D is only there for
+inspection. The app starts in **2D** — drawing and editing (path, base and channel outlines,
+wire holes, cut marks); **3D** shows the solid model. The UI follows a CAD layout, ships with
+Russian/English localization, light/dark themes, and trackpad-friendly navigation.
 
-## Возможности
+## Features
 
-- **Референс:** PNG/JPG/WebP, drag & drop, вписывание с сохранением пропорций и
-  центрирование; прозрачность, масштаб, смещение; подгонка пропорций рабочей области.
-- **Рабочая область:** размеры в мм, фиксация пропорций, сетка, направляющие «как в
-  фотошопе», оси и размерные подписи.
-- **Лента:** ширина, высота, шаг разреза, диаметр отверстий под провода, зазор канавки.
-- **Основание:** прямоугольник со скруглением, обводка (полоса вдоль пути) или контур
-  (заливка замкнутого пути + наружный отступ).
-- **Путь:** вставка SVG `d` или целого `<svg>` (с группами/трансформами), масштаб/вписывание,
-  а также визуальный редактор (перо, выбор, узлы, Безье-ручки, снапы).
-- **Дуги:** инструмент «Дуга» — три клика: центр → начало → конец. Дуга хранится
-  параметрически (центр и концы), аппроксимируется кубическими сегментами и остаётся
-  круговой: перетаскивание центра сдвигает всю дугу, начала — меняет радиус, конца —
-  конечный угол. `Esc` отменяет незавершённую дугу.
-- **Соединение путей:** выберите два и более открытых пути и нажмите «Соединить» (`J`) —
-  части стыкуются по ближайшим концам в один путь. Совпадающие концы свариваются, иначе
-  ближайшие концы соединяются прямым сегментом; параметрические дуги сохраняются.
-- **Режимы 2D/3D:** приложение открывается в 2D; в 2D видно путь, контур основания, контур
-  канавки, отверстия и риски. 3D-модель строится при переключении в 3D (и перед экспортом),
-  а не на каждое движение в 2D.
-- **Прозрачность:** отдельные ползунки для 3D-модели и 2D-геометрии, а также переключатели
-  контуров основания/канавки и всех слоёв.
-- **Выделение и группы:** выбор пути кликом, Shift — добавить/убрать, пустой клик или `Esc` —
-  снять выделение; вложенные группы (группа в группе), дублирование, удаление, перемещение
-  перетаскиванием, стрелками и Shift-осью. Выделение единое для дерева, вьюпорта и инспектора;
-  параметры ленты справа показываются только для выделенных путей.
-- **Палитра и цвет пути:** цвета путей выбираются из палитры, которая настраивается в разделе
-  «Лента»; цвет виден, пока путь не выделен, и используется для свечения ленты в 3D.
-  У конструкционных путей цвета нет.
-- **Клоны:** «Клонировать» создаёт связанную копию пути. Клон повторяет геометрию и цвет
-  оригинала (включая последующие правки) и смещение, но его можно только перемещать — узлы,
-  канавка и отверстия не редактируются; цвет клона наследуется от источника, но его можно
-  переопределить. Удаление оригинала удаляет клоны.
-- **Пересечения лент:** по умолчанию пересечения подсвечиваются красным. «Авторазделение»
-  последовательно подрезает более поздние ленты по более ранним (первая лента сохраняется),
-  при этом лента может распасться на несколько отрезков. Результат только отображается.
-- **Свечение ленты (3D):** опциональная визуализация светящихся полос по путям с цветом пути.
-- **Конструкционный путь:** путь, который не получает канавку и отверстия, но участвует в
-  формировании основания (обводка/контур) — удобно связывать отдельные элементы.
-- **Разрезание для печати:** вертикальные резы в XY (детали остаются плоскими и печатаются
-  передом вверх), авто-раскладка под стол 240×240 мм (настраивается) + ручные линии;
-  задние накладки с клеем/штифтами или саморезами M3×8, проверки габаритов и коллизий,
-  3D-разнесение деталей и экспорт ZIP по деталям.
-- **Шаг разреза:** длина, число секций, остаток Δ, риски разреза, «развёртка ленты»,
-  магнит при перетаскивании и подгонка одним нажатием.
-- **Отверстия под провода:** начало/конец для открытых лент, стык — для замкнутых,
-  индивидуальные режимы для каждого контура.
-- **Профиль:** канавка под ленту, сквозные отверстия, паз под рамку и **отдельная деталь
-  рамки** с шипом и полостью для проводов/БП. Живая схема профиля в панели.
-- **Экспорт:** STEP/STL (все разрезанные детали одним файлом, цельные тела, ZIP по деталям),
-  JSON-проект.
-- **Проект:** автосохранение в localStorage, открытие/сохранение `.neon3d.json`,
-  undo/redo, горячие клавиши.
+- **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; opacity, scale,
+  offset; “fit the work area to the image” in one click.
+- **Work area:** dimensions in mm, aspect lock, grid, Photoshop-style guides, axes and
+  dimension labels.
+- **Strip:** width, height, cut pitch, wire-hole diameter, channel clearance.
+- **Base:** rounded rectangle, stroke (a band along each path) or contour (closed-path fill plus
+  an outer offset).
+- **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
+  visual editor (pen, select, nodes, Bézier handles, snapping).
+- **Arcs:** the “Arc” tool takes three clicks — centre → start → end. The arc is stored
+  parametrically (centre and ends), approximated with cubic segments and stays circular: drag
+  the centre to move the whole arc, drag the start to change the radius, drag the end to change
+  the sweep. `Esc` cancels an unfinished arc.
+- **Joining paths:** select two or more open paths and press “Join” (`J`) — they are stitched by
+  their nearest ends into one path. Coincident ends are welded, otherwise the nearest ends are
+  connected with a straight segment; parametric arcs survive.
+- **2D/3D modes:** the app opens in 2D; 2D shows the path, base outline, channel outline, holes
+  and cut marks. The 3D model is built when you switch to 3D (and before export), not on every
+  move in 2D.
+- **Transparency:** separate sliders for the 3D model and the 2D geometry, plus toggles for the
+  base/channel outlines and every layer.
+- **Selection and groups:** click to select, `Shift` to add/remove, empty click or `Esc` to
+  clear; nested groups (groups inside groups), duplicate, delete, drag to move, arrow keys and
+  `Shift` axis constraint. Selection is shared by the tree, the viewport and the inspector; strip
+  parameters are shown only for selected paths.
+- **Palette and path colour:** path colours come from a palette configured in the “Strip” tab;
+  the colour is visible while the path is not selected and drives the 3D glow. Construction
+  paths have no colour.
+- **Clones:** “Clone” creates a linked copy of a path. The clone follows the source geometry and
+  colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
+  and holes are not editable; the colour is inherited from the source but can be overridden.
+  Deleting the source deletes the clones.
+- **Strip crossings:** crossings are highlighted in red by default. “Auto-split” trims later
+  strips against earlier ones (the first strip is preserved), so a strip may break into several
+  segments. The result is display-only.
+- **Strip glow (3D):** optional visualisation of glowing bands along the paths, using the path
+  colour.
+- **Construction path:** a path that gets no channel and no holes but still shapes the base
+  (stroke/contour) — handy for tying separate elements together.
+- **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
+  for a 240×240 mm bed (configurable) plus manual lines; back plates glued or screwed (M3×8),
+  bed/hole/collision checks, exploded 3D view and a per-piece ZIP export.
+- **Cut pitch:** length, section count, Δ remainder, cut marks, a flattened “strip unwrap”,
+  snapping while dragging and one-click fitting.
+- **Wire holes:** start/end for open strips, the seam for closed ones, per-path modes.
+- **Profile:** LED channel, through holes, a glue groove for the frame and a **separate frame
+  part** with a tongue and a cavity for wiring/driver. Live profile diagram in the panel.
+- **Export:** STEP/STL (all cut pieces in one file, solid bodies, per-piece ZIP) and a JSON
+  project.
+- **Project:** autosave to localStorage, open/save `.neon3d.json`, undo/redo, keyboard shortcuts.
 
-## Быстрый старт
+## Quick start
 
 ```bash
 npm install
 npm run dev
 ```
 
-Откройте `http://localhost:5173`. Первый запуск скачивает OCCT WASM (~7.3 МБ gzip) — статус
-инициализации виден в статусбаре. После загрузки модель пересобирается в фоновом worker.
+Open `http://localhost:5173`. The first run downloads the OCCT WASM bundle (~7.3 MB gzip) — the
+status bar shows the progress. Once loaded, the model is rebuilt in a background worker.
 
 ```bash
-npm run build     # tsc + production-сборка
-npm run preview   # предпросмотр production-сборки
-npm run test      # unit-тесты (Vitest)
+npm run build     # tsc + production build
+npm run preview   # preview the production build
+npm test          # unit tests (Vitest)
 npm run lint      # ESLint
 ```
 
-## Как устроена модель
+## How the model is built
 
-### Две печатные детали
+### Two printed parts
 
-1. **Основание** — плита/полоса с канавкой под LED-ленту и отверстиями под провода.
-   На тыльной стороне по контуру — неглубокий **паз** (шип-паз для склейки).
-2. **Рамка** — боковые стенки задней части, отдельная деталь. Передняя кромка рамки —
-   шип, который входит в паз основания. Рамка образует полость для коммутации и БП.
+1. **Base** — a plate/band with the LED channel and wire holes. The back side carries a shallow
+   **groove** along the outline (a tongue-and-groove joint for gluing).
+2. **Frame** — the side walls of the rear part, a separate part. Its front edge is a tongue that
+   fits the groove of the base. The frame forms a cavity for wiring and the power supply.
 
-Такая развязка позволяет печатать основание с минимумом поддержек (канавка сверху,
-плоская тыльная сторона на столе), а рамку — плоским кольцом.
+This split lets the base print with a minimum of supports (channel up, flat back on the bed)
+while the frame prints as a flat ring.
 
-### Профиль
+### Profile
 
-![Профиль](docs/profile.png)
+All profile dimensions are in millimetres:
 
-Параметры профиля (все в мм):
-
-| Параметр | По умолчанию | Смысл |
+| Parameter | Default | Meaning |
 |---|---:|---|
-| Толщина основания | 6 | Плита под канавкой |
-| Ширина/глубина канавки | 12.4 / 4.5 | Авто из ленты 12×6 + зазор 0.2 |
-| Ø отверстия | 4 | Сквозное отверстие под провод |
-| Кромка по краю | 2 | Материал от края до паза |
-| Глубина посадки | 1.5 | Глубина паза/шипа |
-| Клеевой зазор | 0.15 | Зазор в пазу |
-| Толщина/глубина рамки | 4 / 20 | Стенка и полость под БП |
+| Base thickness | 6 | Plate under the channel |
+| Channel width / depth | 12.4 / 4.5 | Auto from a 12×6 strip + 0.2 clearance |
+| Hole diameter | 4 | Through hole for the wire |
+| Edge lip | 2 | Material from the outer edge to the groove |
+| Lap depth | 1.5 | Depth of the groove/tongue |
+| Glue gap | 0.15 | Clearance inside the groove |
+| Frame thickness / depth | 4 / 20 | Wall and cavity for the driver |
 
-### Геометрия (кратко)
+### Geometry (short)
 
-- 2D-контуры строятся в **Clipper** (офсеты, обводки, булевы операции), затем экструдируются
-  в **OCCT/Replicad**.
-- Площадь основания зависит от способа:
-  - *прямоугольник* — скруглённая плита;
-  - *обводка* — полоса заданной ширины вдоль каждого субконтура;
-  - *контур* — заливка замкнутых субконтуров + наружный отступ.
-- Канавка вычитается вдоль пути на глубину `channelDepth`; на краю основания она образует
-  открытый вырез (как на эскизе профиля).
-- Паз на тыльной стороне — кольцо между двумя внутренними офсетами, вычитается на
-  `lapDepth`.
-- Рамка — кольцо `offset(edgeLip+glueGap)` минус `offset(edgeLip+glueGap+frameThickness)`,
-  высотой `frameDepth + lapDepth`; передняя часть — шип.
-- Отверстия — цилиндры Ø `holeDiameter` от дна канавки сквозь основание.
+- 2D contours are built in **Clipper** (offsets, strokes, booleans) and then extruded in
+  **OCCT/Replicad**.
+- The base area depends on the method:
+  - *rectangle* — a rounded plate;
+  - *stroke* — a band of the given width along every subpath;
+  - *contour* — fill of closed subpaths plus an outer offset.
+- The channel is subtracted along the path to `channelDepth`; at the base edge it forms an open
+  notch.
+- The back groove is a ring between two inner offsets, subtracted to `lapDepth`.
+- The frame is the ring `offset(edgeLip+glueGap)` minus `offset(edgeLip+glueGap+frameThickness)`
+  with a height of `frameDepth + lapDepth`; its front part is the tongue.
+- Holes are Ø `holeDiameter` cylinders from the channel bottom through the base.
 
-## Инструмент шага разреза
+## Cut pitch tool
 
-Для каждого субконтура считается:
+For every subpath the app computes:
 
-- длина пути `L` (по сглаженной кривой);
-- число секций `n = round(L / p)` и целевая длина `n·p`;
-- остаток `Δ = L − n·p` и отход;
-- риски разреза каждые `p` мм, стык (для замкнутых) и позиции изломов.
+- the path length `L` (along the smoothed curve);
+- the number of sections `n = round(L / p)` and the target length `n·p`;
+- the remainder `Δ = L − n·p` and the waste;
+- cut marks every `p` mm, the seam (for closed paths) and the bend positions.
 
-**Магнит шага** включён по умолчанию: при отпускании перетаскиваемого узла приложение
-ищет сдвиг вдоль «наилучшего» направления (биссектриса соседних сегментов/направление
-сегмента), который делает длину кратной шагу, если сдвиг не превышает допуск (2 мм по
-умолчанию). Если подгонка невозможна — показывается Δ и доступны кнопки:
+**Pitch magnet** is on by default: when a dragged node is released, the app searches for a shift
+along the “best” direction (the bisector of the adjacent segments or the segment direction) that
+makes the length a multiple of the pitch, as long as the shift stays within the tolerance (2 mm
+by default). When fitting is impossible the Δ is shown and two buttons are available:
 
-- **Масштабом** — равномерное масштабирование субконтура;
-- **Конец** — подгонка последнего узла открытого пути.
+- **Scale** — uniformly scale the subpath;
+- **End** — fit the last node of an open path.
 
-«Развёртка ленты» показывает риски, изломы и стык на прямой линии — удобно проверять,
-где разрез приходится относительно углов. Есть предупреждение «риска ближе 5 мм к излому».
+The “strip unwrap” view shows the cut marks, bends and seam on a straight line — handy for
+checking where a cut lands relative to the corners. A warning appears when a cut mark is closer
+than 5 mm to a bend.
 
-## Разрезание модели для печати
+## Cutting the model for printing
 
-Инструмент нужен, чтобы печатать большие основания на небольшом столе. Модель режется
-**только вертикальными плоскостями** (нормаль в XY): слои остаются в плоскостях XY, каждая
-деталь печатается передом вверх, как и цельная модель.
+The tool exists to print large bases on a small bed. The model is cut by **vertical planes only**
+(normal in XY): layers stay in XY planes, every piece prints face-up exactly like the solid
+model.
 
-- **Стол:** X/Y/Z и отступ задаются в разделе «Разрез для печати» (по умолчанию
-  240×240×240, отступ 8 мм). «Разрезать под принтер» строит минимальную сетку резов;
-  линии можно добавлять инструментом «Разрез» (`C`) и удалять в списке.
-- **Доводка реза:** нарисованный или авто-рез доводится концами до края **рабочей области**
-  или до ближайшего другого реза — что ближе (сначала наружу, затем внутрь, если линия уже
-  снаружи). В 2D и в раскладке используется именно итоговый отрезок. В 2D выбранный рез можно
-  перетаскивать целиком (за середину) или за любую из двух конечных точек — после отпускания
-  доводка применяется снова, поэтому концы сами встают на границу области или на соседний рез.
-  Выбор реза в вьюпорте переключает правую панель на вкладку «Разрез для печати».
-- **Детали:** основание режется плоскостями резов; деталь — пересечение готового тела с
-  призмой 2D-ячейки, поэтому канавка, отверстия и профиль сохраняются. Рамка режется теми же
-  плоскостями, а в режиме «рамка-сегмент» — отдельными дугами вокруг стыков. В 2D видны
-  ячейки, линии резов (включая резы рамки), замки и маркеры крепежа; в 3D — детали с
-  разнесением.
-- **Крепление по умолчанию — задняя накладка:** печатная пластина от 16×10×3 мм (по умолчанию
-  64×24) ставится на тыльную поверхность, внутри полости рамки. Положение вдоль реза задаётся
-  слайдером «Позиция накладки» (кнопка «Авто» возвращает автоматический поиск). Вариант
-  «клей» — 4 штифта Ø2.4 в отверстиях Ø2.5–2.7 и CA-клей; вариант «саморезы» — 4 M3×8
-  (пилот Ø2.5×5, отверстие накладки Ø3.2, зенковка Ø6). Накладка скрыта сзади, передний шов
-  прямой и закрывается LED-лентой в канавке. Накладка проверяется по площади: она должна
-  целиком лежать в сплошном материале основания и не заходить в рамку.
-- **Ограничение профиля:** под канавкой остаётся 1.5 мм материала, поэтому задние карманы и
-  винты «под канавкой» не используются. Накладка может пересекать канавку, а штифты/винты
-  ставятся только в сплошных зонах; на узкой обводке инструмент переходит на 2 штифта/винта
-  (по одному на деталь). Если сплошного участка нет, рез помечается предупреждением — его
-  нужно сдвинуть, уменьшить накладку или задать её положение вручную.
-- **Несколько соединений на рез:** рез проходит через несколько участков основания — на
-  каждом ставится свой крепёж со своим положением и параметрами. В инспекторе выбирается
-  соединение (1…N); кнопки 1–4 — сегменты, больше — выпадающий список.
-- **Рамка-сегмент (по умолчанию):** рамка не режется у стыка основания. Два реза
-  ставятся со смещением вдоль профиля рамки (±половина длины сегмента, длина измеряется по
-  контуру, а не по прямой), поэтому сегмент рамки перекрывает шов и стягивает половины. Длина
-  сегмента задаётся (по умолчанию 50 мм). В этом режиме рамка считается отдельными дугами
-  (F1…Fn) и не входит в детали основания; накладки у таких резов нет. Резы рамки строятся по
-  всем контурам рамки и только там, где шов действительно разделяет плиты; перекрывающиеся
-  сегменты (например, на двух близких или пересекающихся резах) объединяются, поэтому лишних
-  разрезов контура не появляется.
-- **Тип стыка:** «прямой» или «ласточкин хвост» — независимо от крепления. У ласточкиного
-  хвоста задаются смещение вдоль реза, ширина, глубина, угол скоса и сторона гребня. Гребень
-  прибавляется к одной половине, а из второй вырезается ответная пазуха с зазором. Замок
-  автоматически сдвигается к ближайшему месту, где он помещается (не задевая канавку, рамку и
-  отверстия); если такого места нет — предупреждение.
-- **Рамка без моста:** режется теми же плоскостями; её шов — прямые торцы + CA (основание
-  остаётся силовым элементом).
-- **Проверки:** каждая деталь должна влезать в стол с отступом; накладка — целиком лежать в
-  основании и не выходить в рамку; крепёж не должен попадать в канавку, отверстия, рамку или
-  выходить к лицу; рез не должен проходить через отверстие.
-- **Экспорт:** при включённом разрезе «Экспорт → Все детали (один STEP/STL)» выгружает все
-  детали, дуги рамки и крепёжные накладки одним файлом; «Детали (ZIP)» — STEP/STL каждой
-  детали отдельными файлами. Модель собирается в worker на последней успешной сборке.
+- **Bed:** X/Y/Z and margin are set in the “Print cut” tab (240×240×240 and 8 mm by default).
+  “Cut for printer” builds the minimal grid of cuts; lines can be added with the “Cut” tool
+  (`C`) and removed from the list.
+- **Cut trimming:** a drawn or automatic cut is extended at both ends to the **work area** border
+  or to the nearest other cut — whichever is closer (outwards first, inwards when the line
+  already sticks out). The trimmed segment is what the 2D view and the layout use. In 2D the
+  selected cut can be dragged as a whole (by its middle) or by either endpoint — on release the
+  trimming runs again, so the ends land on the area border or on a neighbouring cut. Selecting a
+  cut in the viewport switches the right panel to the “Print cut” tab.
+- **Pieces:** the base is cut by the cut planes; a piece is the intersection of the finished body
+  with the 2D cell prism, so the channel, holes and profile are preserved. The frame is cut by
+  the same planes, or — in frame-segment mode — as separate arcs around the seams. In 2D you see
+  the cells, cut lines (frame cuts included), keys and fastening markers; in 3D the pieces with
+  explode.
+- **Default fastening — back plate:** a printed plate of at least 16×10×3 mm (64×24 by default)
+  sits on the back side, inside the frame cavity. Its position along the cut is set by the
+  “Plate position” slider (the “Auto” button restores automatic search). The “glue” variant uses
+  4 pins Ø2.4 in Ø2.5–2.7 holes and CA glue; the “screws” variant uses 4 M3×8 screws (Ø2.5×5
+  pilot, Ø3.2 plate hole, Ø6 countersink). The plate is hidden at the back, the front seam is
+  straight and covered by the LED strip in the channel. The plate is area-checked: it must lie
+  entirely in solid base material and must not enter the frame.
+- **Profile constraint:** 1.5 mm of material remains under the channel, so rear pockets and
+  “under-channel” screws are not used. A plate may cross the channel, but pins/screws are placed
+  only in solid zones; on a narrow stroke the tool falls back to 2 pins/screws (one per piece).
+  If there is no solid run at all the cut is flagged with a warning — move the cut, shrink the
+  plate or set its position manually.
+- **Several fastenings per cut:** a cut may cross several runs of the base — each run gets its
+  own fastening with its own position and parameters. The inspector lets you pick the fastening
+  (1…N); up to four entries are shown as segments, more as a dropdown.
+- **Frame segment (default):** the frame is not cut at the base seam. Two cuts are placed along
+  the frame profile (±half of the segment length, measured along the contour rather than
+  straight), so a frame segment bridges the seam and ties the halves together. The segment
+  length is configurable (50 mm by default). In this mode the frame is produced as separate arcs
+  (F1…Fn) and is not part of the base pieces; such cuts get no plate. Frame cuts are built on
+  every frame contour and only where the seam really separates plates; overlapping segments (for
+  example on two close or crossing cuts) are merged, so no stray contour cuts appear.
+- **Seam type:** butt or dovetail — independent of the fastening. A dovetail has an offset along
+  the cut, width, depth, flank angle and tab side. The tab is added to one half and the matching
+  socket is cut from the other half with clearance. The key automatically shifts to the nearest
+  spot where it fits (without touching the channel, frame or holes); if there is no such spot a
+  warning appears.
+- **Frame without a bridge:** cut by the same planes; the seam is a butt joint with CA (the base
+  remains the structural element).
+- **Checks:** every piece must fit the bed with the margin; the plate must lie fully inside the
+  base and must not reach into the frame; fasteners must avoid the channel, holes and frame and
+  must not break through the front face; a cut must not cross a hole.
+- **Export:** with cutting enabled, “Export → All pieces (single STEP/STL)” writes every piece,
+  frame arc and fastening plate into one file; “Pieces (ZIP)” writes each piece as a separate
+  STEP/STL. The model comes from the last successful worker build.
 
-## Управление
+## Controls
 
-| Действие | Клавиша |
+| Action | Key |
 |---|---|
-| Отменить / повторить | `⌘/Ctrl + Z` / `⌘/Ctrl + Shift + Z` |
-| Режим 2D / 3D | `2` / `3` |
-| Выбор / перо / дуга / разрез | `V` / `P` / `A` / `C` |
-| Удалить узел или выделение | `Delete` / `Backspace` |
-| Завершить рисование / снять выбор | `Esc` |
-| Завершить рисование | `Enter` |
-| Дублировать выделение | `⌘/Ctrl + D` |
-| Группировать / разгруппировать | `⌘/Ctrl + G` / `⌘/Ctrl + Shift + G` |
-| Соединить открытые пути | `J` |
-| Сдвинуть выделение (узел) | стрелки (+`Shift` — крупнее) |
-| Вписать вид | `F` |
-| Сохранить проект | `⌘/Ctrl + S` |
+| Undo / redo | `⌘/Ctrl + Z` / `⌘/Ctrl + Shift + Z` |
+| 2D / 3D mode | `2` / `3` |
+| Select / pen / arc / cut | `V` / `P` / `A` / `C` |
+| Delete node or selection | `Delete` / `Backspace` |
+| Finish drawing / clear selection | `Esc` |
+| Finish drawing | `Enter` |
+| Duplicate selection | `⌘/Ctrl + D` |
+| Group / ungroup | `⌘/Ctrl + G` / `⌘/Ctrl + Shift + G` |
+| Join open paths | `J` |
+| Nudge selection | arrow keys (`Shift` for bigger steps) |
+| Fit view | `F` |
+| Save project | `⌘/Ctrl + S` |
 
-**Трекпад:** два пальца — панорама, пинч — зум к курсору, клик — выбор/рисование. Правая
-кнопка (или два пальца с нажатием) в 3D — орбита, в 2D — панорама; СКМ — панорама. Обычное
-колесо мыши — зум. Отдельного инструмента панорамирования нет. Снять выделение — клик по
-пустому месту или `Esc`.
+**Trackpad:** two fingers pan, pinch zooms to the cursor, a click selects/draws. Right button (or
+a two-finger press) orbits in 3D and pans in 2D; the middle button pans. A plain wheel zooms.
+There is no separate pan tool. Clear the selection with an empty click or `Esc`.
 
-При активном инструменте «перо» клик ставит угловую точку, протяжка создаёт сглаженный
-узел, клик по первой точке замыкает контур. Если кликнуть в стороне от последнего узла,
-перо начинает новый путь. Двойной клик по сегменту вставляет узел.
-«Дуга»: клик — центр, клик — начало, клик — конец (`Esc` отменяет). Оранжевый центр и
-конечные узлы дуги можно перетаскивать. В режиме выбора путь или группу можно перетащить,
-`Shift` ограничивает перемещение осью.
+With the pen tool a click places a corner point, a drag creates a smooth node and a click on the
+first point closes the contour. Clicking away from the last node starts a new path. A double
+click on a segment inserts a node. Arc tool: click the centre, the start and the end (`Esc`
+cancels). The orange centre and the arc endpoints can be dragged. In select mode a path or group
+can be dragged, with `Shift` constraining the move to an axis.
 
-## Экспорт
+## Export
 
-- **Все детали (один STEP/STL)** — при включённом разрезе (по умолчанию): единый файл, в
-  котором все детали основания и рамки лежат в исходных позициях. STEP содержит отдельные
-  именованные тела, STL — общий бинарный меш; качество сетки (черновик/обычное/точное).
-  Крепёжные накладки входят в тот же файл: отдельные тела `plate-…` в STEP и оболочки в STL.
-- **Основание/Рамка целиком (без резов)** — цельные тела, как до разрезания.
-- **STEP без разреза** — сборка (основание + рамка отдельными телами) или отдельные детали;
-  STL — база и рамка по отдельности.
-- **Детали (ZIP)** — каждая деталь разреза и каждая накладка отдельными STEP/STL-файлами.
-- **JSON-проект** — все параметры, пути, резы и референс (data URL); открывается обратно
-  через меню «Файл».
+- **All pieces (single STEP/STL)** — with cutting enabled (the default): one file where every base
+  and frame piece sits in its original position. STEP contains separate named bodies, STL is a
+  single binary mesh; mesh quality is selectable (draft/normal/precise). Fastening plates are
+  part of the same file: separate `plate-…` bodies in STEP and shells in STL.
+- **Whole base/frame (no cuts)** — solid bodies, as before cutting.
+- **STEP without cuts** — the assembly (base + frame as separate bodies) or separate pieces; STL
+  exports the base and frame separately.
+- **Pieces (ZIP)** — every cut piece and every plate as its own STEP/STL file.
+- **JSON project** — all parameters, paths, cuts and the reference (data URL); open it back via
+  the “File” menu.
 
-Единицы — миллиметры. Экспорт выполняется в worker на последней успешной сборке.
+Units are millimetres. Export runs in the worker from the last successful build.
 
-## Печать и склейка
+## Printing and gluing
 
-- Основание печатается **тыльной стороной вниз**: канавка сверху, поддержки не нужны.
-  Паз на тыльной стороне — мост шириной ≈ 4 мм, печатается без поддержек.
-- Рамка печатается плоским кольцом (шип/торец на столе), затем шип вклеивается в паз
-  основания (CA/эпоксид). Зазор 0.15 мм можно подстроить под свой принтер.
-- Полость рамки — для проводов и БП; при необходимости включите кабельный ввод и проверьте
-  внутренний объём в панели «Модель».
-- **Составные основания:** детали стыкуются по вертикальным швам; накладка ставится на
-  тыльную сторону внутри полости рамки. Для CA-варианта зачистите/обезжирьте торцы и
-  накладку, вставьте штифты и прижмите струбциной; для винтов — соберите по накладке и
-  закрутите M3×8. Шов в канавке закрывается лентой, поэтому важно совпадение канавки.
-- Тест-купон соединения пока не экспортируется — первый рез лучше проверить на небольшом
-  фрагменте/пробной печати.
+- The base prints **back side down**: channel up, no supports. The back groove is a bridge about
+  4 mm wide and needs no support either.
+- The frame prints as a flat ring (tongue/face on the bed); the tongue is then glued into the
+  base groove (CA/epoxy). The 0.15 mm clearance can be tuned to your printer.
+- The frame cavity holds wiring and the power supply; enable the cable entry if needed and check
+  the inner volume in the “Model” panel.
+- **Split bases:** pieces meet at vertical seams; the plate goes on the back side inside the frame
+  cavity. For the CA variant clean/degrease the faces and the plate, insert the pins and clamp;
+  for screws assemble over the plate and drive the M3×8 screws. The seam in the channel is closed
+  by the strip, so channel alignment matters.
+- There is no joint test coupon export yet — it is worth checking the first cut on a small
+  fragment or a test print.
 
-## Архитектура
+## Architecture
 
-- **Vite 8 + React 19 + TypeScript**.
-- **Mantine 9 + Tabler Icons** — UI, темы; **i18next** — RU/EN.
-- **Three.js + @react-three/fiber + drei** — вьюпорт, редактор пути.
-- **Replicad 1.2 (OCCT)** в Web Worker — solids, STEP/STL.
-- **Clipper** — 2D-офсеты/обводки/булевы операции, **svgpath** — разбор SVG.
-- **zustand + immer** — состояние (документ, выделение, группы, буфер обмена); собственная
-  история undo/redo; автосохранение.
+- **Vite + React 19 + TypeScript**.
+- **Mantine 9 + Tabler Icons** for UI and themes; **i18next** for RU/EN.
+- **Three.js + @react-three/fiber + drei** for the viewport and the path editor.
+- **Replicad 1.2 (OCCT)** in a Web Worker for solids and STEP/STL.
+- **Clipper** for 2D offsets/strokes/booleans, **svgpath** for SVG parsing.
+- **zustand + immer** for state (document, selection, groups, clipboard), a custom undo/redo
+  history and autosave.
 
 ```
 src/
-  path/       модель пути, парсер SVG, дуги, группы, длина, шаг разреза, отверстия
-  geometry/   2D Clipper (общая площадь основания), worker OCCT, проверки, сборка
-  viewport/   сцена Three.js, камера, редактор пути, риски/отверстия
-  components/ панели, инспектор, диалоги
-  store/      проект, UI, модель
+  path/       path model, SVG parser, arcs, groups, length, cut pitch, holes
+  geometry/   2D Clipper (shared base area), OCCT worker, checks, assembly
+  viewport/   Three.js scene, camera, path editor, cut marks/holes
+  components/ panels, inspector, dialogs
+  store/      project, UI, model
   i18n/       RU/EN
-  tests/      unit-тесты
+  tests/      unit tests
 ```
 
-### Пайплайн сборки
+### Build pipeline
 
-1. Документ целиком передаётся в worker (без data-URL референса), ревизия документа — ключ
-   задания.
-2. Worker сам строит `BuildRequest`: пути, отверстия, авторазделение, площадь основания,
-   канавку, кольцо паза и рамки, план резов (ячейки, крепёж, замки, резы рамки) и проверки.
-3. Результат плана (`baseFaces`, канавка, пересечения, отверстия, план резов, проверки)
-   хранится в отдельном сторе и используется 2D-оверлеями и инспекторами — на главном
-   потоке тяжёлой геометрии больше нет.
-4. 3D-сборка идёт стадиями: старт (старая модель убирается) → контур основания → основание
-   с канавкой и отверстиями → рамка и детали. Промежуточные меши сразу попадают в сцену.
-5. Очереди «план» и «сборка» держат только последнюю ревизию: устаревшие задания
-   отбрасываются, поэтому рисование не копит пересчёты. Перед экспортом документ
-   достраивается, если модель устарела.
+1. The whole document (without the reference data URL) goes to the worker; the document revision
+   is the job key.
+2. The worker builds the `BuildRequest` itself: paths, holes, auto-split, base area, channel,
+   groove/frame ring, the cut plan (cells, fastenings, keys, frame cuts) and the checks.
+3. The plan result (`baseFaces`, channel, overlaps, holes, cut plan, checks) lives in a separate
+   store and feeds the 2D overlays and inspectors — no heavy geometry on the main thread.
+4. The 3D build runs in stages: start (the old model is removed) → base outline → base with
+   channel and holes → frame and pieces. Intermediate meshes appear in the scene immediately.
+5. The “plan” and “build” queues keep only the latest revision: stale jobs are dropped, so
+   drawing does not pile up recomputations. Before export the document is rebuilt if the model is
+   out of date.
 
-### Интерфейс
+### Interface
 
-- Левая панель — единое дерево объектов (Mantine Tree) с группами **Путь** (группы и пути
-  с именами), **Отверстия под провода** (номер + имя пути), **Разрез для печати** (резы с
-  углом) и **Детали** (иконка пазла, количество вторичным текстом — прочерк, пока модель не
-  собрана; группа свёрнута только при первом показе и дальше держит состояние пользователя).
-  Клик по детали подсвечивает её в 3D и не трогает выделение путей. Клик выбирает один объект, `⌘/Ctrl/Shift`+клик — добавляет к выделению. Все
-  действия — в контекстном меню по правому клику: дублировать, клонировать, развернуть,
-  замкнуть, конструкция/лента, вписать в область, группировать, удалить; у корня разрезов —
-  авто-раскладка и добавление реза. Иконки групп верхнего уровня не окрашиваются. Иконка
-  пути: связь (link) у клона, молоток у
-  конструкционного, полигон/сплайн у обычного; цвет иконки — состояние: цвет источника у
-  клона, серый у конструкционного, иначе цвет света пути. У клона подпись фиолетовая, у
-  конструкционного — цвет иконки, у обычного — стандартная. Иконки отверстий окрашены в цвет
-  маркеров отверстий, иконки резов — в цвет линии реза. Подсветка — одна, нативная строка
-  дерева.
-  Импорт SVG — в меню «Файл».
-- Настройки крепления в инспекторе реза оформлены подзаголовком, без карточки.
-- Правая панель — иконки-вкладки: **Рабочая область** (референс — подраздел), **Лента**,
-  **Модель** (основание + рамка), **Разрез для печати**, **Проверки** с бейджем количества
-  (оранжевый — предупреждения, красный — ошибки) и контекстная вкладка **Путь** с
-  подразделами «Лента и шаг разреза» и «Выбранный узел». Подразделы оформлены подзаголовком
-  без карточки и без боковых отступов.
-- Отображение (режимы тела/рамки, прозрачность, разнесение, кромки, слои, статистика и
-  кнопка «Построить») собрано в окне по кнопке **Отображение** во вьюпорте.
-- Числовые поля применяются по Enter или снятию фокуса; слайдеры, меняющие документ, —
-  по отпусканию (во время перетаскивания рисуется лёгкий маркер). Справочные тексты
-  вынесены в тултипы; опции — чекбоксы; переключатели на 4+ пункта — выпадающие списки.
-  Поля ввода, карточки и панели разделены фоном, а не рамками (контур появляется только
-  при фокусе с клавиатуры).
+- The left panel is a single object tree (Mantine Tree) with the groups **Path** (groups and named
+  paths), **Wire holes** (number + path name), **Print cut** (cuts with their angle) and
+  **Pieces** (puzzle icon, count as secondary text — a dash until the model is built; the group is
+  collapsed only on first show and then keeps the user's state). Clicking a piece highlights it in
+  3D and leaves the path selection alone. A click selects one object, `⌘/Ctrl/Shift`+click adds to
+  the selection. All actions live in the right-click context menu: duplicate, clone, reverse,
+  close, construction/strip, fit to area, group, delete; the cut root also offers auto layout and
+  adding a cut. Top-level group icons keep the default colour. Path icons: a link for clones, a
+  hammer for construction paths, a polygon/spline otherwise; the icon colour shows the state —
+  the source colour for a clone, grey for construction, the light colour otherwise. Clone labels
+  are violet, construction labels use the icon colour, normal labels are standard. Hole icons use
+  the hole marker colour, cut icons use the cut line colour. There is a single, native row
+  highlight. SVG import lives in the “File” menu.
+- The fastening settings in the cut inspector are a plain subsection, without a card.
+- The right panel is a set of icon tabs: **Work area** (reference as a subsection), **Strip**,
+  **Model** (base + frame), **Print cut**, **Checks** with a count badge (orange for warnings, red
+  for errors) and the contextual **Path** tab with the “Strip and cut pitch” and “Selected node”
+  subsections. Subsections use a subtitle, without a card and without side padding.
+- Display settings (body/frame modes, transparency, explode, edges, layers, statistics and the
+  “Build” button) live in the window behind the **Display** button in the viewport.
+- Number fields apply on Enter or blur; sliders that change the document apply on release (a
+  light marker is drawn while dragging). Explanatory texts live in tooltips; options are
+  checkboxes; switches with four or more items become dropdowns. Inputs, cards and panels are
+  separated by background rather than borders (an outline appears only on keyboard focus).
 
-## Сборка и публикация
+## Build and deployment
 
-`npm run dev` — локальная разработка, `npm run build` — сборка в `dist`, `npm test`,
-`npm run lint`. Пуш в `main` запускает GitHub Actions (`.github/workflows/deploy.yml`):
-проверки, сборку с базовым путём `/neon3d/` и публикацию на GitHub Pages
-(<https://sergeiterehov.github.io/neon3d/>).
+`npm run dev` for local development, `npm run build` for a production build in `dist`, `npm test`
+and `npm run lint` for checks. Pushing to `main` runs GitHub Actions
+(`.github/workflows/deploy.yml`): lint, tests, a build with the `/neon3d/` base path and a
+GitHub Pages deployment (<https://sergeiterehov.github.io/neon3d/>).
 
-## Ограничения v1
+## v1 limitations
 
-- Один вариант объёмного профиля (как на эскизе).
-- Нет авто-векторизации референса — путь рисуется/вставляется вручную.
-- Дуги хранятся как параметрические центры + кубические Безье; изменение внутренних узлов
-  дуги или разрезание её сегмента снимает параметричность (остаётся кривая).
-- Соединение добавляет прямой сегмент между далёкими концами; совпадающие концы свариваются.
-- Группы — организационные: они не меняют геометрию и не являются отдельными телами.
-- Нет креплений БП/кабельных вводов внутри полости (кабельный ввод в стенке — опция).
-- Разрез поддерживает только прямые резы; крепления — задняя накладка (клей/штифты или
-  саморезы) и рамка-сегмент; тип стыка — прямой или ласточкин хвост. Сквозной шип,
-  интегральные и съёмные защёлки — в следующих версиях.
-- Накладка не является герметичной; при необходимости добавьте герметик по шву.
-- Только миллиметры; один материал; нет интеграции со слайсером.
-- OCCT WASM большой: первый запуск требует загрузки; сложные пути пересобираются несколько
-  секунд (в worker, UI не блокируется).
+- One solid profile variant.
+- No automatic vectorisation of the reference — the path is drawn or pasted by hand.
+- Arcs are stored as parametric centre + cubic Béziers; editing inner arc nodes or cutting an arc
+  segment removes the parametric behaviour (a plain curve remains).
+- Joining adds a straight segment between distant ends; coincident ends are welded.
+- Groups are organisational: they do not change geometry and are not separate bodies.
+- No driver mounts or cable glands inside the cavity (a cable entry in the wall is an option).
+- Cuts are straight only; fastenings are the back plate (glue/pins or screws) and the frame
+  segment; the seam type is butt or dovetail. Through tenons, integrated and detachable latches
+  are future work.
+- The plate is not sealed; add sealant along the seam if needed.
+- Millimetres only; a single material; no slicer integration.
+- OCCT WASM is large: the first run downloads it, and complex paths take a few seconds to rebuild
+  (in the worker, so the UI stays responsive).
 
-## Идеи развития
+## Roadmap
 
-- Больше профилей (бортик спереди, скругления, разные канавки).
-- Авто-обводка референса и трассировка.
-- Размещение БП, крепёжные бобышки, кабельные каналы.
-- Сквозные шипы/ласточкин хвост и съёмные защёлки-накладки.
-- Тест-купон соединения и автоматический подбор положения крепежа по прочности.
-- Экспорт 3MF/печатного проекта, раскладка на стол.
+- More profiles (front lip, fillets, different channels).
+- Reference auto-tracing and outline extraction.
+- Driver placement, mounting bosses, cable channels.
+- Through tenons/dovetails and detachable latch plates.
+- A joint test coupon and strength-driven fastening placement.
+- 3MF/print-project export and bed nesting.
