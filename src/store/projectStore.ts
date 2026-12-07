@@ -3,6 +3,7 @@ import { produce } from 'immer';
 import type {
   CutJointSettings,
   CutLine,
+  CutSeamSettings,
   PathArc,
   PathGroup,
   ProjectDoc,
@@ -78,6 +79,7 @@ interface ProjectStore {
   addCut: (a: Vec2, b: Vec2) => string;
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
   setCutJoint: (id: string, patch: Partial<CutJointSettings>) => void;
+  setCutSeam: (id: string, patch: Partial<CutSeamSettings>) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   setPathColor: (id: string, color: string | null) => void;
@@ -337,6 +339,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         a: { x: a.x, y: a.y },
         b: { x: b.x, y: b.y },
         joint: { ...draft.cut.joint },
+        seam: { ...draft.cut.seam },
       });
     });
     return id;
@@ -355,6 +358,12 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (cut) cut.joint = { ...cut.joint, ...patch };
     });
   },
+  setCutSeam: (id, patch) => {
+    get().commit((draft) => {
+      const cut = draft.cut.cuts.find((item) => item.id === id);
+      if (cut) cut.seam = { ...cut.seam, ...patch };
+    });
+  },
   deleteCut: (id) => {
     get().commit((draft) => {
       draft.cut.cuts = draft.cut.cuts.filter((item) => item.id !== id);
@@ -367,6 +376,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         a: { x: line.a.x, y: line.a.y },
         b: { x: line.b.x, y: line.b.y },
         joint: { ...draft.cut.joint },
+        seam: { ...draft.cut.seam },
       }));
     });
   },

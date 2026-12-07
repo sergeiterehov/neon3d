@@ -128,7 +128,24 @@ export interface FrameSettings {
 }
 
 
-export type JointKind = 'plate-glue' | 'plate-screw';
+export type JointKind = 'plate-glue' | 'plate-screw' | 'frame-bridge';
+
+export type SeamKind = 'butt' | 'dovetail';
+
+/** Shape of the seam between two base pieces. */
+export interface CutSeamSettings {
+  kind: SeamKind;
+  /** Dovetail position along the cut, 0..1. */
+  position: number;
+  /** Dovetail width along the cut, mm. */
+  width: number;
+  /** Dovetail depth across the cut, mm. */
+  depth: number;
+  /** Flank angle of the dovetail, degrees. */
+  angle: number;
+  /** Which side gets the male tab: 1 = left of a→b, -1 = right. */
+  direction: 1 | -1;
+}
 
 /** Fastening settings for one cut line. */
 export interface CutJointSettings {
@@ -144,6 +161,8 @@ export interface CutJointSettings {
   screwLength: number;
   screwPilot: number;
   screwPilotDepth: number;
+  /** Length of the frame segment bridging the seam, measured along the frame profile. */
+  bridgeLength: number;
   /** Manual position of the plate along the cut, 0–1; undefined = auto. */
   position?: number;
 }
@@ -154,6 +173,7 @@ export interface CutLine {
   a: Vec2;
   b: Vec2;
   joint: CutJointSettings;
+  seam: CutSeamSettings;
 }
 
 export interface CutSettings {
@@ -163,6 +183,7 @@ export interface CutSettings {
   cuts: CutLine[];
   /** Defaults copied into each new cut. */
   joint: CutJointSettings;
+  seam: CutSeamSettings;
 }
 
 export interface ProjectDoc {

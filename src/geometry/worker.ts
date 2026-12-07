@@ -21,7 +21,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from './types';
-import type { JointPlacement } from './cuts';
+import { pointInPolygon, type JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import { mergeBinaryStl } from './stl';
 import {
@@ -29,6 +29,8 @@ import {
   differenceFaces,
   facesToRings,
   insetFaces,
+  intersectFaces,
+  outsetFaces,
   ringPointAt,
   unionRings,
   type FacePoly,
@@ -199,7 +201,8 @@ function meshShapes(
   return meshes;
 }
 
-function meshVolume(mesh: MeshData | undefined): number {  if (!mesh) return 0;
+function meshVolume(mesh: MeshData | undefined): number {
+  if (!mesh) return 0;
   const positions = mesh.positions;
   const indices = mesh.indices;
   let volume = 0;
@@ -300,6 +303,70 @@ function buildPlateShape(joint: JointPlacement, warnings: BuildWarning[]): Shape
     });
     return null;
   }
+}
+
+function applyDovetail(
+  shape: Shape3D,
+  polygon: Vec2[],
+  cell: Vec2[],
+  clearance: number,
+  thickness: number,
+  warnings: BuildWarning[],
+): Shape3D {
+  const [p0, p1, p2, p3] = polygon;
+  if (!p0 || !p1 || !p2 || !p3) return shape;
+  const root = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+  const tip = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+  const dx = tip.x - root.x;
+  const dy = tip.y - root.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const ux = dx / length;
+  const uy = dy / length;
+  const male = pointInPolygon({ x: root.x - ux * 2, y: root.y - uy * 2 }, cell);
+  const female = pointInPolygon({ x: tip.x + ux * 1.5, y: tip.y + uy * 1.5 }, cell);
+  if (male) {
+    const tab = cellPrism(polygon, 0, thickness);
+    if (!tab) return shape;
+    try {
+      return shape.fuse(tab);
+    } catch (error) {
+      warnings.push({
+        code: 'buildFailed',
+        severity: 'warning',
+        message: `Could not add the dovetail: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return shape;
+    }
+  }
+  if (!female) {
+    const overlap = intersectFaces([{ outer: polygon, holes: [] }], [{ outer: cell, holes: [] }]);
+    if (Math.abs(areaOfFaces(overlap)) < 0.1) return shape;
+  }
+  const grown = outsetFaces([{ outer: polygon, holes: [] }], clearance);
+  const cutter = extrudeFaces(grown, thickness + 1, -0.5, warnings);
+  return safeCut(shape, cutter, warnings, 'the dovetail slot');
+}
+
+function frameCutSlab(
+  segment: { a: Vec2; b: Vec2 },
+  kerf: number,
+  z0: number,
+  height: number,
+  warnings: BuildWarning[],
+): Shape3D | null {
+  const dx = segment.b.x - segment.a.x;
+  const dy = segment.b.y - segment.a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 0.5) return null;
+  const nx = (-dy / length) * (kerf / 2);
+  const ny = (dx / length) * (kerf / 2);
+  const polygon = [
+    { x: segment.a.x + nx, y: segment.a.y + ny },
+    { x: segment.b.x + nx, y: segment.b.y + ny },
+    { x: segment.b.x - nx, y: segment.b.y - ny },
+    { x: segment.a.x - nx, y: segment.a.y - ny },
+  ];
+  return extrudeFaces([{ outer: polygon, holes: [] }], height, z0, warnings);
 }
 
 function build(request: BuildRequest): {
@@ -459,6 +526,38 @@ function build(request: BuildRequest): {
       }
     }
 
+    const frameParts: { id: string; label: string; shape: Shape3D }[] = [];
+    const useFrameParts =
+      cutPlan.frameBridge && !!frameShape && cutPlan.frameCuts.length > 0;
+    if (useFrameParts && frameShape) {
+      const slabs = cutPlan.frameCuts
+        .map((segment) =>
+          frameCutSlab(
+            segment,
+            0.35,
+            -frame.depth - 1,
+            frame.depth + frame.lapDepth + 2,
+            warnings,
+          ),
+        )
+        .filter((shape): shape is Shape3D => !!shape);
+      const frameTool = fuseShapes(slabs, warnings);
+      const splitFrame = frameTool
+        ? safeCut(frameShape, frameTool, warnings, 'the frame bridge cuts')
+        : frameShape;
+      const parts = splitFrame.solids
+        .map((solid) => ({ solid, bbox: shapeBounds(solid) }))
+        .filter((part) => part.bbox)
+        .sort(
+          (a, b) =>
+            (a.bbox?.min[0] ?? 0) - (b.bbox?.min[0] ?? 0) ||
+            (a.bbox?.min[1] ?? 0) - (b.bbox?.min[1] ?? 0),
+        );
+      parts.forEach((part, index) => {
+        frameParts.push({ id: `frame-part-${index + 1}`, label: `F${index + 1}`, shape: part.solid });
+      });
+    }
+
     const z0 = -frame.depth - 2;
     const height = base.thickness + frame.depth + 4;
     for (const cell of cutPlan.cells) {
@@ -475,7 +574,19 @@ function build(request: BuildRequest): {
           message: `Could not split base piece ${cell.label}: ${error instanceof Error ? error.message : String(error)}`,
         });
       }
-      if (frameShape) {
+      if (basePiece) {
+        for (const dovetail of cutPlan.dovetails) {
+          basePiece = applyDovetail(
+            basePiece,
+            dovetail.polygon,
+            cell.polygon,
+            dovetail.clearance,
+            base.thickness,
+            warnings,
+          );
+        }
+      }
+      if (frameShape && !useFrameParts) {
         try {
           framePiece = frameShape.intersect(prism);
         } catch (error) {
@@ -502,6 +613,18 @@ function build(request: BuildRequest): {
         base: basePiece ?? undefined,
         frame: framePiece ?? undefined,
       });
+    }
+
+    for (const part of frameParts) {
+      const mesh = meshShape(part.shape, 0.08);
+      if (!mesh || mesh.indices.length === 0) continue;
+      pieces.push({
+        id: part.id,
+        label: part.label,
+        frame: mesh,
+        bbox: shapeBounds(part.shape),
+      });
+      pieceShapes.set(part.id, { frame: part.shape });
     }
   }
 
@@ -661,10 +784,8 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             });
           }
         }
-        if (message.includePlates) {
-          for (const [plateId, shape] of cachedPlates) {
-            entries.push({ shape, name: plateId, color: '#d0a15a' });
-          }
+        for (const [plateId, shape] of cachedPlates) {
+          entries.push({ shape, name: plateId, color: '#d0a15a' });
         }
       }
       if (message.part === 'piece') {

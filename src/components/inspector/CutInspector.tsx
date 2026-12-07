@@ -24,6 +24,7 @@ export function CutInspector() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
+  const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const beginHistory = useProjectStore((state) => state.beginHistory);
   const mutate = useProjectStore((state) => state.mutate);
   const deleteCut = useProjectStore((state) => state.deleteCut);
@@ -33,12 +34,15 @@ export function CutInspector() {
   const pieces = useModelStore((state) => state.pieces);
   const buildKey = useModelStore((state) => state.buildKey);
   const positionHistory = useRef(false);
+  const seamHistory = useRef(false);
 
   const cut = doc.cut.cuts.find((item) => item.id === selectedCutId);
   const request = useMemo(() => createBuildRequest(doc), [doc]);
   const plan = request.cutPlan ?? null;
   const stale = doc.cut.enabled && buildKey !== geometryRequestKey(request);
   const placement = plan?.joints.find((joint) => joint.cutId === cut?.id);
+  const dovetail = plan?.dovetails.find((item) => item.cutId === cut?.id);
+  const seam = cut?.seam;
 
   if (!cut) {
     return (
@@ -110,10 +114,11 @@ export function CutInspector() {
           data={[
             { value: 'plate-glue', label: t('cut.plateGlue') },
             { value: 'plate-screw', label: t('cut.plateScrew') },
+            { value: 'frame-bridge', label: t('cut.frameBridge') },
           ]}
         />
 
-        {doc.cut.enabled && !placement ? (
+        {doc.cut.enabled && joint.kind !== 'frame-bridge' && !placement ? (
           <Alert color="orange" icon={<IconAlertTriangle size={15} />} p={6}>
             <Text size="xs">{t('cut.noRoom')}</Text>
           </Alert>
@@ -126,6 +131,29 @@ export function CutInspector() {
           </Alert>
         ) : null}
 
+        {joint.kind === 'frame-bridge' ? (
+          <>
+            {!doc.frame.enabled ? (
+              <Alert color="orange" icon={<IconAlertTriangle size={15} />} p={6}>
+                <Text size="xs">{t('cut.bridgeNoFrame')}</Text>
+              </Alert>
+            ) : null}
+            <NumberField
+              label={t('cut.bridgeLength')}
+              value={joint.bridgeLength}
+              min={20}
+              max={200}
+              step={5}
+              precision={0}
+              suffix=" mm"
+              onChange={(value) => setCutJoint(cut.id, { bridgeLength: value })}
+            />
+            <Text size="xs" c="dimmed">
+              {t('cut.bridgeHint')}
+            </Text>
+          </>
+        ) : (
+          <>
         <Text size="xs" fw={600}>
           {t('cut.plate')}
         </Text>
@@ -283,6 +311,114 @@ export function CutInspector() {
             </Group>
           </>
         )}
+          </>
+        )}
+
+        <Divider />
+        <Text size="xs" fw={600}>
+          {t('cut.seam')}
+        </Text>
+        <SegmentedControl
+          size="xs"
+          fullWidth
+          value={seam?.kind ?? 'butt'}
+          onChange={(value) => setCutSeam(cut.id, { kind: value as 'butt' | 'dovetail' })}
+          data={[
+            { value: 'butt', label: t('cut.seamButt') },
+            { value: 'dovetail', label: t('cut.seamDovetail') },
+          ]}
+        />
+        {seam?.kind === 'dovetail' ? (
+          <>
+            {!dovetail ? (
+              <Alert color="orange" icon={<IconAlertTriangle size={15} />} p={6}>
+                <Text size="xs">{t('cut.seamNoRoom')}</Text>
+              </Alert>
+            ) : null}
+            {dovetail && Math.abs(dovetail.position - seam.position) > 0.015 ? (
+              <Text size="xs" c="orange.4">
+                {t('cut.seamShifted', { value: Math.round(dovetail.position * 100) })}
+              </Text>
+            ) : null}
+            <Group grow gap="xs">
+              <NumberField
+                label={t('cut.seamWidth')}
+                value={seam.width}
+                min={8}
+                max={120}
+                step={1}
+                precision={1}
+                suffix=" mm"
+                onChange={(value) => setCutSeam(cut.id, { width: value })}
+              />
+              <NumberField
+                label={t('cut.seamDepth')}
+                value={seam.depth}
+                min={2}
+                max={40}
+                step={0.5}
+                precision={1}
+                suffix=" mm"
+                onChange={(value) => setCutSeam(cut.id, { depth: value })}
+              />
+            </Group>
+            <Group grow gap="xs">
+              <NumberField
+                label={t('cut.seamAngle')}
+                value={seam.angle}
+                min={0}
+                max={30}
+                step={1}
+                precision={0}
+                suffix="°"
+                onChange={(value) => setCutSeam(cut.id, { angle: value })}
+              />
+              <div>
+                <Text size="xs" mb={4}>
+                  {t('cut.seamDirection')}
+                </Text>
+                <SegmentedControl
+                  size="xs"
+                  fullWidth
+                  value={String(seam.direction)}
+                  onChange={(value) =>
+                    setCutSeam(cut.id, { direction: value === '-1' ? -1 : 1 })
+                  }
+                  data={[
+                    { value: '1', label: t('cut.seamLeft') },
+                    { value: '-1', label: t('cut.seamRight') },
+                  ]}
+                />
+              </div>
+            </Group>
+            <Group justify="space-between">
+              <Text size="xs">{t('cut.seamPosition')}</Text>
+              <Text size="xs" c="dimmed">
+                {Math.round(seam.position * 100)}%
+              </Text>
+            </Group>
+            <Slider
+              size="xs"
+              min={0.05}
+              max={0.95}
+              step={0.01}
+              value={seam.position}
+              onChange={(value) => {
+                if (!seamHistory.current) {
+                  beginHistory();
+                  seamHistory.current = true;
+                }
+                setCutSeam(cut.id, { position: value });
+              }}
+              onChangeEnd={() => {
+                seamHistory.current = false;
+              }}
+            />
+            <Text size="xs" c="dimmed">
+              {t('cut.seamHint')}
+            </Text>
+          </>
+        ) : null}
 
         <Divider />
         <Group justify="space-between">

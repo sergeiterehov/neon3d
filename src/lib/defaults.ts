@@ -1,4 +1,11 @@
-import type { CutJointSettings, CutLine, CutSettings, PathArc, ProjectDoc } from '../types/project';
+import type {
+  CutJointSettings,
+  CutLine,
+  CutSeamSettings,
+  CutSettings,
+  PathArc,
+  ProjectDoc,
+} from '../types/project';
 import { syncClones } from '../path/clones';
 import { DEFAULT_PALETTE, normalizePalette } from '../path/colors';
 import { createSampleSubpath } from '../path/shapes';
@@ -79,6 +86,15 @@ export function createDefaultProject(): ProjectDoc {
         screwLength: 8,
         screwPilot: 2.5,
         screwPilotDepth: 5,
+        bridgeLength: 50,
+      },
+      seam: {
+        kind: 'butt',
+        position: 0.5,
+        width: 24,
+        depth: 8,
+        angle: 12,
+        direction: 1,
       },
     },
   };
@@ -171,7 +187,11 @@ function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSet
     return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : def;
   };
   const kind: CutJointSettings['kind'] =
-    source.kind === 'plate-screw' ? 'plate-screw' : 'plate-glue';
+    source.kind === 'plate-screw'
+      ? 'plate-screw'
+      : source.kind === 'frame-bridge'
+        ? 'frame-bridge'
+        : 'plate-glue';
   return {
     kind,
     plateLength: number(source.plateLength, 16, 160, fallback.plateLength),
@@ -184,6 +204,7 @@ function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSet
     screwLength: number(source.screwLength, 4, 20, fallback.screwLength),
     screwPilot: number(source.screwPilot, 1.4, 5.5, fallback.screwPilot),
     screwPilotDepth: number(source.screwPilotDepth, 2, 5.5, fallback.screwPilotDepth),
+    bridgeLength: number(source.bridgeLength, 20, 200, fallback.bridgeLength),
     position:
       typeof source.position === 'number' && Number.isFinite(source.position)
         ? Math.max(0, Math.min(1, source.position))
@@ -215,6 +236,7 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
         a: { x: cut.a.x, y: cut.a.y },
         b: { x: cut.b.x, y: cut.b.y },
         joint: normalizeJoint(cut.joint, fallback.joint),
+        seam: normalizeSeam(cut.seam, fallback.seam),
       });
     }
   }
@@ -229,6 +251,23 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
     auto: !!source.auto,
     cuts,
     joint: normalizeJoint(source.joint, fallback.joint),
+    seam: normalizeSeam(source.seam, fallback.seam),
+  };
+}
+
+function normalizeSeam(input: unknown, fallback: CutSeamSettings): CutSeamSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<CutSeamSettings>) : {};
+  const number = (value: unknown, min: number, max: number, def: number): number => {
+    const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+    return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : def;
+  };
+  return {
+    kind: source.kind === 'dovetail' ? 'dovetail' : 'butt',
+    position: number(source.position, 0, 1, fallback.position),
+    width: number(source.width, 8, 120, fallback.width),
+    depth: number(source.depth, 2, 40, fallback.depth),
+    angle: number(source.angle, 0, 30, fallback.angle),
+    direction: source.direction === -1 ? -1 : 1,
   };
 }
 

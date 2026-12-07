@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   Alert,
   Button,
-  Checkbox,
   Divider,
   Group,
   Modal,
@@ -40,7 +39,6 @@ export function ExportDialog() {
   const [format, setFormat] = useState<Format>('step');
   const [part, setPart] = useState<Part>(doc.cut.enabled ? 'cutAssembly' : 'assembly');
   const [quality, setQuality] = useState<'draft' | 'normal' | 'fine'>('normal');
-  const [includePlates, setIncludePlates] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const baseName = sanitizeFilename(doc.name);
@@ -113,15 +111,7 @@ export function ExportDialog() {
         return;
       }
       await ensureModelBuilt(doc);
-      const withPlates = part === 'cutAssembly' && includePlates;
-      const buffer = await geometryClient.exportPart(
-        part,
-        format,
-        tolerance,
-        undefined,
-        undefined,
-        withPlates,
-      );
+      const buffer = await geometryClient.exportPart(part, format, tolerance);
       const extension = format === 'step' ? 'step' : 'stl';
       const name =
         part === 'assembly'
@@ -232,18 +222,9 @@ export function ExportDialog() {
               </Text>
             ) : null}
             {part === 'cutAssembly' ? (
-              <>
-                <Text size="xs" c="dimmed" mt={4}>
-                  {t('export.cutAssemblyHint')}
-                </Text>
-                <Checkbox
-                  size="xs"
-                  mt={6}
-                  checked={includePlates}
-                  onChange={(event) => setIncludePlates(event.currentTarget.checked)}
-                  label={t('export.includePlates')}
-                />
-              </>
+              <Text size="xs" c="dimmed" mt={4}>
+                {t('export.cutAssemblyHint')}
+              </Text>
             ) : null}
             {cutEnabled && (part === 'base' || part === 'frame') ? (
               <Text size="xs" c="dimmed" mt={4}>

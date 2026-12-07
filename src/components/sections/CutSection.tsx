@@ -197,12 +197,16 @@ export function CutSection() {
                         {index + 1}
                       </Badge>
                       <Text size="xs" fw={500}>
-                        {cut.joint.kind === 'plate-screw' ? t('cut.plateScrew') : t('cut.plateGlue')}
+                        {cut.joint.kind === 'plate-screw'
+                          ? t('cut.plateScrew')
+                          : cut.joint.kind === 'frame-bridge'
+                            ? t('cut.frameBridge')
+                            : t('cut.plateGlue')}
                       </Text>
                       <Text size="xs" c="dimmed" className="mono">
                         {angle}°
                       </Text>
-                      {!placement && doc.cut.enabled ? (
+                      {!placement && doc.cut.enabled && cut.joint.kind !== 'frame-bridge' ? (
                         <Tooltip label={t('cut.noRoom')} withArrow>
                           <Badge size="xs" variant="light" color="orange">
                             !

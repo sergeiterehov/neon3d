@@ -1,5 +1,6 @@
 import type {
   CutJointSettings,
+  CutSeamSettings,
   CutSettings,
   FrameSettings,
   ProjectDoc,
@@ -43,10 +44,34 @@ export interface JointPlacement {
   settings: CutJointSettings;
 }
 
+export interface DovetailPlacement {
+  cutId: string;
+  /** Tab polygon on the male piece; the female piece gets it outset by the clearance. */
+  polygon: Vec2[];
+  center: Vec2;
+  clearance: number;
+  /** Effective position along the cut (may differ from the requested one). */
+  position: number;
+  /** Position asked for in the settings. */
+  requested: number;
+}
+
+export interface FrameCutSegment {
+  a: Vec2;
+  b: Vec2;
+  /** Cut made to keep a frame segment bridging the base seam. */
+  bridge: boolean;
+}
+
 export interface CutPlan {
   bounds: Bounds;
   cells: CutCellPlan[];
   joints: JointPlacement[];
+  dovetails: DovetailPlacement[];
+  /** Cuts used to split the frame separately from the base. */
+  frameCuts: FrameCutSegment[];
+  /** True when at least one cut keeps a frame segment as the fastener. */
+  frameBridge: boolean;
   warnings: string[];
 }
 
@@ -361,6 +386,7 @@ function placeJoint(
   bounds: Bounds,
 ): JointPlacement | null {
   const settings = cut.joint;
+  if (settings.kind === 'frame-bridge') return null;
   const extended = extendLine(cut.a, cut.b, bounds);
   const dx = extended.b.x - extended.a.x;
   const dy = extended.b.y - extended.a.y;
@@ -489,6 +515,225 @@ function placeJoint(
   return null;
 }
 
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/** Tab polygon of a dovetail seam; null when the flanks are impossible. */
+export function dovetailPolygon(
+  cut: { a: Vec2; b: Vec2 },
+  seam: CutSeamSettings,
+): Vec2[] | null {
+  const dx = cut.b.x - cut.a.x;
+  const dy = cut.b.y - cut.a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return null;
+  const ux = dx / length;
+  const uy = dy / length;
+  const nx = -uy;
+  const ny = ux;
+  const tip = seam.width / 2;
+  const inset = seam.depth * Math.tan((seam.angle * Math.PI) / 180);
+  const neck = tip - inset;
+  if (neck < 2 || seam.depth < 2) return null;
+  const s = seam.direction === -1 ? -1 : 1;
+  const t = clamp01(seam.position);
+  const cx = cut.a.x + dx * t;
+  const cy = cut.a.y + dy * t;
+  const at = (u: number, v: number): Vec2 => ({
+    x: cx + ux * u + nx * v,
+    y: cy + uy * u + ny * v,
+  });
+  return [at(-neck, 0), at(neck, 0), at(tip, seam.depth * s), at(-tip, seam.depth * s)];
+}
+
+function tabFits(
+  polygon: Vec2[],
+  seam: CutSeamSettings,
+  cut: { a: Vec2; b: Vec2 },
+  baseFaces: FacePoly[],
+  channelFaces: FacePoly[],
+  frameRing: FacePoly[],
+  holes: BuildHole[],
+  holeRadius: number,
+): boolean {
+  const dx = cut.b.x - cut.a.x;
+  const dy = cut.b.y - cut.a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return false;
+  const nx = -dy / length;
+  const ny = dx / length;
+  const s = seam.direction === -1 ? -1 : 1;
+  const t = clamp01(seam.position);
+  const center = { x: cut.a.x + dx * t, y: cut.a.y + dy * t };
+  const probes = [
+    ...polygon,
+    { x: center.x + nx * s * 1, y: center.y + ny * s * 1 },
+    { x: center.x + nx * s * (seam.depth / 2), y: center.y + ny * s * (seam.depth / 2) },
+    { x: center.x - nx * s * 2, y: center.y - ny * s * 2 },
+  ];
+  for (const probe of probes) {
+    if (!pointInFaces(baseFaces, probe)) return false;
+    if (pointInFaces(channelFaces, probe)) return false;
+    if (frameRing.length > 0 && pointInFaces(frameRing, probe)) return false;
+    if (holes.length > 0 && distanceToHoles(probe, holes, holeRadius) < 1.5) return false;
+  }
+  return true;
+}
+
+function placeDovetail(
+  cut: { id: string; a: Vec2; b: Vec2; seam: CutSeamSettings; clearance: number },
+  baseFaces: FacePoly[],
+  channelFaces: FacePoly[],
+  frameRing: FacePoly[],
+  holes: BuildHole[],
+  holeRadius: number,
+): DovetailPlacement | null {
+  if (cut.seam.kind !== 'dovetail') return null;
+  const requested = clamp01(cut.seam.position);
+  const offsets = [0];
+  for (let step = 1; step <= 10; step += 1) {
+    offsets.push(step * 0.04, -step * 0.04);
+  }
+  for (const offset of offsets) {
+    const t = requested + offset;
+    if (t < 0.02 || t > 0.98) continue;
+    const seam = { ...cut.seam, position: t };
+    const polygon = dovetailPolygon(cut, seam);
+    if (!polygon) continue;
+    if (!tabFits(polygon, seam, cut, baseFaces, channelFaces, frameRing, holes, holeRadius)) {
+      continue;
+    }
+    return {
+      cutId: cut.id,
+      polygon,
+      center: { x: cut.a.x + (cut.b.x - cut.a.x) * t, y: cut.a.y + (cut.b.y - cut.a.y) * t },
+      clearance: cut.clearance,
+      position: t,
+      requested,
+    };
+  }
+  return null;
+}
+
+interface RingInfo {
+  segments: { a: Vec2; b: Vec2; length: number; start: number }[];
+  total: number;
+}
+
+function ringInfo(ring: Vec2[]): RingInfo {
+  const segments: RingInfo['segments'] = [];
+  let total = 0;
+  for (let i = 0; i < ring.length; i += 1) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length < 1e-9) continue;
+    segments.push({ a, b, length, start: total });
+    total += length;
+  }
+  return { segments, total };
+}
+
+function ringPointAt(info: RingInfo, distance: number): { point: Vec2; tangent: Vec2 } | null {
+  if (info.total < 1e-6) return null;
+  const target = ((distance % info.total) + info.total) % info.total;
+  for (const segment of info.segments) {
+    if (target <= segment.start + segment.length + 1e-9) {
+      const k = (target - segment.start) / segment.length;
+      return {
+        point: {
+          x: segment.a.x + (segment.b.x - segment.a.x) * k,
+          y: segment.a.y + (segment.b.y - segment.a.y) * k,
+        },
+        tangent: {
+          x: (segment.b.x - segment.a.x) / segment.length,
+          y: (segment.b.y - segment.a.y) / segment.length,
+        },
+      };
+    }
+  }
+  const last = info.segments[info.segments.length - 1];
+  return last ? { point: last.b, tangent: { x: 1, y: 0 } } : null;
+}
+
+function ringCrossings(ring: Vec2[], a: Vec2, b: Vec2): { point: Vec2; distance: number }[] {
+  const info = ringInfo(ring);
+  const hits: { point: Vec2; distance: number }[] = [];
+  for (const segment of info.segments) {
+    const hit = segmentIntersection(a, b, segment.a, segment.b);
+    if (!hit || hit.u < -1e-6 || hit.u > 1 + 1e-6) continue;
+    const point = {
+      x: segment.a.x + (segment.b.x - segment.a.x) * hit.u,
+      y: segment.a.y + (segment.b.y - segment.a.y) * hit.u,
+    };
+    hits.push({ point, distance: segment.start + segment.length * hit.u });
+  }
+  return hits;
+}
+
+function outerRingOf(faces: FacePoly[]): Vec2[] | null {
+  let best: Vec2[] | null = null;
+  let bestArea = 0;
+  for (const face of faces) {
+    const area = Math.abs(signedArea(face.outer));
+    if (area > bestArea) {
+      bestArea = area;
+      best = face.outer;
+    }
+  }
+  return best;
+}
+
+/**
+ * Frame cuts for the frame-bridge joint: the frame is cut `length` away from the
+ * base seam (measured along the frame profile), so a segment of frame spans it.
+ */
+export function buildFrameCuts(
+  cuts: { id: string; a: Vec2; b: Vec2; joint: CutJointSettings }[],
+  frameRing: FacePoly[],
+  frameThickness: number,
+): FrameCutSegment[] {
+  const ring = outerRingOf(frameRing);
+  if (!ring || ring.length < 3) return [];
+  const info = ringInfo(ring);
+  const result: FrameCutSegment[] = [];
+  const seen = new Set<string>();
+  const add = (distance: number, bridge: boolean) => {
+    const at = ringPointAt(info, distance);
+    if (!at) return;
+    const nx = -at.tangent.y;
+    const ny = at.tangent.x;
+    const probe = { x: at.point.x + nx * 1.2, y: at.point.y + ny * 1.2 };
+    const sign = pointInFaces(frameRing, probe) ? 1 : -1;
+    const ix = nx * sign;
+    const iy = ny * sign;
+    const a = { x: at.point.x - ix * 1.5, y: at.point.y - iy * 1.5 };
+    const b = {
+      x: at.point.x + ix * (frameThickness + 1.5),
+      y: at.point.y + iy * (frameThickness + 1.5),
+    };
+    const key = `${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${bridge ? 1 : 0}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push({ a, b, bridge });
+  };
+  for (const cut of cuts) {
+    const hits = ringCrossings(ring, cut.a, cut.b);
+    for (const hit of hits) {
+      if (cut.joint.kind === 'frame-bridge') {
+        const half = Math.max(4, cut.joint.bridgeLength / 2);
+        add(hit.distance - half, true);
+        add(hit.distance + half, true);
+      } else {
+        add(hit.distance, false);
+      }
+    }
+  }
+  return result;
+}
+
 export function createCutPlan(
   doc: ProjectDoc,
   request: BuildRequest,
@@ -503,20 +748,41 @@ export function createCutPlan(
   const labeled = labelCells(cells);
   const channelFaces = request.channelFaces ?? buildChannelFaces(request.paths, channelWidthFor(request.base, request.tape));
   const joints: JointPlacement[] = [];
+  const dovetails: DovetailPlacement[] = [];
+  const holeRadius = request.tape.holeDiameter / 2;
   for (const cut of doc.cut.cuts) {
+    if (cut.joint.kind === 'frame-bridge') continue;
     const placement = placeJoint(
       cut,
       baseFaces,
       channelFaces,
       request.holes,
-      request.tape.holeDiameter / 2,
+      holeRadius,
       frameRing,
       bounds,
     );
     if (placement) joints.push(placement);
     else warnings.push(`No room for the joint on cut ${cut.id}`);
   }
-  return { bounds, cells: labeled, joints, warnings };
+  for (const cut of doc.cut.cuts) {
+    if (cut.seam.kind !== 'dovetail') continue;
+    const placement = placeDovetail(
+      { ...cut, clearance: cut.joint.clearance },
+      baseFaces,
+      channelFaces,
+      frameRing,
+      request.holes,
+      holeRadius,
+    );
+    if (placement) dovetails.push(placement);
+    else warnings.push(`No room for the dovetail on cut ${cut.id}`);
+  }
+  const frameBridge =
+    frameRing.length > 0 && doc.cut.cuts.some((cut) => cut.joint.kind === 'frame-bridge');
+  const frameCuts = frameBridge
+    ? buildFrameCuts(doc.cut.cuts, frameRing, request.frame.thickness)
+    : [];
+  return { bounds, cells: labeled, joints, dovetails, frameCuts, frameBridge, warnings };
 }
 
 /** Build the 2D faces used by the cut planner for the current document. */

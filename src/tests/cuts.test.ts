@@ -8,6 +8,7 @@ import {
   extendLine,
   splitPolygon,
   trimCutToNetwork,
+  dovetailPolygon,
   type Bounds,
 } from '../geometry/cuts';
 import { buildCutFaces } from '../geometry/cuts';
@@ -101,6 +102,7 @@ describe('cut plan', () => {
             a: { x: 0, y: -300 },
             b: { x: 0, y: 300 },
             joint: { ...doc.cut.joint },
+            seam: { ...doc.cut.seam },
           },
         ],
       },
@@ -176,6 +178,7 @@ describe('cut plan', () => {
             a: { x: 0, y: -20 },
             b: { x: 0, y: 20 },
             joint: { ...base.cut.joint },
+            seam: { ...base.cut.seam },
           },
         ],
       },
@@ -210,5 +213,126 @@ describe('cut plan', () => {
     const doc = createDefaultProject();
     const request = createBuildRequest(doc);
     expect(request.cutPlan).toBeUndefined();
+  });
+});
+
+describe('dovetail seam', () => {
+  const makeDoc = (): ProjectDoc => {
+    const doc = createDefaultProject();
+    return {
+      ...doc,
+      base: { ...doc.base, method: 'rect', followWorkArea: true },
+      frame: { ...doc.frame, enabled: false },
+      cut: {
+        ...doc.cut,
+        enabled: true,
+        cuts: [
+          {
+            id: 'cut-1',
+            a: { x: 0, y: -300 },
+            b: { x: 0, y: 300 },
+            joint: { ...doc.cut.joint },
+            seam: { ...doc.cut.seam, kind: 'dovetail' },
+          },
+        ],
+      },
+    };
+  };
+
+  it('builds a trapezoid tab with a narrower neck', () => {
+    const polygon = dovetailPolygon(
+      { a: { x: 0, y: -50 }, b: { x: 0, y: 50 } },
+      { kind: 'dovetail', position: 0.5, width: 24, depth: 8, angle: 12, direction: 1 },
+    );
+    expect(polygon).not.toBeNull();
+    if (!polygon) return;
+    const xs = polygon.map((point) => point.x);
+    const ys = polygon.map((point) => point.y);
+    expect(Math.max(...xs)).toBeCloseTo(0, 3);
+    expect(Math.min(...xs)).toBeCloseTo(-8, 3);
+    expect(Math.max(...ys)).toBeCloseTo(12, 3);
+    const neck = 12 - 8 * Math.tan((12 * Math.PI) / 180);
+    const neckPoints = polygon.filter((point) => Math.abs(point.x) < 1e-6).map((point) => point.y);
+    expect(neckPoints.sort((a, b) => a - b)).toEqual([
+      expect.closeTo(-neck, 2),
+      expect.closeTo(neck, 2),
+    ]);
+  });
+
+  it('places the tab on a solid base', () => {
+    const doc = makeDoc();
+    const solid = createBuildRequest(doc).cutPlan;
+    expect(solid?.dovetails).toHaveLength(1);
+    expect(solid?.dovetails[0].center.y).toBeCloseTo(0, 1);
+    expect(solid?.dovetails[0].position).toBeCloseTo(0.5, 3);
+  });
+
+  it('shifts the tab to the nearest spot that fits', () => {
+    const doc = makeDoc();
+    doc.cut.cuts[0].seam.position = 0.95;
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.dovetails).toHaveLength(1);
+    const placement = plan?.dovetails[0];
+    if (!placement) return;
+    expect(placement.requested).toBeCloseTo(0.95, 2);
+    expect(placement.position).toBeLessThan(0.95);
+    expect(placement.position).toBeGreaterThan(0.3);
+  });
+
+  it('drops the tab when the cut is outside the material', () => {
+    const doc = makeDoc();
+    doc.cut.cuts[0].a = { x: 900, y: -300 };
+    doc.cut.cuts[0].b = { x: 900, y: 300 };
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.dovetails).toHaveLength(0);
+  });
+});
+
+describe('frame bridge joint', () => {
+  const makeDoc = (): ProjectDoc => {
+    const doc = createDefaultProject();
+    return {
+      ...doc,
+      base: { ...doc.base, method: 'rect', followWorkArea: true },
+      frame: { ...doc.frame, enabled: true },
+      cut: {
+        ...doc.cut,
+        enabled: true,
+        cuts: [
+          {
+            id: 'cut-1',
+            a: { x: 0, y: -300 },
+            b: { x: 0, y: 300 },
+            joint: { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 },
+            seam: { ...doc.cut.seam },
+          },
+        ],
+      },
+    };
+  };
+
+  it('cuts the frame away from the seam and skips the back plate', () => {
+    const doc = makeDoc();
+    const request = createBuildRequest(doc);
+    const plan = request.cutPlan;
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    expect(plan.frameBridge).toBe(true);
+    expect(plan.joints).toHaveLength(0);
+    expect(plan.frameCuts).toHaveLength(4);
+    for (const segment of plan.frameCuts) {
+      expect(segment.bridge).toBe(true);
+      const length = Math.hypot(segment.b.x - segment.a.x, segment.b.y - segment.a.y);
+      expect(length).toBeGreaterThan(doc.frame.thickness);
+      expect(length).toBeLessThan(doc.frame.thickness + 4);
+    }
+  });
+
+  it('does not offset frame cuts of a regular plate joint', () => {
+    const doc = makeDoc();
+    doc.cut.cuts[0].joint.kind = 'plate-glue';
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.frameBridge).toBe(false);
+    expect(plan?.frameCuts).toHaveLength(0);
   });
 });

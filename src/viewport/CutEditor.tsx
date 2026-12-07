@@ -113,6 +113,37 @@ export function CutEditor() {
           />
         );
       })}
+      {plan.frameCuts.map((segment, index) => (
+        <Line
+          key={`frame-cut-${index}`}
+          points={[
+            [segment.a.x, segment.a.y, z],
+            [segment.b.x, segment.b.y, z],
+          ]}
+          color={segment.bridge ? '#f0913a' : '#c9a35b'}
+          lineWidth={segment.bridge ? 2.2 : 1.2}
+          dashed
+          dashSize={2}
+          gapSize={1.5}
+          depthTest={false}
+          renderOrder={24}
+        />
+      ))}
+      {plan.dovetails.map((dovetail) => (
+        <Line
+          key={`dovetail-${dovetail.cutId}`}
+          points={[
+            ...dovetail.polygon.map(
+              (point): [number, number, number] => [point.x, point.y, z + 0.02],
+            ),
+            [dovetail.polygon[0].x, dovetail.polygon[0].y, z + 0.02],
+          ]}
+          color="#7bd88f"
+          lineWidth={1.4}
+          depthTest={false}
+          renderOrder={26}
+        />
+      ))}
       {plan.joints.map((joint) => (
         <PlateMarker key={joint.cutId} joint={joint} z={z + 0.04} />
       ))}
