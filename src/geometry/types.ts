@@ -67,6 +67,8 @@ export type WorkerRequest =
       body?: 'base' | 'frame';
       format: 'step' | 'stl';
       tolerance?: number;
+      /** Include joint plates in the cut assembly export. */
+      includePlates?: boolean;
     };
 
 export type WorkerResponse =

@@ -90,9 +90,19 @@ class GeometryClient {
     tolerance?: number,
     pieceId?: string,
     body?: 'base' | 'frame',
+    includePlates?: boolean,
   ): Promise<ArrayBuffer> {
     return this.send<ArrayBuffer>(
-      (requestId) => ({ type: 'export', requestId, part, format, tolerance, pieceId, body }),
+      (requestId) => ({
+        type: 'export',
+        requestId,
+        part,
+        format,
+        tolerance,
+        pieceId,
+        body,
+        includePlates,
+      }),
       'export',
     );
   }

@@ -661,6 +661,11 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             });
           }
         }
+        if (message.includePlates) {
+          for (const [plateId, shape] of cachedPlates) {
+            entries.push({ shape, name: plateId, color: '#d0a15a' });
+          }
+        }
       }
       if (message.part === 'piece') {
         const piece = cachedPieces.get(message.pieceId ?? '');

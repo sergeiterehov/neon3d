@@ -457,8 +457,8 @@ export const en = {
     assembly: 'Assembly (base + frame)',
     cutAssembly: 'All pieces (single STEP)',
     cutAssemblyStl: 'All pieces (single STL)',
-    cutAssemblyHint:
-      'Every base and frame piece in one file, in their assembly positions. Plates are in “Pieces (ZIP)”.',
+    cutAssemblyHint: 'Every base and frame piece in one file, in their assembly positions.',
+    includePlates: 'Include joint plates',
     basePart: 'Base only',
     framePart: 'Frame only',
     basePartUncut: 'Whole base (uncut)',

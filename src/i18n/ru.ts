@@ -459,8 +459,8 @@ export const ru: Translation = {
     assembly: 'Сборка (основание + рамка)',
     cutAssembly: 'Все детали (один STEP)',
     cutAssemblyStl: 'Все детали (один STL)',
-    cutAssemblyHint:
-      'Все детали основания и рамки в одном файле, в исходных позициях. Накладки — в архиве «Детали (ZIP)».',
+    cutAssemblyHint: 'Все детали основания и рамки в одном файле, в исходных позициях.',
+    includePlates: 'Включать крепёжные накладки',
     basePart: 'Только основание',
     framePart: 'Только рамка',
     basePartUncut: 'Основание целиком (без резов)',
