@@ -4,6 +4,7 @@ import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
 import { StatusBar } from './components/StatusBar';
 import { Viewport } from './viewport/Viewport';
+import { CanvasContextMenu } from './components/CanvasContextMenu';
 import { PathImportDialog } from './components/PathImportDialog';
 import { ExportDialog } from './components/ExportDialog';
 import { HelpDialog } from './components/HelpDialog';
@@ -42,6 +43,7 @@ export default function App() {
           <StatusBar />
         </AppShell.Footer>
       </AppShell>
+      <CanvasContextMenu />
       {modal === 'import' ? <PathImportDialog /> : null}
       {modal === 'export' ? <ExportDialog /> : null}
       {modal === 'help' ? <HelpDialog /> : null}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Group, Stack, Text, TextInput } from '@mantine/core';
 import {
+  IconFolder,
   IconHammer,
   IconLink,
   IconPolygon,
@@ -14,13 +15,16 @@ import { NodeSection } from '../inspector/NodeSection';
 import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
 import { flattenSubpath } from '../../path/segments';
+import { descendantPathIds } from '../../path/groups';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const activeSubpathId = useProjectStore((state) => state.activeSubpathId);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
+  const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const renamePath = useProjectStore((state) => state.renamePath);
+  const renameGroup = useProjectStore((state) => state.renameGroup);
   const setPathColor = useProjectStore((state) => state.setPathColor);
 
   const active =
@@ -29,6 +33,51 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const index = active ? doc.subpaths.findIndex((subpath) => subpath.id === active.id) : -1;
 
   const palette = useMemo(() => paletteOf(doc), [doc]);
+
+  // A group has its own name; do not fall back to its first child path.
+  const group =
+    selectedGroupIds.length === 1 && selectedPathIds.length === 0
+      ? doc.groups.find((item) => item.id === selectedGroupIds[0])
+      : undefined;
+  const groupPaths = group
+    ? descendantPathIds(doc.groups, doc.subpaths, group.id).length
+    : 0;
+  const groupCard = group ? (
+    <SectionCard variant={variant} title={t('sections.group')}>
+      <TextInput
+        key={group.id}
+        size="xs"
+        label={t('path.groupNameLabel')}
+        defaultValue={group.name}
+        onBlur={(event) => {
+          if (event.currentTarget.value.trim() !== group.name) {
+            renameGroup(group.id, event.currentTarget.value);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            renameGroup(group.id, event.currentTarget.value);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <Group gap={6} wrap="nowrap">
+        <IconFolder size={13} />
+        <Text size="xs" c="dimmed">
+          {t('path.groupPaths', { count: groupPaths })}
+        </Text>
+      </Group>
+    </SectionCard>
+  ) : null;
+
+  if (group) {
+    return (
+      <Stack gap="md">
+        {groupCard}
+        <StripSection variant={variant === 'card' ? 'card' : 'sub'} />
+      </Stack>
+    );
+  }
 
   if (!active) {
     return (

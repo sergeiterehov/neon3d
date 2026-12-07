@@ -11,6 +11,7 @@ import type {
   Vec2,
 } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
+import i18n from '../i18n';
 import {
   deleteNode,
   fitSubpathsToArea,
@@ -86,6 +87,7 @@ interface ProjectStore {
   setPathColor: (id: string, color: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
+  renameGroup: (id: string, name: string) => void;
   setPalette: (colors: string[]) => void;
   /** Set the current colour and paint the selection with it. */
   setActiveColor: (color: string) => void;
@@ -281,10 +283,14 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         const root = doc.subpaths.find((item) => item.id === rootId);
         if (root) {
           const offset = subpath.cloneOffset ?? { x: 0, y: 0 };
-          return makeClone(
+          return nameClone(
+            doc,
             root,
-            { x: offset.x + MOVE_STEP, y: offset.y - MOVE_STEP },
-            subpath.groupId ?? null,
+            makeClone(
+              root,
+              { x: offset.x + MOVE_STEP, y: offset.y - MOVE_STEP },
+              subpath.groupId ?? null,
+            ),
           );
         }
       }
@@ -314,6 +320,13 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     get().commit((draft) => {
       const subpath = draft.subpaths.find((item) => item.id === id);
       if (subpath) subpath.name = name.trim().slice(0, 60) || undefined;
+    });
+  },
+  renameGroup: (id, name) => {
+    const trimmed = name.trim().slice(0, 60);
+    get().commit((draft) => {
+      const group = draft.groups.find((item) => item.id === id);
+      if (group) group.name = trimmed || i18n.t('path.defaultGroupName');
     });
   },
   setPathKind: (id, kind) => {
@@ -433,7 +446,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const offset = source.cloneOf
         ? { x: base.x + MOVE_STEP, y: base.y + MOVE_STEP }
         : { x: MOVE_STEP + existing * 8, y: MOVE_STEP + existing * 8 };
-      return makeClone(root, offset, source.groupId ?? null);
+      return nameClone(doc, root, makeClone(root, offset, source.groupId ?? null));
     });
     get().commit((draft) => {
       draft.subpaths = [...draft.subpaths, ...clones];
@@ -487,9 +500,10 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     ));
     if (!topGroups.length && !pathIds.length) return;
     const id = makeId('group');
+    const groupBase = i18n.t('path.defaultGroupName');
     let index = 1;
-    while (doc.groups.some((group) => group.name === `Group ${index}`)) index += 1;
-    const name = `Group ${index}`;
+    while (doc.groups.some((group) => group.name === `${groupBase} ${index}`)) index += 1;
+    const name = `${groupBase} ${index}`;
     get().commit((draft) => {
       draft.groups.push({ id, name, parentId: null });
       for (const group of draft.groups) {
@@ -844,6 +858,17 @@ function offsetClone(
   moved.id = makeId('path');
   moved.groupId = groupId;
   return moved;
+}
+
+function pathDisplayName(doc: ProjectDoc, subpath: Subpath): string {
+  const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
+  return subpath.name || `${i18n.t('path.defaultName')} ${index + 1}`;
+}
+
+/** Name a fresh clone after its source and the next clone number. */
+function nameClone(doc: ProjectDoc, root: Subpath, clone: Subpath): Subpath {
+  const cloned = doc.subpaths.filter((item) => item.cloneOf === root.id).length;
+  return { ...clone, name: `${pathDisplayName(doc, root)}.${cloned + 1}` };
 }
 
 function cloneGroupTree(

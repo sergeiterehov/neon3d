@@ -87,6 +87,12 @@ interface UIStore {
   openModal: (modal: 'import' | 'export' | 'help') => void;
   closeModal: () => void;
   setCursor: (cursor: { x: number; y: number } | null) => void;
+  /** Path the pen keeps extending during one drawing session. */
+  penTargetId: string | null;
+  setPenTargetId: (id: string | null) => void;
+  /** Context menu opened from the 3D preview, anchored at screen coordinates. */
+  canvasMenu: { x: number; y: number; value: string } | null;
+  setCanvasMenu: (menu: { x: number; y: number; value: string } | null) => void;
   setSavedAt: (value: number | null) => void;
   setHint: (hint: string | null) => void;
   setZoom: (zoom: number) => void;
@@ -130,6 +136,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   magnet: true,
   modal: null,
   cursor: null,
+  penTargetId: null,
+  canvasMenu: null,
   savedAt: null,
   hint: null,
   zoom: 1,
@@ -141,7 +149,7 @@ export const useUIStore = create<UIStore>()((set) => ({
         : {}),
     })),
   setRightTab: (rightTab) => set({ rightTab }),
-  setTool: (tool) => set({ tool, arc: emptyArc() }),
+  setTool: (tool) => set({ tool, arc: emptyArc(), penTargetId: null }),
   setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
   resetArc: () => set({ arc: emptyArc() }),
@@ -164,6 +172,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   openModal: (modal) => set({ modal }),
   closeModal: () => set({ modal: null }),
   setCursor: (cursor) => set({ cursor }),
+  setPenTargetId: (penTargetId) => set({ penTargetId }),
+  setCanvasMenu: (canvasMenu) => set({ canvasMenu }),
   setSavedAt: (savedAt) => set({ savedAt }),
   setHint: (hint) => set({ hint }),
   setZoom: (zoom) => set({ zoom }),

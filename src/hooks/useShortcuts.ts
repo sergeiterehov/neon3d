@@ -103,9 +103,10 @@ export function useShortcuts(): void {
     const onContextMenu = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target?.closest('canvas')) return;
+      // The preview supplies its own menu (CanvasContextMenu) instead of the native one.
+      event.preventDefault();
       const ui = useUIStore.getState();
       if (ui.tool !== 'pen' && ui.tool !== 'arc') return;
-      event.preventDefault();
       finishDrawing();
       ui.resetArc();
     };

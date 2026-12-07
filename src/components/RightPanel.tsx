@@ -47,6 +47,7 @@ export function RightPanel() {
   const warns = warnings.filter((warning) => warning.severity === 'warning').length;
 
   const hasPathSelection = selectedPathIds.length > 0 || selectedGroupIds.length > 0;
+  const groupOnly = selectedGroupIds.length === 1 && selectedPathIds.length === 0;
 
   const tabs: { value: RightTab; icon: ReactNode; label: string; badge?: ReactNode }[] = [
     { value: 'workArea', icon: <IconRuler2 size={17} />, label: t('sections.workArea') },
@@ -54,7 +55,13 @@ export function RightPanel() {
     { value: 'model', icon: <IconBox size={17} />, label: t('sections.model') },
     { value: 'cut', icon: <IconScissors size={17} />, label: t('cut.title') },
     ...(hasPathSelection
-      ? [{ value: 'path' as RightTab, icon: <IconRoute size={17} />, label: t('sections.path') }]
+      ? [
+          {
+            value: 'path' as RightTab,
+            icon: <IconRoute size={17} />,
+            label: groupOnly ? t('sections.group') : t('sections.path'),
+          },
+        ]
       : []),
     {
       value: 'checks',

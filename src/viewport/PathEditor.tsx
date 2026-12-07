@@ -21,6 +21,7 @@ import { effectivePathColor } from '../path/colors';
 import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
+import { penContinuation } from '../path/pen';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
 
 type DragState =
@@ -108,6 +109,10 @@ export function PathEditor() {
   const mode = useUIStore((state) => state.mode);
   const showPath = useUIStore((state) => state.show.path);
   const rawCursor = useUIStore((state) => state.cursor);
+  const snapGrid = useUIStore((state) => state.snapGrid);
+  const penTargetId = useUIStore((state) => state.penTargetId);
+  const zoom = useUIStore((state) => state.zoom);
+  const setPenTargetId = useUIStore((state) => state.setPenTargetId);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
@@ -123,17 +128,12 @@ export function PathEditor() {
   const zHandle = doc.base.thickness + 0.58;
 
   const dragRef = useRef<DragState | null>(null);
-  const penTargetRef = useRef<string | null>(null);
   const [cutDraft, setCutDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const cursorRef = useRef('');
   const cameraRef = useRef(camera);
   const glRef = useRef(gl);
   const controlsRef = useRef(controls);
   const zRef = useRef(zPlane);
-
-  useEffect(() => {
-    if (tool !== 'pen') penTargetRef.current = null;
-  }, [tool]);
 
   useEffect(() => {
     cameraRef.current = camera;
@@ -163,6 +163,32 @@ export function PathEditor() {
       }),
     [doc, zLine],
   );
+
+  const getWorld = (clientX: number, clientY: number) =>
+    pointerToWorld(clientX, clientY, glRef.current.domElement, cameraRef.current, zRef.current);
+
+  const zoomLevel = () => Math.max((cameraRef.current as THREE.OrthographicCamera).zoom || 1, 1e-6);
+
+  // Same snapping as the click handler, so the preview shows the node position.
+  const penPreview = useMemo(() => {
+    if (tool !== 'pen' || !rawCursor) return null;
+    const snapped = snapPoint(rawCursor, {
+      gridStep: doc.workArea.gridStep,
+      snapGrid,
+      snapAngle: false,
+      shift: false,
+    });
+    const target = penContinuation(
+      doc,
+      activeId,
+      penTargetId,
+      snapped,
+      12 / Math.max(zoom, 1e-6),
+    );
+    const last = target?.nodes[target.nodes.length - 1];
+    if (!last) return null;
+    return { from: last, to: snapped };
+  }, [tool, rawCursor, doc, activeId, snapGrid, penTargetId, zoom]);
 
   const arcRadius =
     arcCenter && arcStart
@@ -201,11 +227,6 @@ export function PathEditor() {
     if (flat.points.length < 2) return null;
     return flat.points.map((p) => [p.x, p.y, zLine] as [number, number, number]);
   }, [arcCenter, arcStart, arcCursor, arcRadius, arcDirection, zLine]);
-
-  const getWorld = (clientX: number, clientY: number) =>
-    pointerToWorld(clientX, clientY, glRef.current.domElement, cameraRef.current, zRef.current);
-
-  const zoomLevel = () => Math.max((cameraRef.current as THREE.OrthographicCamera).zoom || 1, 1e-6);
 
   const pickPath = (world: Vec2, tolerancePx = 11): string | null => {
     const subpaths = useProjectStore.getState().doc.subpaths;
@@ -593,6 +614,61 @@ export function PathEditor() {
     setArc({ center: null, start: null, cursor: null });
   };
 
+  const pickCut = (world: Vec2, tolerance: number) => {
+    const { cut } = useProjectStore.getState().doc;
+    if (!cut.enabled) return undefined;
+    return cut.cuts.find((line) => {
+      const dx = line.b.x - line.a.x;
+      const dy = line.b.y - line.a.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 1e-6) return false;
+      const t = ((world.x - line.a.x) * dx + (world.y - line.a.y) * dy) / (length * length);
+      if (t < -0.05 || t > 1.05) return false;
+      return Math.abs(dx * (world.y - line.a.y) - dy * (world.x - line.a.x)) / length <= tolerance;
+    });
+  };
+
+  const onPlaneContextMenu = (event: ThreeEvent<MouseEvent>) => {
+    const ui = useUIStore.getState();
+    const project = useProjectStore.getState();
+    // Right click finishes the line while drawing (see useShortcuts).
+    if (ui.tool === 'pen' || ui.tool === 'arc') return;
+    const native = event.nativeEvent;
+    if (!getWorld(native.clientX, native.clientY)) return;
+    event.stopPropagation();
+    native.preventDefault();
+    const world = getWorld(native.clientX, native.clientY);
+    if (!world) return;
+    const position = { x: native.clientX, y: native.clientY };
+    const cut = pickCut(world, 8 / zoomLevel());
+    if (cut) {
+      project.clearSelection();
+      ui.setSelectedPiece(null);
+      ui.setSelectedCut(cut.id);
+      ui.setRightTab('cut');
+      ui.setCanvasMenu({ ...position, value: `cut:${cut.id}` });
+      return;
+    }
+    const hit = pickPath(world);
+    if (!hit) {
+      ui.setCanvasMenu(null);
+      return;
+    }
+    const hitGroup = project.doc.subpaths.find((subpath) => subpath.id === hit)?.groupId;
+    const insideSelectedGroup =
+      !!hitGroup &&
+      project.selectedGroupIds.some((groupId) =>
+        descendantGroupIds(project.doc.groups, groupId).has(hitGroup),
+      );
+    if (!insideSelectedGroup && !project.selectedPathIds.includes(hit)) {
+      project.selectPath(hit);
+    }
+    ui.setSelectedCut(null);
+    ui.setSelectedPiece(null);
+    ui.setRightTab('path');
+    ui.setCanvasMenu({ ...position, value: `path:${hit}` });
+  };
+
   const onPlaneDown = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return;
     const ui = useUIStore.getState();
@@ -620,18 +696,7 @@ export function PathEditor() {
       return;
     }
     if (ui.tool === 'select') {
-      const tolerance = 8 / zoomLevel();
-      const hitCut = project.doc.cut.enabled
-        ? project.doc.cut.cuts.find((cut) => {
-            const dx = cut.b.x - cut.a.x;
-            const dy = cut.b.y - cut.a.y;
-            const length = Math.hypot(dx, dy);
-            if (length < 1e-6) return false;
-            const t = ((world.x - cut.a.x) * dx + (world.y - cut.a.y) * dy) / (length * length);
-            if (t < -0.05 || t > 1.05) return false;
-            return Math.abs(dx * (world.y - cut.a.y) - dy * (world.x - cut.a.x)) / length <= tolerance;
-          })
-        : undefined;
+      const hitCut = pickCut(world, 8 / zoomLevel());
       if (hitCut) {
         project.clearSelection();
         ui.setSelectedCut(hitCut.id);
@@ -684,31 +749,20 @@ export function PathEditor() {
     const current = project.doc;
     const snapped = snapPoint(world, {
       gridStep: current.workArea.gridStep,
-      snapGrid: ui.snapGrid,
+      snapGrid,
       snapAngle: false,
       shift: false,
     });
     // A finished line releases the focus (activeSubpathId === null) so the next
     // click starts a fresh path even though the tool stays active.
-    const target =
-      penTargetRef.current && project.activeSubpathId
-        ? current.subpaths.find(
-            (sp) => sp.id === penTargetRef.current && !sp.closed && !sp.cloneOf,
-          )
-        : undefined;
-    const active = current.subpaths.find((sp) => sp.id === project.activeSubpathId);
-    const candidate = target ?? active;
-    const lastNode = candidate?.nodes[candidate.nodes.length - 1];
-    const continueExisting =
-      !!target ||
-      (!!candidate &&
-        !candidate.closed &&
-        !candidate.cloneOf &&
-        (candidate.nodes.length === 0 ||
-          (!!lastNode &&
-            Math.hypot(snapped.x - lastNode.x, snapped.y - lastNode.y) <=
-              12 / zoomLevel())));
-    if (!candidate || !continueExisting) {
+    const candidate = penContinuation(
+      current,
+      project.activeSubpathId,
+      penTargetId,
+      snapped,
+      12 / zoomLevel(),
+    );
+    if (!candidate) {
       const id = makeId('path');
       const groupId =
         project.selectedGroupIds.length === 1 ? project.selectedGroupIds[0] : null;
@@ -725,13 +779,13 @@ export function PathEditor() {
       });
       project.setActiveSubpath(id);
       project.selectNode(id, 0);
-      penTargetRef.current = id;
+      setPenTargetId(id);
       dragRef.current = { kind: 'pen-new', subpathId: id, index: 0, moved: false };
       if (controlsRef.current) controlsRef.current.enabled = false;
       return;
     }
     const subpath = candidate;
-    penTargetRef.current = subpath.id;
+    setPenTargetId(subpath.id);
     if (subpath.nodes.length >= 2) {
       const first = subpath.nodes[0];
       const tolerance = 11 / zoomLevel();
@@ -790,6 +844,7 @@ export function PathEditor() {
         position={[0, 0, zPlane]}
         onPointerDown={onPlaneDown}
         onPointerMove={onPlaneMove}
+        onContextMenu={onPlaneContextMenu}
         onPointerLeave={() => useUIStore.getState().setCursor(null)}
         onDoubleClick={onPlaneDoubleClick}
       >
@@ -821,22 +876,13 @@ export function PathEditor() {
           })
         : null}
 
-      {tool === 'pen' && activeSubpath && !activeSubpath.closed && !activeSubpath.cloneOf
+      {tool === 'pen' && penPreview
         ? (() => {
-            const last = activeSubpath.nodes[activeSubpath.nodes.length - 1];
-            if (!last || !rawCursor) return null;
-            const snapped = snapPoint(rawCursor, {
-              gridStep: doc.workArea.gridStep,
-              snapGrid: useUIStore.getState().snapGrid,
-              snapAngle: useUIStore.getState().snapAngle,
-              shift: false,
-              anchor: anchorForNode(activeSubpath.nodes, activeSubpath.nodes.length - 1, false),
-            });
             return (
               <Line
                 points={[
-                  [last.x, last.y, zLine],
-                  [snapped.x, snapped.y, zLine],
+                  [penPreview.from.x, penPreview.from.y, zLine],
+                  [penPreview.to.x, penPreview.to.y, zLine],
                 ]}
                 color="#2ee6c5"
                 lineWidth={1.4}

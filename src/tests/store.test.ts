@@ -92,6 +92,31 @@ describe('selection and grouping', () => {
     expect(after).toBeCloseTo(before, 6);
   });
 
+  it('names clones after the source and the clone number', () => {
+    const store = useProjectStore.getState();
+    store.renamePath('p1', 'Heart');
+    store.selectPaths(['p1']);
+    store.cloneSelection();
+    store.selectPaths(['p1']);
+    store.cloneSelection();
+    const names = useProjectStore
+      .getState()
+      .doc.subpaths.filter((item) => item.cloneOf === 'p1')
+      .map((item) => item.name);
+    expect(names).toEqual(['Heart.1', 'Heart.2']);
+  });
+
+  it('renames a group without touching its paths', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1', 'p2']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+    store.renameGroup(groupId, '  Sign body  ');
+    const state = useProjectStore.getState();
+    expect(state.doc.groups.find((group) => group.id === groupId)?.name).toBe('Sign body');
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.name).toBeUndefined();
+  });
+
   it('deletes linked clones together with their source', () => {
     const store = useProjectStore.getState();
     store.selectPaths(['p1']);
