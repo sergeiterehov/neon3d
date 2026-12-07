@@ -33,6 +33,7 @@ export function CutPieces({
   frameDisplay,
 }: CutPiecesProps) {
   const explode = useUIStore((state) => state.explode);
+  const selectedPiece = useUIStore((state) => state.selectedPiece);
 
   const centers = useMemo(() => {
     let minX = Number.POSITIVE_INFINITY;
@@ -67,6 +68,7 @@ export function CutPieces({
     <>
       {pieces.map((piece, index) => {
         const offset = centers[index] ?? { x: 0, y: 0 };
+        const highlight = piece.id === selectedPiece;
         return (
           <group key={piece.id} position={[offset.x, offset.y, 0]}>
             {showBase ? (
@@ -77,6 +79,7 @@ export function CutPieces({
                 display={baseDisplay}
                 showEdges={showEdges}
                 opacity={opacity}
+                highlight={highlight}
               />
             ) : null}
             {showFrame ? (
@@ -87,6 +90,7 @@ export function CutPieces({
                 display={frameDisplay}
                 showEdges={showEdges}
                 opacity={opacity}
+                highlight={highlight}
               />
             ) : null}
           </group>

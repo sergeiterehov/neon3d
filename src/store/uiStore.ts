@@ -53,6 +53,8 @@ interface UIStore {
   cutPreview: { cutId: string; position: number } | null;
   /** Fastening (seam) index being edited for the selected cut. */
   selectedJoint: number;
+  /** Part highlighted in the 3D view. */
+  selectedPiece: string | null;
   magnet: boolean;
   modal: 'import' | 'export' | 'help' | null;
   cursor: { x: number; y: number } | null;
@@ -64,6 +66,7 @@ interface UIStore {
   setTool: (tool: Tool) => void;
   setSelectedCut: (id: string | null) => void;
   setSelectedJoint: (index: number) => void;
+  setSelectedPiece: (id: string | null) => void;
   setArc: (patch: Partial<ArcState>) => void;
   resetArc: () => void;
   setModelOpacity: (value: number) => void;
@@ -121,6 +124,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   snapAngle: true,
   cutPreview: null,
   selectedJoint: 0,
+  selectedPiece: null,
   magnet: true,
   modal: null,
   cursor: null,
@@ -152,6 +156,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   setSnapGrid: (snapGrid) => set({ snapGrid }),
   setCutPreview: (cutPreview) => set({ cutPreview }),
   setSelectedJoint: (selectedJoint) => set({ selectedJoint }),
+  setSelectedPiece: (selectedPiece) => set({ selectedPiece }),
   setSnapAngle: (snapAngle) => set({ snapAngle }),
   setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),

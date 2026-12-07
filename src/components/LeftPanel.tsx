@@ -70,6 +70,8 @@ export function LeftPanel() {
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const setTool = useUIStore((state) => state.setTool);
   const setRightTab = useUIStore((state) => state.setRightTab);
+  const selectedPiece = useUIStore((state) => state.selectedPiece);
+  const setSelectedPiece = useUIStore((state) => state.setSelectedPiece);
   const [menuValue, setMenuValue] = useState<string | null>(null);
 
   const pathName = useCallback(
@@ -87,8 +89,9 @@ export function LeftPanel() {
       ...selectedPathIds.map((id) => `path:${id}`),
       ...selectedGroupIds.map((id) => `group:${id}`),
       ...(selectedCutId ? [`cut:${selectedCutId}`] : []),
+      ...(selectedPiece ? [`piece:${selectedPiece}`] : []),
     ],
-    [selectedPathIds, selectedGroupIds, selectedCutId],
+    [selectedPathIds, selectedGroupIds, selectedCutId, selectedPiece],
   );
 
   const pathNodes = useMemo(() => {
@@ -137,28 +140,34 @@ export function LeftPanel() {
     [doc.cut.cuts, pathName, pathNodes, pieces, plan?.holes, t],
   );
 
+  const [expandedState, setExpandedState] = useState<Record<string, boolean>>(() => {
+    const expanded = getTreeExpandedState(data, '*');
+    delete expanded[ROOT_PARTS];
+    return expanded;
+  });
+
   const tree = useTree({
     multiple: true,
-    initialExpandedState: (() => {
-      const expanded = getTreeExpandedState(data, '*');
-      delete expanded[ROOT_PARTS];
-      return expanded;
-    })(),
+    expandedState,
+    onExpandedStateChange: setExpandedState,
     selectedState: selectedValues,
   });
 
   const handleNodeClick = (value: string, additive: boolean) => {
     const current = useProjectStore.getState();
-    if (value === ROOT_PARTS || value.startsWith('piece:')) {
-      tree.toggleExpanded(ROOT_PARTS);
+    if (value.startsWith('piece:')) {
+      current.clearSelection();
+      setSelectedCut(null);
+      setSelectedPiece(value.slice(6));
       return;
     }
     if (value === ROOT_PATHS || value === ROOT_HOLES || value === ROOT_CUTS ||
-        value.startsWith('group:')) {
+        value === ROOT_PARTS || value.startsWith('group:')) {
       tree.toggleExpanded(value);
     }
     if (value.startsWith('cut:')) {
       current.clearSelection();
+      setSelectedPiece(null);
       setSelectedCut(value.slice(4));
       setRightTab('cut');
       return;
@@ -168,6 +177,7 @@ export function LeftPanel() {
       if (hole) {
         current.selectPath(hole.subpathId, additive);
         setSelectedCut(null);
+        setSelectedPiece(null);
         setRightTab('path');
       }
       return;
@@ -175,12 +185,14 @@ export function LeftPanel() {
     if (value.startsWith('group:')) {
       current.selectGroup(value.slice(6), additive);
       setSelectedCut(null);
+      setSelectedPiece(null);
       setRightTab('path');
       return;
     }
     if (value.startsWith('path:')) {
       current.selectPath(value.slice(5), additive);
       setSelectedCut(null);
+      setSelectedPiece(null);
       setRightTab('path');
       return;
     }
@@ -462,7 +474,7 @@ export function LeftPanel() {
                   ) : null}
                   {value === ROOT_PARTS ? (
                     <Text size="xs" c="dimmed" className="mono">
-                      {pieces?.length ?? 0}
+                      {pieces ? pieces.length : '—'}
                     </Text>
                   ) : null}
                 </div>

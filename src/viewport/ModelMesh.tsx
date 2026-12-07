@@ -11,6 +11,7 @@ interface ModelMeshProps {
   offsetZ?: number;
   showEdges: boolean;
   opacity?: number;
+  highlight?: boolean;
 }
 
 export function ModelMesh({
@@ -21,6 +22,7 @@ export function ModelMesh({
   offsetZ = 0,
   showEdges,
   opacity = 1,
+  highlight = false,
 }: ModelMeshProps) {
   const geometry = useMemo(() => {
     if (!data) return null;
@@ -60,6 +62,8 @@ export function ModelMesh({
       <mesh geometry={geometry} renderOrder={ghost ? 4 : 2}>
         <meshStandardMaterial
           color={color}
+          emissive={highlight ? '#2ee6c5' : '#000000'}
+          emissiveIntensity={highlight ? 0.35 : 0}
           metalness={0.12}
           roughness={0.62}
           side={THREE.DoubleSide}
