@@ -207,6 +207,10 @@ model.
   socket is cut from the other half with clearance. The key automatically shifts to the nearest
   spot where it fits (without touching the channel, frame or holes); if there is no such spot a
   warning appears.
+- **Per seam:** a cut that crosses several runs of the plate produces one seam per run, and every
+  seam keeps its own fastening *and* its own seam shape (butt/dovetail, size, tab side, offset).
+  Pick the seam with the numbers in the inspector or by clicking its tab in the viewport;
+  “To all seams” copies the current one onto the whole cut.
 - **Frame without a bridge:** cut by the same planes; the seam is a butt joint with CA (the base
   remains the structural element).
 - **Checks:** every piece must fit the bed with the margin; the plate must lie fully inside the

@@ -292,12 +292,22 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
       if (!Number.isFinite(cut.b.x) || !Number.isFinite(cut.b.y)) continue;
       if (Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y) < 0.5) continue;
       seen.add(cut.id);
+      const joint = normalizeJoint(cut.joint, fallback.joint);
+      const seam = normalizeSeam(cut.seam, fallback.seam);
+      const joints = Array.isArray(cut.joints)
+        ? cut.joints.map((item) => normalizeJoint(item, joint))
+        : [];
+      const seams = Array.isArray(cut.seams)
+        ? cut.seams.map((item) => normalizeSeam(item, seam))
+        : [];
       cuts.push({
         id: cut.id,
         a: { x: cut.a.x, y: cut.a.y },
         b: { x: cut.b.x, y: cut.b.y },
-        joint: normalizeJoint(cut.joint, fallback.joint),
-        seam: normalizeSeam(cut.seam, fallback.seam),
+        joint,
+        joints: joints.length > 0 ? joints : undefined,
+        seam,
+        seams: seams.length > 0 ? seams : undefined,
       });
     }
   }

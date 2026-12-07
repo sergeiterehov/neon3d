@@ -251,6 +251,59 @@ describe('cut plan', () => {
     expect(seams).toEqual([0, 1, 2]);
   });
 
+  it('keeps a frame segment when only one seam asks for a bridge', () => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = true;
+    doc.cut.enabled = true;
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: -200, y: 0 },
+        b: { x: 200, y: 0 },
+        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+        joints: [
+          { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+          { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 },
+          { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+        ],
+        seam: { ...doc.cut.seam },
+      },
+    ];
+    const faces: FacePoly[] = [-120, 0, 120].map((offset) => ({
+      outer: [
+        { x: offset - 45, y: -60 },
+        { x: offset + 45, y: -60 },
+        { x: offset + 45, y: 60 },
+        { x: offset - 45, y: 60 },
+      ],
+      holes: [],
+    }));
+    const frameRing: FacePoly[] = [
+      {
+        outer: [
+          { x: -300, y: -200 },
+          { x: 300, y: -200 },
+          { x: 300, y: 200 },
+          { x: -300, y: 200 },
+        ],
+        holes: [
+          [
+            { x: -280, y: -180 },
+            { x: -280, y: 180 },
+            { x: 280, y: 180 },
+            { x: 280, y: -180 },
+          ],
+        ],
+      },
+    ];
+    const plan = createCutPlan(doc, createBuildRequest(doc), faces, frameRing);
+    expect(plan?.frameBridge).toBe(true);
+    expect(plan?.frameCuts.length).toBeGreaterThan(0);
+    expect(plan?.frameCuts.every((cut) => cut.bridge)).toBe(true);
+    // Seams 1 and 3 keep their plate, the bridged seam 2 gets none.
+    expect(plan?.joints.map((joint) => joint.seam)).toEqual([0, 2]);
+  });
+
   it('merges overlapping bridge spans instead of duplicating frame cuts', () => {
     const doc = makeDoc();
     doc.frame = { ...doc.frame, enabled: true };
@@ -349,6 +402,45 @@ describe('dovetail seam', () => {
     expect(placement.requested).toBeCloseTo(0.95, 2);
     expect(placement.position).toBeLessThan(0.95);
     expect(placement.position).toBeGreaterThan(0.3);
+  });
+
+  it('configures every plate seam on its own', () => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = false;
+    doc.cut.enabled = true;
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: -200, y: 0 },
+        b: { x: 200, y: 0 },
+        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+        seam: { ...doc.cut.seam, kind: 'dovetail', width: 24, depth: 8, position: 0.5 },
+        seams: [
+          { ...doc.cut.seam, kind: 'butt' },
+          { ...doc.cut.seam, kind: 'dovetail', width: 40, depth: 12, position: 0.5 },
+        ],
+      },
+    ];
+    const faces: FacePoly[] = [-120, 0, 120].map((offset) => ({
+      outer: [
+        { x: offset - 45, y: -60 },
+        { x: offset + 45, y: -60 },
+        { x: offset + 45, y: 60 },
+        { x: offset - 45, y: 60 },
+      ],
+      holes: [],
+    }));
+    const request = createBuildRequest(doc);
+    const plan = createCutPlan(doc, request, faces, []);
+    // Seam 1 is switched to a butt joint, so only seams 2 and 3 get a tab.
+    expect(plan?.dovetails.map((item) => item.seam)).toEqual([1, 2]);
+    const widthAlongCut = (polygon: { x: number; y: number }[]) => {
+      const xs = polygon.map((point) => point.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    const bySeam = new Map((plan?.dovetails ?? []).map((item) => [item.seam, item]));
+    expect(widthAlongCut(bySeam.get(1)?.polygon ?? [])).toBeCloseTo(40, 1);
+    expect(widthAlongCut(bySeam.get(2)?.polygon ?? [])).toBeCloseTo(24, 1);
   });
 
   it('drops the tab when the cut is outside the material', () => {

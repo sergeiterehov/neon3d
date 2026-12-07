@@ -206,7 +206,10 @@ export interface CutLine {
   joint: CutJointSettings;
   /** Per-seam overrides, ordered along the cut from a to b. */
   joints?: CutJointSettings[];
+  /** Template seam settings; also the first seam's dovetail. */
   seam: CutSeamSettings;
+  /** Per-seam overrides of the seam shape, ordered along the cut from a to b. */
+  seams?: CutSeamSettings[];
 }
 
 export interface CutSettings {

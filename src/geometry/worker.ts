@@ -539,7 +539,7 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     for (const joint of cutPlan.joints) {
       const shape = buildPlateShape(joint, warnings);
       if (shape) {
-        plateShapes.push({ id: `plate-${joint.cutId}`, cutId: joint.cutId, shape });
+        plateShapes.push({ id: `plate-${joint.cutId}-${joint.seam}`, cutId: joint.cutId, shape });
       }
     }
 

@@ -624,46 +624,60 @@ function placeDovetail(
   frameRing: FacePoly[],
   holes: BuildHole[],
   holeRadius: number,
+  bounds: Bounds,
   seamIndex?: number,
 ): DovetailPlacement | null {
   if (cut.seam.kind !== 'dovetail') return null;
+  const dx = cut.b.x - cut.a.x;
+  const dy = cut.b.y - cut.a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return null;
+  const ux = dx / length;
+  const uy = dy / length;
   const requested = clamp01(cut.seam.position);
-  let bounds: { start: number; end: number } | null = null;
-  if (seamIndex !== undefined) {
-    const extended = extendLine(cut.a, cut.b, { minX: -1e6, minY: -1e6, maxX: 1e6, maxY: 1e6 });
-    const intervals = baseIntervals(extended.a, extended.b, baseFaces);
-    const interval = intervals[seamIndex];
-    if (interval) {
-      const length = Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y);
-      bounds = {
-        start: Math.max(0.02, interval.start / Math.max(1e-6, length)),
-        end: Math.min(0.98, interval.end / Math.max(1e-6, length)),
+  const requestedPoint = { x: cut.a.x + dx * requested, y: cut.a.y + dy * requested };
+
+  // Seams are numbered on the line extended to the model bounds, exactly like
+  // the fastening placement, so both settings pick the same run.
+  const extended = extendLine(cut.a, cut.b, bounds);
+  const ex = extended.b.x - extended.a.x;
+  const ey = extended.b.y - extended.a.y;
+  const extendedLength = Math.hypot(ex, ey);
+  if (extendedLength < 1) return null;
+  const eux = ex / extendedLength;
+  const euy = ey / extendedLength;
+  const all = baseIntervals(extended.a, extended.b, baseFaces);
+  const intervals = seamIndex !== undefined && all[seamIndex] ? [all[seamIndex]] : all;
+  if (intervals.length === 0) return null;
+  const requestedAlong =
+    (requestedPoint.x - extended.a.x) * eux + (requestedPoint.y - extended.a.y) * euy;
+
+  const stepMm = 2;
+  const offsets = [0];
+  for (let step = 1; step <= 60; step += 1) offsets.push(step * stepMm, -step * stepMm);
+
+  for (const interval of intervals) {
+    for (const offset of offsets) {
+      const along = Math.max(interval.start, Math.min(interval.end, requestedAlong + offset));
+      const center = { x: extended.a.x + eux * along, y: extended.a.y + euy * along };
+      const t = ((center.x - cut.a.x) * ux + (center.y - cut.a.y) * uy) / length;
+      if (t < 0.02 || t > 0.98) continue;
+      const seam = { ...cut.seam, position: t };
+      const polygon = dovetailPolygon(cut, seam);
+      if (!polygon) continue;
+      if (!tabFits(polygon, seam, cut, baseFaces, channelFaces, frameRing, holes, holeRadius)) {
+        continue;
+      }
+      return {
+        cutId: cut.id,
+        seam: seamIndex ?? 0,
+        polygon,
+        center,
+        clearance: cut.clearance,
+        position: t,
+        requested,
       };
     }
-  }
-  const offsets = [0];
-  for (let step = 1; step <= 10; step += 1) {
-    offsets.push(step * 0.04, -step * 0.04);
-  }
-  for (const offset of offsets) {
-    const t = requested + offset;
-    if (t < 0.02 || t > 0.98) continue;
-    if (bounds && (t < bounds.start - 1e-6 || t > bounds.end + 1e-6)) continue;
-    const seam = { ...cut.seam, position: t };
-    const polygon = dovetailPolygon(cut, seam);
-    if (!polygon) continue;
-    if (!tabFits(polygon, seam, cut, baseFaces, channelFaces, frameRing, holes, holeRadius)) {
-      continue;
-    }
-    return {
-      cutId: cut.id,
-      seam: seamIndex ?? 0,
-      polygon,
-      center: { x: cut.a.x + (cut.b.x - cut.a.x) * t, y: cut.a.y + (cut.b.y - cut.a.y) * t },
-      clearance: cut.clearance,
-      position: t,
-      requested,
-    };
   }
   return null;
 }
@@ -883,26 +897,42 @@ export function createCutPlan(
     }
   }
   for (const cut of doc.cut.cuts) {
-    if (cut.seam.kind !== 'dovetail') continue;
     const seamCount = Math.max(1, seamsOf(cut, baseFaces, bounds));
     for (let index = 0; index < seamCount; index += 1) {
+      const seamSettings = cut.seams?.[index] ?? cut.seam;
+      if (seamSettings.kind !== 'dovetail') continue;
       const placement = placeDovetail(
-        { ...cut, clearance: cut.joint.clearance },
+        {
+          ...cut,
+          seam: seamSettings,
+          clearance: (cut.joints?.[index] ?? cut.joint).clearance,
+        },
         baseFaces,
         channelFaces,
         frameRing,
         request.holes,
         holeRadius,
+        bounds,
         seamCount > 1 ? index : undefined,
       );
       if (placement) dovetails.push(placement);
       else warnings.push(`No room for the dovetail on cut ${cut.id} (seam ${index + 1})`);
     }
   }
-  const frameBridge =
-    frameRing.length > 0 && doc.cut.cuts.some((cut) => cut.joint.kind === 'frame-bridge');
+  // A bridge is a property of the frame around the whole cut: when any seam of a
+  // cut asks for it, that cut keeps a frame segment spanning the seam.
+  const bridged = doc.cut.cuts.map((cut) => {
+    const seams = cut.joints?.length ? cut.joints : [cut.joint];
+    return { cut, settings: seams.find((item) => item.kind === 'frame-bridge') ?? null };
+  });
+  const frameBridge = frameRing.length > 0 && bridged.some((item) => item.settings !== null);
   const frameCuts = frameBridge
-    ? buildFrameCuts(doc.cut.cuts, frameRing, request.frame.thickness, labeled)
+    ? buildFrameCuts(
+        bridged.map(({ cut, settings }) => ({ ...cut, joint: settings ?? cut.joint })),
+        frameRing,
+        request.frame.thickness,
+        labeled,
+      )
     : [];
   return { bounds, cells: labeled, joints, dovetails, frameCuts, frameBridge, warnings };
 }

@@ -94,7 +94,9 @@ interface ProjectStore {
   addCut: (a: Vec2, b: Vec2) => string;
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
   setCutJoint: (id: string, patch: Partial<CutJointSettings>, seam?: number) => void;
-  setCutSeam: (id: string, patch: Partial<CutSeamSettings>) => void;
+  setCutSeam: (id: string, patch: Partial<CutSeamSettings>, seam?: number) => void;
+  /** Copy one seam's dovetail settings to every seam of the cut. */
+  applyCutSeamToAll: (id: string, seam?: number) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   setPathColor: (id: string, color: string | null) => void;
@@ -494,10 +496,23 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (seam === 0) cut.joint = settings;
     });
   },
-  setCutSeam: (id, patch) => {
+  setCutSeam: (id, patch, seam = 0) => {
     get().commit((draft) => {
       const cut = draft.cut.cuts.find((item) => item.id === id);
-      if (cut) cut.seam = { ...cut.seam, ...patch };
+      if (!cut) return;
+      const seams = [...(cut.seams ?? [])];
+      const settings = { ...(seams[seam] ?? cut.seam), ...patch };
+      seams[seam] = settings;
+      cut.seams = seams;
+      if (seam === 0) cut.seam = settings;
+    });
+  },
+  applyCutSeamToAll: (id, seam = 0) => {
+    get().commit((draft) => {
+      const cut = draft.cut.cuts.find((item) => item.id === id);
+      if (!cut) return;
+      cut.seam = { ...(cut.seams?.[seam] ?? cut.seam) };
+      cut.seams = undefined;
     });
   },
   deleteCut: (id) => {

@@ -19,12 +19,14 @@ import { useProjectStore } from '../../store/projectStore';
 import { boundsOfFaces, seamsOf } from '../../geometry/cuts';
 import { useUIStore } from '../../store/uiStore';
 import { usePlanStore } from '../../store/planStore';
+import type { CutSeamSettings } from '../../types/project';
 
 export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
+  const applyCutSeamToAll = useProjectStore((state) => state.applyCutSeamToAll);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
@@ -49,7 +51,8 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const dovetail = plan?.dovetails.find(
     (item) => item.cutId === cut?.id && item.seam === jointIndex,
   );
-  const seam = cut?.seam;
+  const seam = cut?.seams?.[jointIndex] ?? cut?.seam;
+  const seamOverridden = (cut?.seams?.length ?? 0) > 0;
 
   if (!cut) {
     return (
@@ -69,6 +72,8 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
   const joint = cut.joints?.[jointIndex] ?? cut.joint;
   const patchJoint = (patch: Partial<typeof cut.joint>) =>
     setCutJoint(cut.id, patch, jointIndex);
+  const patchSeam = (patch: Partial<CutSeamSettings>) =>
+    setCutSeam(cut.id, patch, jointIndex);
   const seamCount = Math.max(1, seamTotal, cut.joints?.length ?? 0);
   const angle = Math.round((Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x) * 180) / Math.PI);
   const cutDx = cut.b.x - cut.a.x;
@@ -366,14 +371,28 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
         )}
 
         <Divider />
-        <Text size="xs" fw={600}>
-          {t('cut.seam')}
-        </Text>
+        <Group justify="space-between" wrap="nowrap">
+          <Group gap={4} wrap="nowrap">
+            <Text size="xs" fw={600}>
+              {seamCount > 1 ? t('cut.seamIndex', { index: jointIndex + 1 }) : t('cut.seam')}
+            </Text>
+            {seamCount > 1 ? <Hint text={t('cut.seamHintPerSeam')} /> : null}
+          </Group>
+          {seamCount > 1 && seamOverridden ? (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={() => applyCutSeamToAll(cut.id, jointIndex)}
+            >
+              {t('cut.seamApplyAll')}
+            </Button>
+          ) : null}
+        </Group>
         <SegmentedControl
           size="xs"
           fullWidth
           value={seam?.kind ?? 'butt'}
-          onChange={(value) => setCutSeam(cut.id, { kind: value as 'butt' | 'dovetail' })}
+          onChange={(value) => patchSeam({ kind: value as 'butt' | 'dovetail' })}
           data={[
             { value: 'butt', label: t('cut.seamButt') },
             { value: 'dovetail', label: t('cut.seamDovetail') },
@@ -400,7 +419,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={1}
                 precision={1}
                 suffix=" mm"
-                onChange={(value) => setCutSeam(cut.id, { width: value })}
+                onChange={(value) => patchSeam({ width: value })}
               />
               <NumberField
                 label={t('cut.seamDepth')}
@@ -410,7 +429,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={0.5}
                 precision={1}
                 suffix=" mm"
-                onChange={(value) => setCutSeam(cut.id, { depth: value })}
+                onChange={(value) => patchSeam({ depth: value })}
               />
             </Group>
             <Group grow gap="xs">
@@ -422,7 +441,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 step={1}
                 precision={0}
                 suffix="°"
-                onChange={(value) => setCutSeam(cut.id, { angle: value })}
+                onChange={(value) => patchSeam({ angle: value })}
               />
               <div>
                 <Text size="xs" mb={4}>
@@ -432,9 +451,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                   size="xs"
                   fullWidth
                   value={String(seam.direction)}
-                  onChange={(value) =>
-                    setCutSeam(cut.id, { direction: value === '-1' ? -1 : 1 })
-                  }
+                  onChange={(value) => patchSeam({ direction: value === '-1' ? -1 : 1 })}
                   data={[
                     { value: '1', label: t('cut.seamLeft') },
                     { value: '-1', label: t('cut.seamRight') },
@@ -461,7 +478,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
               onChangeEnd={(value) => {
                 setDragSeam(null);
                 previewAt(null);
-                setCutSeam(cut.id, { position: value });
+                patchSeam({ position: value });
               }}
             />
             <Hint text={t('cut.seamHint')} />

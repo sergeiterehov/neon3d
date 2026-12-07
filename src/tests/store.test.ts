@@ -304,6 +304,55 @@ describe('selection and grouping', () => {
     expect(doc.cut.cuts[0].joint.kind).toBe('plate-glue');
   });
 
+  it('keeps per-seam joint and seam overrides through normalization', () => {
+    const doc = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
+    doc.cut.cuts = [
+      {
+        id: 'cut-1',
+        a: { x: 0, y: -100 },
+        b: { x: 0, y: 100 },
+        joint: { ...doc.cut.joint },
+        joints: [
+          { ...doc.cut.joint },
+          { ...doc.cut.joint, kind: 'plate-screw', plateLength: 40 },
+        ],
+        seam: { ...doc.cut.seam, kind: 'dovetail', width: 24 },
+        seams: [
+          { ...doc.cut.seam, kind: 'butt' },
+          { ...doc.cut.seam, kind: 'dovetail', width: 48, depth: 12 },
+        ],
+      },
+    ];
+    const normalized = normalizeProject(doc);
+    const cut = normalized.cut.cuts[0];
+    expect(cut.joints?.[1].kind).toBe('plate-screw');
+    expect(cut.joints?.[1].plateLength).toBe(40);
+    expect(cut.seams?.[0].kind).toBe('butt');
+    expect(cut.seams?.[1].width).toBe(48);
+    expect(cut.seams?.[1].depth).toBe(12);
+  });
+
+  it('writes seam settings to the chosen seam only', () => {
+    const store = useProjectStore.getState();
+    const id = store.addCut({ x: 0, y: -100 }, { x: 0, y: 100 });
+    store.setCutSeam(id, { kind: 'dovetail', width: 30 }, 2);
+    let cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
+    expect(cut?.seams?.[2].kind).toBe('dovetail');
+    expect(cut?.seams?.[2].width).toBe(30);
+    expect(cut?.seams?.[1]).toBeUndefined();
+    expect(cut?.seam.kind).toBe('butt');
+
+    store.setCutSeam(id, { width: 20 }, 2);
+    cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
+    expect(cut?.seams?.[2].width).toBe(20);
+
+    store.applyCutSeamToAll(id, 2);
+    cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
+    expect(cut?.seams).toBeUndefined();
+    expect(cut?.seam.kind).toBe('dovetail');
+    expect(cut?.seam.width).toBe(20);
+  });
+
   it('toggles strip auto-split in the document', () => {
     const store = useProjectStore.getState();
     expect(store.doc.stripAutoSplit).toBe(false);

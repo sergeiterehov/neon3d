@@ -166,6 +166,53 @@ function JointHandle({ cut, center, z, color, onCommit }: JointHandleProps) {
   );
 }
 
+interface SeamHitProps {
+  cutId: string;
+  seam: number;
+  center: Vec2;
+  z: number;
+  radius: number;
+}
+
+/** Invisible pick target that selects one plate seam of a cut. */
+function SeamHit({ cutId, seam, center, z, radius }: SeamHitProps) {
+  const mesh = useRef<THREE.Mesh>(null);
+  const camera = useThree((state) => state.camera);
+  const setSelectedCut = useUIStore((state) => state.setSelectedCut);
+  const setSelectedJoint = useUIStore((state) => state.setSelectedJoint);
+  const setRightTab = useUIStore((state) => state.setRightTab);
+
+  useFrame(() => {
+    if (!mesh.current) return;
+    const zoom = (camera as THREE.OrthographicCamera).zoom || 1;
+    mesh.current.scale.setScalar(Math.max(radius, 6 / zoom));
+  });
+
+  return (
+    <mesh
+      ref={mesh}
+      position={[center.x, center.y, z]}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        setSelectedCut(cutId);
+        setSelectedJoint(seam);
+        setRightTab('cut');
+      }}
+      onPointerOver={(event) => {
+        event.stopPropagation();
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = 'default';
+      }}
+    >
+      <circleGeometry args={[1, 16]} />
+      <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
+    </mesh>
+  );
+}
+
 export function CutEditor() {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
@@ -259,7 +306,7 @@ export function CutEditor() {
       ))}
       {plan.dovetails.map((dovetail) => (
         <Line
-          key={`dovetail-${dovetail.cutId}`}
+          key={`dovetail-${dovetail.cutId}-${dovetail.seam}`}
           points={[
             ...dovetail.polygon.map(
               (point): [number, number, number] => [point.x, point.y, z + 0.02],
@@ -274,6 +321,19 @@ export function CutEditor() {
       ))}
       {plan.joints.map((joint) => (
         <PlateMarker key={`${joint.cutId}-${joint.seam}`} joint={joint} z={z + 0.04} />
+      ))}
+      {[
+        ...plan.dovetails.map((item) => ({ ...item, kind: 'tab' })),
+        ...plan.joints.map((item) => ({ ...item, kind: 'plate' })),
+      ].map((item) => (
+        <SeamHit
+          key={`seam-hit-${item.kind}-${item.cutId}-${item.seam}`}
+          cutId={item.cutId}
+          seam={item.seam}
+          center={item.center}
+          z={z + 0.26}
+          radius={7}
+        />
       ))}
       {(() => {
         const selected = cuts.find((cut) => cut.id === selectedCutId);
@@ -305,7 +365,7 @@ export function CutEditor() {
                 center={tab.center}
                 z={z + 0.3}
                 color="#7bd88f"
-                onCommit={(position) => setCutSeam(selected.id, { position })}
+                onCommit={(position) => setCutSeam(selected.id, { position }, selectedJoint)}
               />
             ) : null}
           </>
