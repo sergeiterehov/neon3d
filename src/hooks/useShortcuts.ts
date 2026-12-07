@@ -10,11 +10,15 @@ export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.closest('input, textarea, select') ||
-          target.isContentEditable)
-      ) {
+      const textField = target?.closest('textarea, select, input');
+      const typing =
+        !!target &&
+        (target.isContentEditable ||
+          (textField instanceof HTMLInputElement &&
+            !['checkbox', 'radio', 'button', 'submit', 'reset'].includes(textField.type)) ||
+          (textField != null && textField.tagName !== 'INPUT'));
+      if (typing) return;
+      if (target?.closest('button, input') && (event.key === 'Enter' || event.key === ' ')) {
         return;
       }
       const project = useProjectStore.getState();
@@ -37,16 +41,6 @@ export function useShortcuts(): void {
         event.preventDefault();
         saveProjectFile(project.doc);
         notifications.show({ message: i18n.t('notifications.projectDownloaded'), color: 'teal' });
-        return;
-      }
-      if (mod && key === 'c') {
-        event.preventDefault();
-        project.copySelection();
-        return;
-      }
-      if (mod && key === 'v') {
-        event.preventDefault();
-        project.pasteClipboard();
         return;
       }
       if (mod && key === 'd') {
@@ -100,7 +94,6 @@ export function useShortcuts(): void {
       if (key === 'p') ui.setTool('pen');
       if (key === 'a') ui.setTool('arc');
       if (key === 'j') project.joinSelectedPaths();
-      if (key === 'h') ui.setTool('pan');
       if (key === '2') ui.setMode('2d');
       if (key === '3') ui.setMode('3d');
       if (key === 'f') ui.setView(ui.view);

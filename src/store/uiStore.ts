@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../types/project';
 
-export type Tool = 'select' | 'pen' | 'arc' | 'pan';
+export type Tool = 'select' | 'pen' | 'arc';
 export type EditorMode = '2d' | '3d';
 
 export interface ArcState {
@@ -25,6 +25,8 @@ export interface ShowFlags {
   holes: boolean;
   baseContour: boolean;
   channelContour: boolean;
+  overlaps: boolean;
+  glow: boolean;
 }
 
 interface UIStore {
@@ -74,7 +76,7 @@ interface UIStore {
 }
 
 export const useUIStore = create<UIStore>()((set) => ({
-  mode: '3d',
+  mode: '2d',
   tool: 'select',
   arc: emptyArc(),
   view: 'front',
@@ -91,6 +93,8 @@ export const useUIStore = create<UIStore>()((set) => ({
     holes: true,
     baseContour: true,
     channelContour: true,
+    overlaps: true,
+    glow: false,
   },
   baseDisplay: 'solid',
   frameDisplay: 'solid',

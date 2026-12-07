@@ -1,3 +1,4 @@
+import type { FacePoly } from './clipper';
 import type {
   BaseSettings,
   BuildHole,
@@ -13,6 +14,7 @@ export interface BuildPath {
   id: string;
   closed: boolean;
   points: [number, number][];
+  kind?: 'strip' | 'construction';
 }
 
 export interface BuildRequest {
@@ -22,6 +24,8 @@ export interface BuildRequest {
   frame: FrameSettings;
   paths: BuildPath[];
   holes: BuildHole[];
+  /** Pre-trimmed LED channel faces when strip auto-split is enabled. */
+  channelFaces?: FacePoly[];
 }
 
 export interface BuildPayload {

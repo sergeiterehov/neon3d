@@ -92,6 +92,7 @@ export function computeHoles(doc: ProjectDoc): BuildHole[] {
   const diameter = doc.tape.holeDiameter;
   if (diameter <= 0) return holes;
   for (const subpath of doc.subpaths) {
+    if (subpath.kind === 'construction') continue;
     const flat = flattenSubpath(subpath);
     if (flat.length < 1e-6) continue;
     if (subpath.closed) {

@@ -1,4 +1,5 @@
 import type { PathArc, ProjectDoc } from '../types/project';
+import { syncClones } from '../path/clones';
 import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
@@ -58,6 +59,7 @@ export function createDefaultProject(): ProjectDoc {
     },
     subpaths: [createSampleSubpath()],
     groups: [],
+    stripAutoSplit: false,
   };
 }
 
@@ -98,21 +100,40 @@ export function normalizeProject(input: unknown): ProjectDoc {
               seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
               holeMode: s.holeMode,
               groupId: typeof s.groupId === 'string' ? s.groupId : null,
+              color:
+                typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)
+                  ? s.color
+                  : undefined,
+              kind: s.kind === 'construction' ? 'construction' : 'strip',
+              cloneOf: typeof s.cloneOf === 'string' ? s.cloneOf : undefined,
+              cloneOffset:
+                s.cloneOffset &&
+                Number.isFinite(s.cloneOffset.x) &&
+                Number.isFinite(s.cloneOffset.y)
+                  ? { x: s.cloneOffset.x, y: s.cloneOffset.y }
+                  : undefined,
               nodes,
               arcs: normalizeArcs(s.arcs, nodes),
             };
           })
       : base.subpaths,
     groups: normalizeGroups(doc.groups),
+    stripAutoSplit: !!doc.stripAutoSplit,
   };
 
   const groupIds = new Set(result.groups.map((group) => group.id));
-  result.subpaths = result.subpaths.map((subpath) =>
-    subpath.groupId && !groupIds.has(subpath.groupId)
-      ? { ...subpath, groupId: null }
-      : subpath,
-  );
-  return result;
+  const pathIds = new Set(result.subpaths.map((subpath) => subpath.id));
+  result.subpaths = result.subpaths.map((subpath) => {
+    const next =
+      subpath.groupId && !groupIds.has(subpath.groupId)
+        ? { ...subpath, groupId: null }
+        : subpath;
+    if (next.cloneOf && (!pathIds.has(next.cloneOf) || next.cloneOf === next.id)) {
+      return { ...next, cloneOf: undefined, cloneOffset: undefined };
+    }
+    return next;
+  });
+  return syncClones(result);
 }
 
 function normalizeArcs(

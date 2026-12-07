@@ -1,0 +1,88 @@
+import type { PathNode, ProjectDoc, Subpath, Vec2 } from '../types/project';
+import { makeId } from '../lib/id';
+
+/** Resolve a clone chain to the original (non-clone) subpath id. */
+export function rootSourceId(subpaths: Subpath[], id: string): string | null {
+  const byId = new Map(subpaths.map((subpath) => [subpath.id, subpath]));
+  let current = byId.get(id);
+  const seen = new Set<string>();
+  while (current?.cloneOf) {
+    if (seen.has(current.id)) return null;
+    seen.add(current.id);
+    current = byId.get(current.cloneOf);
+  }
+  return current?.id ?? null;
+}
+
+export function cloneNodes(source: Subpath, offset: Vec2): PathNode[] {
+  return source.nodes.map((node) => ({
+    x: node.x + offset.x,
+    y: node.y + offset.y,
+    id: undefined,
+    in: node.in ? { x: node.in.x + offset.x, y: node.in.y + offset.y } : undefined,
+    out: node.out ? { x: node.out.x + offset.x, y: node.out.y + offset.y } : undefined,
+    smooth: node.smooth,
+  }));
+}
+
+export function makeClone(
+  root: Subpath,
+  offset: Vec2,
+  groupId: string | null,
+): Subpath {
+  return {
+    id: makeId('path'),
+    closed: root.closed,
+    seamOffset: root.seamOffset,
+    holeMode: root.holeMode,
+    kind: root.kind,
+    groupId,
+    cloneOf: root.id,
+    cloneOffset: { ...offset },
+    nodes: cloneNodes(root, offset),
+  };
+}
+
+/**
+ * Rebuild every linked clone from its source plus the stored offset. Clones are
+ * read-only mirrors: closed state, seam phase and hole mode follow the source.
+ */
+export function syncClones(doc: ProjectDoc): ProjectDoc {
+  if (!doc.subpaths.some((subpath) => subpath.cloneOf)) return doc;
+  const byId = new Map(doc.subpaths.map((subpath) => [subpath.id, subpath]));
+  let changed = false;
+  const subpaths = doc.subpaths.map((clone) => {
+    if (!clone.cloneOf) return clone;
+    const sourceId = rootSourceId(doc.subpaths, clone.id);
+    const source = sourceId ? byId.get(sourceId) : undefined;
+    if (!source || source.id === clone.id || source.cloneOf) return clone;
+    const offset = clone.cloneOffset ?? { x: 0, y: 0 };
+    changed = true;
+    return {
+      ...clone,
+      nodes: cloneNodes(source, offset),
+      closed: source.closed,
+      seamOffset: source.seamOffset,
+      holeMode: source.holeMode,
+      kind: source.kind,
+      arcs: undefined,
+    };
+  });
+  return changed ? { ...doc, subpaths } : doc;
+}
+
+/** Clone ids that must be removed together with the given sources. */
+export function cascadingCloneIds(subpaths: Subpath[], removed: string[]): string[] {
+  const ids = new Set(removed);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const subpath of subpaths) {
+      if (subpath.cloneOf && ids.has(subpath.cloneOf) && !ids.has(subpath.id)) {
+        ids.add(subpath.id);
+        changed = true;
+      }
+    }
+  }
+  return Array.from(ids);
+}

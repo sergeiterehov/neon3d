@@ -58,18 +58,48 @@ describe('selection and grouping', () => {
     expect(state.doc.subpaths.find((item) => item.id === 'p1')?.groupId).toBeNull();
   });
 
-  it('copies and pastes with an offset and new ids', () => {
+  it('creates a linked clone that follows the source and can only be moved', () => {
     const store = useProjectStore.getState();
     store.selectPaths(['p1']);
-    store.copySelection();
-    store.pasteClipboard();
-    const state = useProjectStore.getState();
+    store.cloneSelection();
+    let state = useProjectStore.getState();
     expect(state.doc.subpaths).toHaveLength(4);
-    const pasted = state.doc.subpaths[3];
-    expect(pasted.id).not.toBe('p1');
-    expect(pasted.nodes[0].x).toBeCloseTo(10, 6);
-    expect(pasted.nodes[0].y).toBeCloseTo(-10, 6);
-    expect(state.selectedPathIds).toEqual([pasted.id]);
+    const clone = state.doc.subpaths[3];
+    expect(clone.cloneOf).toBe('p1');
+    expect(clone.nodes[0].x).toBeCloseTo(10, 6);
+
+    state.selectPaths(['p1']);
+    state.moveSelectionBy(5, 0);
+    state = useProjectStore.getState();
+    let source = state.doc.subpaths.find((item) => item.id === 'p1');
+    let target = state.doc.subpaths.find((item) => item.id === clone.id);
+    expect(target?.nodes[0].x).toBeCloseTo((source?.nodes[0].x ?? 0) + 10, 6);
+
+    state.selectPaths([clone.id]);
+    state.moveSelectionBy(10, 0);
+    state = useProjectStore.getState();
+    source = state.doc.subpaths.find((item) => item.id === 'p1');
+    target = state.doc.subpaths.find((item) => item.id === clone.id);
+    expect(source?.nodes[0].x).toBeCloseTo(5, 6);
+    expect(target?.nodes[0].x).toBeCloseTo((source?.nodes[0].x ?? 0) + 20, 6);
+
+    const before = target?.nodes[0].x ?? 0;
+    state.setNodePosition(clone.id, 0, 999, 999);
+    const after = useProjectStore
+      .getState()
+      .doc.subpaths.find((item) => item.id === clone.id)?.nodes[0].x;
+    expect(after).toBeCloseTo(before, 6);
+  });
+
+  it('deletes linked clones together with their source', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.cloneSelection();
+    const cloneId = useProjectStore.getState().doc.subpaths[3].id;
+    useProjectStore.getState().selectPaths(['p1']);
+    useProjectStore.getState().deleteSelection();
+    const doc = useProjectStore.getState().doc;
+    expect(doc.subpaths.some((item) => item.id === cloneId)).toBe(false);
   });
 
   it('duplicates a whole group with its paths', () => {
@@ -147,6 +177,26 @@ describe('selection and grouping', () => {
       [0, 30],
     ]);
     expect(useProjectStore.getState().selectedPathIds).toEqual(['p1']);
+  });
+
+  it('stores per-path display colour and construction kind', () => {
+    const store = useProjectStore.getState();
+    store.setPathColor('p1', '#ff3366');
+    expect(useProjectStore.getState().doc.subpaths[0].color).toBe('#ff3366');
+    store.setPathColor('p1', null);
+    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
+    store.setPathKind('p1', 'construction');
+    expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('construction');
+    store.setPathKind('p1', 'strip');
+    expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('strip');
+  });
+
+  it('toggles strip auto-split in the document', () => {
+    const store = useProjectStore.getState();
+    expect(store.doc.stripAutoSplit).toBe(false);
+    store.setAutoSplit(true);
+    expect(useProjectStore.getState().doc.stripAutoSplit).toBe(true);
+    expect(useProjectStore.getState().past.length).toBeGreaterThan(0);
   });
 
   it('moves every path of a selected group', () => {

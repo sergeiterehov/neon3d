@@ -201,6 +201,9 @@ export function scaleSubpath(subpath: Subpath, factor: number, center: Vec2): Su
   return {
     ...subpath,
     arcs: subpath.arcs?.map((arc) => ({ ...arc, center: transform(arc.center) })),
+    cloneOffset: subpath.cloneOffset
+      ? { x: subpath.cloneOffset.x * factor, y: subpath.cloneOffset.y * factor }
+      : undefined,
     nodes: subpath.nodes.map((node) => ({
       ...transform(node),
       id: node.id,

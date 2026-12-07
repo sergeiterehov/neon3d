@@ -17,11 +17,9 @@ import {
 import {
   IconAngle,
   IconCamera,
-  IconCircleOff,
   IconDownload,
   IconFocusCentered,
   IconGridDots,
-  IconHandMove,
   IconMagnet,
   IconPencil,
   IconPointer2,
@@ -30,7 +28,6 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/uiStore';
-import { useProjectStore } from '../store/projectStore';
 
 export function ViewportToolbar() {
   const { t } = useTranslation();
@@ -42,7 +39,6 @@ export function ViewportToolbar() {
   const setModelOpacity = useUIStore((state) => state.setModelOpacity);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const setOverlayOpacity = useUIStore((state) => state.setOverlayOpacity);
-  const resetArc = useUIStore((state) => state.resetArc);
   const snapGrid = useUIStore((state) => state.snapGrid);
   const snapAngle = useUIStore((state) => state.snapAngle);
   const magnet = useUIStore((state) => state.magnet);
@@ -64,7 +60,7 @@ export function ViewportToolbar() {
   const openModal = useUIStore((state) => state.openModal);
 
   const toolButton = (
-    value: 'select' | 'pen' | 'arc' | 'pan',
+    value: 'select' | 'pen' | 'arc',
     icon: ReactNode,
     label: string,
   ) => (
@@ -117,20 +113,6 @@ export function ViewportToolbar() {
           {toolButton('select', <IconPointer2 size={17} />, t('viewport.select'))}
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
           {toolButton('arc', <IconVectorBezier2 size={17} />, t('viewport.arc'))}
-          {toolButton('pan', <IconHandMove size={17} />, t('viewport.pan'))}
-          <Tooltip label={t('viewport.deselect')} withArrow openDelay={250}>
-            <ActionIcon
-              size="md"
-              variant="subtle"
-              aria-label={t('viewport.deselect')}
-              onClick={() => {
-                resetArc();
-                useProjectStore.getState().clearSelection();
-              }}
-            >
-              <IconCircleOff size={17} />
-            </ActionIcon>
-          </Tooltip>
           <Divider orientation="vertical" mx={2} />
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
             setSnapGrid(!snapGrid),
@@ -214,6 +196,8 @@ export function ViewportToolbar() {
                     ['path', t('viewport.path')],
                     ['baseContour', t('viewport.baseContour')],
                     ['channelContour', t('viewport.channelContour')],
+                    ['overlaps', t('viewport.overlaps')],
+                    ['glow', t('viewport.glow')],
                     ['cutMarks', t('viewport.cutMarks')],
                     ['holes', t('viewport.holes')],
                   ] as const

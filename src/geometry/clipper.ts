@@ -206,6 +206,10 @@ export function outsetFaces(faces: FacePoly[], distance: number): FacePoly[] {
   return unionRings(facesToRings(results));
 }
 
+export function intersectFaces(subject: FacePoly[], clip: FacePoly[]): FacePoly[] {
+  return intersectRings(facesToRings(subject), facesToRings(clip));
+}
+
 export function differenceFaces(subject: FacePoly[], clip: FacePoly[]): FacePoly[] {
   return differenceRings(facesToRings(subject), facesToRings(clip));
 }

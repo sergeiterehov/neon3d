@@ -15,6 +15,7 @@ import {
   signedSweep,
 } from '../path/arc';
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
+import { rootSourceId } from '../path/clones';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
 import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
@@ -108,11 +109,16 @@ export function PathEditor() {
   const zHandle = doc.base.thickness + 0.58;
 
   const dragRef = useRef<DragState | null>(null);
+  const penTargetRef = useRef<string | null>(null);
   const cursorRef = useRef('');
   const cameraRef = useRef(camera);
   const glRef = useRef(gl);
   const controlsRef = useRef(controls);
   const zRef = useRef(zPlane);
+
+  useEffect(() => {
+    if (tool !== 'pen') penTargetRef.current = null;
+  }, [tool]);
 
   useEffect(() => {
     cameraRef.current = camera;
@@ -133,7 +139,13 @@ export function PathEditor() {
         const flat = flattenSubpath(subpath, 0.04);
         const points: [number, number, number][] = flat.points.map((p) => [p.x, p.y, zLine]);
         if (subpath.closed && points.length > 1) points.push(points[0]);
-        return { id: subpath.id, points };
+        return {
+          id: subpath.id,
+          points,
+          color: subpath.color,
+          clone: subpath.cloneOf,
+          construction: subpath.kind === 'construction',
+        };
       }),
     [doc.subpaths, zLine],
   );
@@ -237,10 +249,22 @@ export function PathEditor() {
           drag.started = true;
           project.beginHistory();
         }
+        const moving = new Set(drag.ids);
         project.mutate((draft) => {
           for (const original of drag.originals) {
             const index = draft.subpaths.findIndex((subpath) => subpath.id === original.id);
-            if (index >= 0) draft.subpaths[index] = translateSubpath(original, dx, dy);
+            if (index < 0) continue;
+            if (original.cloneOf) {
+              const rootId = rootSourceId(project.doc.subpaths, original.id);
+              if (rootId && moving.has(rootId)) continue;
+              const offset = original.cloneOffset ?? { x: 0, y: 0 };
+              draft.subpaths[index] = {
+                ...original,
+                cloneOffset: { x: offset.x + dx, y: offset.y + dy },
+              };
+              continue;
+            }
+            draft.subpaths[index] = translateSubpath(original, dx, dy);
           }
         });
         return;
@@ -453,19 +477,46 @@ export function PathEditor() {
       snapAngle: false,
       shift: false,
     });
-    const subpath = current.subpaths.find((sp) => sp.id === project.activeSubpathId);
-    if (!subpath || subpath.closed) {
+    const target = penTargetRef.current
+      ? current.subpaths.find(
+          (sp) => sp.id === penTargetRef.current && !sp.closed && !sp.cloneOf,
+        )
+      : undefined;
+    const active = current.subpaths.find((sp) => sp.id === project.activeSubpathId);
+    const candidate = target ?? active;
+    const lastNode = candidate?.nodes[candidate.nodes.length - 1];
+    const continueExisting =
+      !!target ||
+      (!!candidate &&
+        !candidate.closed &&
+        !candidate.cloneOf &&
+        (candidate.nodes.length === 0 ||
+          (!!lastNode &&
+            Math.hypot(snapped.x - lastNode.x, snapped.y - lastNode.y) <=
+              12 / zoomLevel())));
+    if (!candidate || !continueExisting) {
       const id = makeId('path');
+      const groupId =
+        project.selectedGroupIds.length === 1 ? project.selectedGroupIds[0] : null;
       project.beginHistory();
       project.mutate((draft) => {
-        draft.subpaths.push({ id, nodes: [{ x: snapped.x, y: snapped.y }], closed: false, seamOffset: 0 });
+        draft.subpaths.push({
+          id,
+          nodes: [{ x: snapped.x, y: snapped.y }],
+          closed: false,
+          seamOffset: 0,
+          groupId,
+        });
       });
       project.setActiveSubpath(id);
       project.selectNode(id, 0);
+      penTargetRef.current = id;
       dragRef.current = { kind: 'pen-new', subpathId: id, index: 0, moved: false };
       if (controlsRef.current) controlsRef.current.enabled = false;
       return;
     }
+    const subpath = candidate;
+    penTargetRef.current = subpath.id;
     if (subpath.nodes.length >= 2) {
       const first = subpath.nodes[0];
       const tolerance = 11 / zoomLevel();
@@ -532,17 +583,25 @@ export function PathEditor() {
       </mesh>
 
       {showPath
-        ? paths.map(({ id, points }) => {
+        ? paths.map(({ id, points, color: pathColor, clone, construction }) => {
             if (points.length < 2) return null;
-            const active = id === activeId;
-            const selected = active || selectedSet.has(id);
+            const editing = tool === 'pen' || tool === 'arc';
+            const selected = selectedSet.has(id) || (editing && id === activeId);
             const dimmed = mode === '2d' && selectedSet.size > 0 && !selected;
+            const color = construction
+              ? pathColor ?? '#6f7d8c'
+              : clone
+                ? '#a08cff'
+                : pathColor ?? '#93a4b8';
             return (
               <Line
                 key={id}
                 points={points}
-                color={selected ? '#2ee6c5' : '#93a4b8'}
+                color={selected ? '#2ee6c5' : color}
                 lineWidth={selected ? 2.4 : 1.4}
+                dashed={construction}
+                dashSize={2.5}
+                gapSize={2}
                 transparent
                 opacity={(dimmed ? 0.45 : selected ? 1 : 0.7) * overlayOpacity}
                 depthTest={false}
@@ -552,7 +611,7 @@ export function PathEditor() {
           })
         : null}
 
-      {showPath && activeSubpath
+      {showPath && activeSubpath && !activeSubpath.cloneOf
         ? activeSubpath.nodes.map((node, index) => {
             const selected =
               selection?.subpathId === activeSubpath.id && selection.nodeIndex === index;

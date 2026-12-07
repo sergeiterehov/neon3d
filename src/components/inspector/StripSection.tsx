@@ -132,10 +132,23 @@ export function StripSection() {
                     <Text size="xs" fw={500}>
                       {subpath.closed ? t('path.closed') : t('path.open')}
                     </Text>
+                    {subpath.cloneOf ? (
+                      <Badge size="xs" variant="light" color="violet">
+                        {t('path.cloneBadge')}
+                      </Badge>
+                    ) : null}
                   </Group>
-                  <Badge size="xs" variant="light" color={tone}>
-                    {strip.fits ? t('strip.match') : `${t('strip.remainder')} ${signed(strip.remainder)}`}
-                  </Badge>
+                  {subpath.kind === 'construction' ? (
+                    <Badge size="xs" variant="light" color="gray">
+                      {t('path.construction')}
+                    </Badge>
+                  ) : (
+                    <Badge size="xs" variant="light" color={tone}>
+                      {strip.fits
+                        ? t('strip.match')
+                        : `${t('strip.remainder')} ${signed(strip.remainder)}`}
+                    </Badge>
+                  )}
                 </Group>
 
                 <Group justify="space-between">
@@ -146,6 +159,12 @@ export function StripSection() {
                     {strip.length.toFixed(2)} mm
                   </Text>
                 </Group>
+                {subpath.kind === 'construction' ? (
+                  <Text size="xs" c="dimmed">
+                    {t('path.constructionHint')}
+                  </Text>
+                ) : (
+                  <>
                 <Group justify="space-between">
                   <Text size="xs" c="dimmed">
                     {t('strip.sections')}
@@ -175,6 +194,12 @@ export function StripSection() {
 
                 <StripRuler metrics={strip} />
 
+                {subpath.cloneOf ? (
+                  <Text size="xs" c="dimmed">
+                    {t('path.cloneHint')}
+                  </Text>
+                ) : (
+                  <>
                 {subpath.closed ? (
                   <div>
                     <Group justify="space-between">
@@ -250,6 +275,10 @@ export function StripSection() {
                     {t('strip.fitEnd')}
                   </Button>
                 </Group>
+                  </>
+                )}
+                  </>
+                )}
               </Stack>
             </Paper>
           );

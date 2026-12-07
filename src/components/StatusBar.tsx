@@ -20,10 +20,13 @@ export function StatusBar() {
   const error = useModelStore((state) => state.error);
   const buildMs = useModelStore((state) => state.lastBuildMs);
 
-  const length = useMemo(() => totalLength(doc.subpaths), [doc.subpaths]);
+  const length = useMemo(
+    () => totalLength(doc.subpaths.filter((sp) => sp.kind !== 'construction')),
+    [doc.subpaths],
+  );
   const active = useMemo(() => {
     const subpath = doc.subpaths.find((sp) => sp.id === activeId) ?? doc.subpaths[0];
-    if (!subpath) return null;
+    if (!subpath || subpath.kind === 'construction') return null;
     return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
   }, [doc.subpaths, doc.tape.cutPitch, activeId]);
 

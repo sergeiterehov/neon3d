@@ -223,7 +223,7 @@ function build(request: BuildRequest): {
   }
 
   const channelWidth = channelWidthFor(base, tape);
-  const channelFaces = buildChannelFaces(paths, channelWidth);
+  const channelFaces = request.channelFaces ?? buildChannelFaces(paths, channelWidth);
   let channelTool: Shape3D | null = null;
   if (channelFaces.length > 0) {
     channelTool = extrudeFaces(

@@ -17,7 +17,6 @@ import {
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
 import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
-import { pathToString } from '../path/parse';
 import {
   angleOf,
   arcNodesFromCenter,
@@ -26,6 +25,7 @@ import {
   translateArc,
 } from '../path/arc';
 import { joinSubpaths } from '../path/join';
+import { cascadingCloneIds, makeClone, rootSourceId, syncClones } from '../path/clones';
 import { makeId } from '../lib/id';
 
 type Recipe = (draft: ProjectDoc) => void;
@@ -42,7 +42,6 @@ interface ProjectStore {
   selection: NodeSelection | null;
   selectedPathIds: string[];
   selectedGroupIds: string[];
-  clipboard: Subpath[];
   activeSubpathId: string | null;
   mutate: (recipe: Recipe, history?: boolean) => void;
   commit: (recipe: Recipe) => void;
@@ -56,14 +55,16 @@ interface ProjectStore {
   selectPaths: (ids: string[]) => void;
   clearSelection: () => void;
   setActiveSubpath: (id: string | null) => void;
-  copySelection: () => void;
-  pasteClipboard: () => void;
   duplicateSelection: () => void;
+  cloneSelection: () => void;
   deleteSelection: () => void;
   groupSelection: () => void;
   ungroupSelection: () => void;
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   joinSelectedPaths: () => boolean;
+  setAutoSplit: (value: boolean) => void;
+  setPathColor: (id: string, color: string | null) => void;
+  setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   addArc: (center: Vec2, start: Vec2, end: Vec2, attachToId: string | null) => string | null;
   moveArcCenter: (subpathId: string, arcId: string, x: number, y: number, history?: boolean) => void;
   setNodePosition: (id: string, index: number, x: number, y: number, history?: boolean) => void;
@@ -107,7 +108,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   selection: null,
   selectedPathIds: [],
   selectedGroupIds: [],
-  clipboard: [],
   activeSubpathId: null,
   mutate: (recipe, history = false) =>
     set((state) => {
@@ -115,11 +115,11 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         ? [...state.past.slice(-79), cloneProject(state.doc)]
         : state.past;
       const future = history ? [] : state.future;
-      return { doc: produce(state.doc, recipe), past, future };
+      return { doc: syncClones(produce(state.doc, recipe)), past, future };
     }),
   commit: (recipe) => {
     get().beginHistory();
-    set((state) => ({ doc: produce(state.doc, recipe) }));
+    set((state) => ({ doc: syncClones(produce(state.doc, recipe)) }));
   },
   beginHistory: () =>
     set((state) => ({
@@ -131,7 +131,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const previous = state.past[state.past.length - 1];
       if (!previous) return {};
       return {
-        doc: previous,
+        doc: syncClones(previous),
         past: state.past.slice(0, -1),
         future: [cloneProject(state.doc), ...state.future].slice(0, 80),
         selection: null,
@@ -144,7 +144,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const next = state.future[0];
       if (!next) return {};
       return {
-        doc: next,
+        doc: syncClones(next),
         past: [...state.past, cloneProject(state.doc)].slice(-80),
         future: state.future.slice(1),
         selection: null,
@@ -154,7 +154,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     }),
   replaceDoc: (doc, resetHistory = true) =>
     set((state) => ({
-      doc: cloneProject(doc),
+      doc: syncClones(cloneProject(doc)),
       past: resetHistory ? [] : state.past,
       future: resetHistory ? [] : state.future,
       selection: null,
@@ -162,13 +162,16 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       selectedGroupIds: [],
       activeSubpathId: doc.subpaths[0]?.id ?? null,
     })),
-  selectNode: (subpathId, nodeIndex) =>
+  selectNode: (subpathId, nodeIndex) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === subpathId);
+    if (!subpath || subpath.cloneOf) return;
     set({
       selection: { subpathId, nodeIndex },
       activeSubpathId: subpathId,
       selectedPathIds: [subpathId],
       selectedGroupIds: [],
-    }),
+    });
+  },
   selectPath: (id, additive = false) =>
     set((state) => {
       if (!state.doc.subpaths.some((subpath) => subpath.id === id)) return {};
@@ -213,35 +216,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     }),
   clearSelection: () => set({ selection: null, selectedPathIds: [], selectedGroupIds: [] }),
   setActiveSubpath: (activeSubpathId) => set({ activeSubpathId }),
-  copySelection: () => {
-    const { doc, selectedPathIds, selectedGroupIds } = get();
-    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
-    const paths = doc.subpaths.filter((subpath) => ids.includes(subpath.id));
-    if (!paths.length) return;
-    set({ clipboard: structuredClone(paths) });
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(pathToString(paths)).catch(() => undefined);
-    }
-  },
-  pasteClipboard: () => {
-    const { clipboard, doc, selectedGroupIds } = get();
-    if (!clipboard.length) return;
-    const targetGroup =
-      selectedGroupIds.length === 1 &&
-      doc.groups.some((group) => group.id === selectedGroupIds[0])
-        ? selectedGroupIds[0]
-        : null;
-    const clones = clipboard.map((subpath) => offsetClone(subpath, MOVE_STEP, -MOVE_STEP, targetGroup));
-    get().commit((draft) => {
-      draft.subpaths = [...draft.subpaths, ...clones];
-    });
-    set({
-      selectedPathIds: clones.map((subpath) => subpath.id),
-      selectedGroupIds: [],
-      selection: null,
-      activeSubpathId: clones[0]?.id ?? null,
-    });
-  },
   duplicateSelection: () => {
     const { doc, selectedPathIds, selectedGroupIds } = get();
     if (!selectedPathIds.length && !selectedGroupIds.length) return;
@@ -266,9 +240,70 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
     const originals = doc.subpaths.filter((subpath) => ids.includes(subpath.id));
     if (!originals.length) return;
-    const clones = originals.map((subpath) =>
-      offsetClone(subpath, MOVE_STEP, -MOVE_STEP, subpath.groupId ?? null),
-    );
+    const clones = originals.map((subpath) => {
+      if (subpath.cloneOf) {
+        const rootId = rootSourceId(doc.subpaths, subpath.id);
+        const root = doc.subpaths.find((item) => item.id === rootId);
+        if (root) {
+          const offset = subpath.cloneOffset ?? { x: 0, y: 0 };
+          return makeClone(
+            root,
+            { x: offset.x + MOVE_STEP, y: offset.y - MOVE_STEP },
+            subpath.groupId ?? null,
+          );
+        }
+      }
+      return offsetClone(subpath, MOVE_STEP, -MOVE_STEP, subpath.groupId ?? null);
+    });
+    get().commit((draft) => {
+      draft.subpaths = [...draft.subpaths, ...clones];
+    });
+    set({
+      selectedPathIds: clones.map((subpath) => subpath.id),
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: clones[0]?.id ?? null,
+    });
+  },
+  setPathColor: (id, color) => {
+    if (!get().doc.subpaths.some((subpath) => subpath.id === id)) return;
+    get().commit((draft) => {
+      const subpath = draft.subpaths.find((item) => item.id === id);
+      if (!subpath) return;
+      if (color) subpath.color = color;
+      else delete subpath.color;
+    });
+  },
+  setPathKind: (id, kind) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === id);
+    if (!subpath || subpath.cloneOf) return;
+    get().commit((draft) => {
+      const target = draft.subpaths.find((item) => item.id === id);
+      if (target) target.kind = kind;
+    });
+  },
+  setAutoSplit: (value) => {
+    get().mutate((draft) => {
+      draft.stripAutoSplit = value;
+    }, true);
+  },
+  cloneSelection: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const sources = doc.subpaths.filter((subpath) => ids.includes(subpath.id));
+    if (!sources.length) return;
+    const clones = sources.map((source) => {
+      const rootId = source.cloneOf
+        ? rootSourceId(doc.subpaths, source.id)
+        : source.id;
+      const root = doc.subpaths.find((item) => item.id === rootId) ?? source;
+      const existing = doc.subpaths.filter((item) => item.cloneOf === root.id).length;
+      const base = source.cloneOffset ?? { x: 0, y: 0 };
+      const offset = source.cloneOf
+        ? { x: base.x + MOVE_STEP, y: base.y + MOVE_STEP }
+        : { x: MOVE_STEP + existing * 8, y: MOVE_STEP + existing * 8 };
+      return makeClone(root, offset, source.groupId ?? null);
+    });
     get().commit((draft) => {
       draft.subpaths = [...draft.subpaths, ...clones];
     });
@@ -285,7 +320,8 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       get().deleteNodeAt(selection.subpathId, selection.nodeIndex);
       return;
     }
-    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const selectedIds = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const ids = cascadingCloneIds(doc.subpaths, selectedIds);
     if (!ids.length && !selectedGroupIds.length) return;
     const removedGroups = new Set<string>();
     for (const groupId of selectedGroupIds) {
@@ -369,13 +405,20 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds),
     );
     const open = doc.subpaths.filter(
-      (subpath) => ids.has(subpath.id) && !subpath.closed && subpath.nodes.length >= 2,
+      (subpath) =>
+        ids.has(subpath.id) &&
+        !subpath.cloneOf &&
+        !subpath.closed &&
+        subpath.nodes.length >= 2,
     );
     if (open.length < 2) return false;
-    const joined = joinSubpaths(open);
+    const kind = open[0].kind === 'construction' ? 'construction' : 'strip';
+    const sameKind = open.filter((subpath) => (subpath.kind ?? 'strip') === kind);
+    if (sameKind.length < 2) return false;
+    const joined = joinSubpaths(sameKind);
     if (!joined) return false;
-    const chosen = new Set(open.map((subpath) => subpath.id));
-    const firstId = open[0].id;
+    const chosen = new Set(sameKind.map((subpath) => subpath.id));
+    const firstId = sameKind[0].id;
     get().commit((draft) => {
       draft.subpaths = draft.subpaths
         .filter((subpath) => subpath.id === firstId || !chosen.has(subpath.id))
@@ -479,15 +522,23 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const { doc, selectedPathIds, selectedGroupIds } = get();
     const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
     if (!ids.length) return;
+    const moving = new Set(ids);
     get().mutate((draft) => {
-      draft.subpaths = draft.subpaths.map((subpath) =>
-        ids.includes(subpath.id) ? translateSubpath(subpath, dx, dy) : subpath,
-      );
+      draft.subpaths = draft.subpaths.map((subpath) => {
+        if (!moving.has(subpath.id)) return subpath;
+        if (subpath.cloneOf) {
+          const root = rootSourceId(doc.subpaths, subpath.id);
+          if (root && moving.has(root)) return subpath;
+          const offset = subpath.cloneOffset ?? { x: 0, y: 0 };
+          return { ...subpath, cloneOffset: { x: offset.x + dx, y: offset.y + dy } };
+        }
+        return translateSubpath(subpath, dx, dy);
+      });
     }, history);
   },
   setNodePosition: (id, index, x, y, history = false) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const nodeId = subpath.nodes[index]?.id;
     const next = setNodePosition(subpath, index, x, y);
     get().mutate((draft) => {
@@ -504,7 +555,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   setNodeHandle: (id, index, which, x, y) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const next = setNodeHandle(subpath, index, which, { x, y });
     get().mutate((draft) => {
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
@@ -512,7 +563,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   deleteNodeAt: (id, index) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const next = deleteNode(subpath, index);
     get().commit((draft) => {
       draft.subpaths = next
@@ -523,7 +574,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   insertNodeAt: (id, x, y) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const result = insertNodeAtPoint(subpath, { x, y });
     if (!result) return;
     get().commit((draft) => {
@@ -541,7 +592,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   toggleClosed: (id) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const next = setSubpathClosed(subpath, !subpath.closed);
     get().commit((draft) => {
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
@@ -550,7 +601,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   reverse: (id) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return;
+    if (!subpath || subpath.cloneOf) return;
     const next = reverseSubpath(subpath);
     get().commit((draft) => {
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
@@ -558,12 +609,14 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     set({ selection: null });
   },
   setSeamOffset: (id, value, history = true) => {
+    if (get().doc.subpaths.find((sp) => sp.id === id)?.cloneOf) return;
     get().mutate((draft) => {
       const subpath = draft.subpaths.find((sp) => sp.id === id);
       if (subpath) subpath.seamOffset = value;
     }, history);
   },
   setHoleMode: (id, mode) => {
+    if (get().doc.subpaths.find((sp) => sp.id === id)?.cloneOf) return;
     get().commit((draft) => {
       const subpath = draft.subpaths.find((sp) => sp.id === id);
       if (subpath) subpath.holeMode = mode;
@@ -590,7 +643,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   fitSubpathToPitch: (id, pitch) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
-    if (!subpath) return false;
+    if (!subpath || subpath.cloneOf) return false;
     const metrics = computeStripMetrics(subpath, pitch);
     if (metrics.fits) return true;
     const next = scaleSubpathToLength(subpath, metrics.targetLength);
@@ -605,7 +658,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const result = magnetFitNode(subpath, index, pitch, tolerance);
     if (!result || !result.fitted) return false;
     const next = replaceSubpath(get().doc, id, result.subpath);
-    set({ doc: next });
+    set({ doc: syncClones(next) });
     return true;
   },
 }));

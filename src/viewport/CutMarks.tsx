@@ -37,6 +37,7 @@ export function CutMarks() {
     const cuts: number[] = [];
     const seams: number[] = [];
     for (const subpath of doc.subpaths) {
+      if (subpath.kind === 'construction') continue;
       const metrics = computeStripMetrics(
         subpath,
         doc.tape.cutPitch,

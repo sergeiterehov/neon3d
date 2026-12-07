@@ -12,6 +12,8 @@ import { CutMarks } from './CutMarks';
 import { HoleMarkers } from './HoleMarkers';
 import { PathEditor } from './PathEditor';
 import { TwoDGeometry } from './TwoDGeometry';
+import { StripOverlaps } from './StripOverlaps';
+import { LedGlow } from './LedGlow';
 
 export function Scene() {
   const scheme = useComputedColorScheme('dark');
@@ -46,6 +48,7 @@ export function Scene() {
       <WorkAreaGuides />
       <ReferencePlane />
       <TwoDGeometry />
+      <StripOverlaps />
       {mode === '3d' && showBase ? (
         <ModelMesh
           data={base}
@@ -67,6 +70,7 @@ export function Scene() {
           opacity={modelOpacity}
         />
       ) : null}
+      <LedGlow />
       <CutMarks />
       <HoleMarkers />
       <PathEditor />

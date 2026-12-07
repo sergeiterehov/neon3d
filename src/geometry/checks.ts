@@ -1,6 +1,7 @@
 import type { BuildHole, BuildWarning, ProjectDoc, Subpath } from '../types/project';
 import { boundsOfSubpaths, flattenSubpath, nearestOnSubpath } from '../path/segments';
 import type { StripMetrics } from '../path/strip';
+import { bandsFromSubpaths, findStripOverlaps } from './strips';
 
 function pointInRing(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
   let inside = false;
@@ -49,6 +50,20 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
   for (const subpath of doc.subpaths) {
     if (subpath.nodes.length < 2) add('emptyPath', 'error', 'A subpath has no drawable segments.');
   }
+  if (!doc.stripAutoSplit && doc.subpaths.length > 1) {
+    const bands = bandsFromSubpaths(
+      doc.subpaths.filter((subpath) => subpath.kind !== 'construction'),
+      channelWidth,
+      0.2,
+    );
+    if (findStripOverlaps(bands).length > 0) {
+      add(
+        'stripIntersections',
+        'warning',
+        'LED strips intersect. Enable auto-split or adjust the paths.',
+      );
+    }
+  }
   if (doc.base.method === 'contour' && doc.subpaths.some((sp) => !sp.closed)) {
     add('openContourIgnored', 'warning', 'Contour base ignores open subpaths.');
   }
@@ -95,6 +110,7 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
 
   for (let i = 0; i < doc.subpaths.length; i += 1) {
     const subpath = doc.subpaths[i];
+    if (subpath.kind === 'construction') continue;
     const strip = metrics[i];
     if (!strip || strip.length < 1e-6) continue;
     if (!strip.fits) {

@@ -32,6 +32,8 @@ export interface PathArc {
 
 export type HoleMode = 'both' | 'start';
 export type SubpathHoleMode = 'start' | 'end' | 'both';
+/** Strip paths get a channel and holes; construction paths only shape the base. */
+export type SubpathKind = 'strip' | 'construction';
 
 export interface Subpath {
   id: string;
@@ -44,6 +46,13 @@ export interface Subpath {
   /** Optional group membership; groups can be nested. */
   groupId?: string | null;
   arcs?: PathArc[];
+  /** Optional display colour (#rrggbb); shown while the path is not selected. */
+  color?: string;
+  kind?: SubpathKind;
+  /** Linked clone: id of the source subpath. Clones can only be moved. */
+  cloneOf?: string;
+  /** Offset from the source used when syncing a linked clone. */
+  cloneOffset?: Vec2;
 }
 
 export interface PathGroup {
@@ -127,6 +136,8 @@ export interface ProjectDoc {
   frame: FrameSettings;
   subpaths: Subpath[];
   groups: PathGroup[];
+  /** Cut later LED strips where they overlap earlier ones. */
+  stripAutoSplit: boolean;
 }
 
 export interface BuildHole {

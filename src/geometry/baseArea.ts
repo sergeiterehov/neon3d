@@ -59,7 +59,7 @@ export function buildBaseFaces(
 export function buildChannelFaces(paths: BuildPath[], channelWidth: number): FacePoly[] {
   const faces: FacePoly[] = [];
   for (const path of paths) {
-    if (path.points.length < 2) continue;
+    if (path.kind === 'construction' || path.points.length < 2) continue;
     faces.push(
       ...strokePath(
         path.points.map(([x, y]) => ({ x, y })),

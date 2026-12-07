@@ -2,6 +2,9 @@ import type { ProjectDoc } from '../types/project';
 import { flattenSubpath } from '../path/segments';
 import { computeHoles } from '../path/strip';
 import type { BuildPath, BuildRequest } from './types';
+import { channelWidthFor } from './baseArea';
+import { bandsFromPaths, pointInFaces, trimBandsPerPath } from './strips';
+import type { FacePoly } from './clipper';
 
 export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequest {
   const paths: BuildPath[] = doc.subpaths
@@ -15,16 +18,37 @@ export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequ
           points = points.slice(0, -1);
         }
       }
-      return { id: subpath.id, closed: subpath.closed, points };
+      return {
+        id: subpath.id,
+        closed: subpath.closed,
+        points,
+        kind: (subpath.kind === 'construction' ? 'construction' : 'strip') as
+          | 'strip'
+          | 'construction',
+      };
     })
     .filter((path) => path.points.length >= 2);
+  let holes = computeHoles(doc);
+  let channelFaces: FacePoly[] | undefined;
+  if (doc.stripAutoSplit) {
+    const stripPaths = paths.filter((path) => path.kind !== 'construction');
+    const bands = bandsFromPaths(stripPaths, channelWidthFor(doc.base, doc.tape));
+    const perPath = trimBandsPerPath(bands);
+    const byId = new Map(bands.map((band, index) => [band.id, perPath[index]]));
+    channelFaces = perPath.flat();
+    holes = holes.filter((hole) => {
+      const faces = byId.get(hole.subpathId);
+      return !faces || pointInFaces(faces, hole);
+    });
+  }
   return {
     workArea: doc.workArea,
     base: doc.base,
     tape: doc.tape,
     frame: doc.frame,
     paths,
-    holes: computeHoles(doc),
+    holes,
+    channelFaces,
   };
 }
 

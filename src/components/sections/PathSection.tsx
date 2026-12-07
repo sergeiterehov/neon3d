@@ -1,13 +1,17 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActionIcon,
   Badge,
   Button,
+  ColorPicker,
+  ColorSwatch,
   Divider,
   Group,
   Menu,
   Paper,
+  Popover,
   Stack,
+  Switch,
   Text,
   Tooltip,
 } from '@mantine/core';
@@ -15,17 +19,17 @@ import { notifications } from '@mantine/notifications';
 import {
   IconArrowBackUp,
   IconArrowsJoin2,
-  IconClipboard,
   IconCopy,
   IconDots,
   IconDownload,
   IconFolder,
   IconFolderPlus,
+  IconLink,
   IconPencil,
   IconRoute,
+  IconScissors,
   IconStack2,
   IconTrash,
-  IconViewfinderOff,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard } from '../SectionCard';
@@ -36,6 +40,81 @@ import { makeId } from '../../lib/id';
 import { flattenSubpath } from '../../path/segments';
 import { buildTree, effectivePathIds, type TreeNode } from '../../path/groups';
 import { finishDrawing } from '../../lib/finishDrawing';
+
+function PathColorControl({
+  color,
+  fallback,
+  onChange,
+}: {
+  color?: string;
+  fallback: string;
+  onChange: (color: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const [opened, setOpened] = useState(false);
+  const [draft, setDraft] = useState(color ?? fallback);
+
+  return (
+    <Popover
+      opened={opened}
+      onChange={(next) => {
+        setOpened(next);
+        if (next) setDraft(color ?? fallback);
+      }}
+      position="bottom-end"
+      withArrow
+      shadow="md"
+      withinPortal
+    >
+      <Popover.Target>
+        <button
+          type="button"
+          title={t('path.color')}
+          aria-label={t('path.color')}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpened((open) => !open);
+          }}
+          style={{
+            border: 'none',
+            background: 'none',
+            padding: 2,
+            cursor: 'pointer',
+            display: 'flex',
+          }}
+        >
+          <ColorSwatch color={color ?? fallback} size={14} />
+        </button>
+      </Popover.Target>
+      <Popover.Dropdown onClick={(event) => event.stopPropagation()}>
+        <Stack gap="xs">
+          <ColorPicker value={draft} onChange={setDraft} format="hex" size="xs" />
+          <Group justify="space-between">
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              onClick={() => {
+                onChange(null);
+                setOpened(false);
+              }}
+            >
+              {t('common.reset')}
+            </Button>
+            <Button
+              size="compact-xs"
+              onClick={() => {
+                onChange(draft);
+                setOpened(false);
+              }}
+            >
+              {t('common.apply')}
+            </Button>
+          </Group>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
 
 export function PathSection() {
   const { t } = useTranslation();
@@ -51,18 +130,18 @@ export function PathSection() {
   const clearSelection = useProjectStore((state) => state.clearSelection);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
-  const copySelection = useProjectStore((state) => state.copySelection);
-  const pasteClipboard = useProjectStore((state) => state.pasteClipboard);
   const duplicateSelection = useProjectStore((state) => state.duplicateSelection);
+  const cloneSelection = useProjectStore((state) => state.cloneSelection);
   const deleteSelection = useProjectStore((state) => state.deleteSelection);
   const groupSelection = useProjectStore((state) => state.groupSelection);
   const ungroupSelection = useProjectStore((state) => state.ungroupSelection);
   const joinSelectedPaths = useProjectStore((state) => state.joinSelectedPaths);
-  const clipboardSize = useProjectStore((state) => state.clipboard.length);
+  const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
+  const setPathColor = useProjectStore((state) => state.setPathColor);
+  const setPathKind = useProjectStore((state) => state.setPathKind);
   const openModal = useUIStore((state) => state.openModal);
   const tool = useUIStore((state) => state.tool);
   const setTool = useUIStore((state) => state.setTool);
-  const resetArc = useUIStore((state) => state.resetArc);
 
   const selectedSet = useMemo(
     () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
@@ -71,7 +150,11 @@ export function PathSection() {
   const tree = useMemo(() => buildTree(doc.groups, doc.subpaths), [doc.groups, doc.subpaths]);
   const hasSelection = selectedPathIds.length > 0 || selectedGroupIds.length > 0;
   const joinable = doc.subpaths.filter(
-    (subpath) => selectedSet.has(subpath.id) && !subpath.closed && subpath.nodes.length >= 2,
+    (subpath) =>
+      selectedSet.has(subpath.id) &&
+      !subpath.cloneOf &&
+      !subpath.closed &&
+      subpath.nodes.length >= 2,
   ).length;
 
   const startDraw = () => {
@@ -80,13 +163,14 @@ export function PathSection() {
       return;
     }
     const active = doc.subpaths.find((subpath) => subpath.id === activeSubpathId);
-    if (active && !active.closed) {
+    if (active && !active.closed && !active.cloneOf && active.nodes.length === 0) {
       setTool('pen');
       return;
     }
     const id = makeId('path');
+    const groupId = selectedGroupIds.length === 1 ? selectedGroupIds[0] : null;
     commit((draft) => {
-      draft.subpaths.push({ id, nodes: [], closed: false, seamOffset: 0 });
+      draft.subpaths.push({ id, nodes: [], closed: false, seamOffset: 0, groupId });
     });
     setActiveSubpath(id);
     setTool('pen');
@@ -99,12 +183,6 @@ export function PathSection() {
     });
     setActiveSubpath(sample.id);
     notifications.show({ message: t('notifications.sampleLoaded'), color: 'teal' });
-  };
-
-  const copyToOs = () => {
-    copySelection();
-    if (!hasSelection) return;
-    notifications.show({ message: t('notifications.copied'), color: 'teal' });
   };
 
   const renderPath = (node: TreeNode & { kind: 'path' }, depth: number) => {
@@ -137,14 +215,32 @@ export function PathSection() {
             <Badge size="xs" variant="light" color={active ? 'teal' : 'gray'} circle>
               {index + 1}
             </Badge>
+            {subpath.cloneOf ? (
+              <Tooltip label={t('path.cloneHint')} withArrow>
+                <IconLink size={13} />
+              </Tooltip>
+            ) : null}
             <Text size="xs" fw={500} truncate>
               {subpath.closed ? t('path.closed') : t('path.open')}
             </Text>
+            {subpath.kind === 'construction' ? (
+              <Badge size="xs" variant="light" color="gray">
+                {t('path.construction')}
+              </Badge>
+            ) : null}
             <Text size="xs" c="dimmed" className="mono">
               {length.toFixed(1)} mm
             </Text>
           </Group>
-          <Menu position="bottom-end" withArrow>
+          <Group gap={4} wrap="nowrap">
+            {subpath.cloneOf ? null : (
+              <PathColorControl
+                color={subpath.color}
+                fallback="#93a4b8"
+                onChange={(color) => setPathColor(subpath.id, color)}
+              />
+            )}
+            <Menu position="bottom-end" withArrow>
             <Menu.Target>
               <ActionIcon
                 size="xs"
@@ -155,15 +251,34 @@ export function PathSection() {
               </ActionIcon>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<IconArrowBackUp size={14} />}
-                onClick={() => reverse(subpath.id)}
-              >
-                {t('path.reverse')}
-              </Menu.Item>
-              <Menu.Item onClick={() => toggleClosed(subpath.id)}>
-                {subpath.closed ? t('path.openPath') : t('path.closePath')}
-              </Menu.Item>
+              {subpath.cloneOf ? (
+                <Menu.Item disabled>{t('path.cloneReadOnly')}</Menu.Item>
+              ) : (
+                <>
+                  <Menu.Item
+                    onClick={() =>
+                      setPathKind(
+                        subpath.id,
+                        subpath.kind === 'construction' ? 'strip' : 'construction',
+                      )
+                    }
+                  >
+                    {subpath.kind === 'construction'
+                      ? t('path.makeStrip')
+                      : t('path.makeConstruction')}
+                  </Menu.Item>
+                  <Menu.Divider />
+                  <Menu.Item
+                    leftSection={<IconArrowBackUp size={14} />}
+                    onClick={() => reverse(subpath.id)}
+                  >
+                    {t('path.reverse')}
+                  </Menu.Item>
+                  <Menu.Item onClick={() => toggleClosed(subpath.id)}>
+                    {subpath.closed ? t('path.openPath') : t('path.closePath')}
+                  </Menu.Item>
+                </>
+              )}
               <Menu.Divider />
               <Menu.Item
                 color="red"
@@ -176,7 +291,8 @@ export function PathSection() {
                 {t('common.delete')}
               </Menu.Item>
             </Menu.Dropdown>
-          </Menu>
+            </Menu>
+          </Group>
         </Group>
       </Paper>
     );
@@ -282,18 +398,6 @@ export function PathSection() {
       title={t('sections.path')}
       icon={<IconRoute size={13} />}
       description={t('path.instructions')}
-      actions={
-        <Tooltip label={t('path.copySelection')} withArrow>
-          <ActionIcon
-            variant="subtle"
-            size="sm"
-            onClick={copyToOs}
-            aria-label={t('path.copySelection')}
-          >
-            <IconClipboard size={14} />
-          </ActionIcon>
-        </Tooltip>
-      }
     >
       <Group grow gap={6}>
         <Button
@@ -364,43 +468,18 @@ export function PathSection() {
             <IconStack2 size={15} />
           </ActionIcon>
         </Tooltip>
-        <Tooltip label={t('path.copy')} withArrow openDelay={300}>
+        <Tooltip label={t('path.clone')} withArrow openDelay={300}>
           <ActionIcon
             size="sm"
             variant="subtle"
             disabled={!hasSelection}
-            onClick={copySelection}
-            aria-label={t('path.copy')}
+            onClick={cloneSelection}
+            aria-label={t('path.clone')}
           >
-            <IconCopy size={15} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={t('path.paste')} withArrow openDelay={300}>
-          <ActionIcon
-            size="sm"
-            variant="subtle"
-            disabled={!clipboardSize}
-            onClick={pasteClipboard}
-            aria-label={t('path.paste')}
-          >
-            <IconClipboard size={15} />
+            <IconLink size={15} />
           </ActionIcon>
         </Tooltip>
         <Divider orientation="vertical" mx={2} />
-        <Tooltip label={t('viewport.deselect')} withArrow openDelay={300}>
-          <ActionIcon
-            size="sm"
-            variant="subtle"
-            disabled={!hasSelection}
-            onClick={() => {
-              clearSelection();
-              resetArc();
-            }}
-            aria-label={t('viewport.deselect')}
-          >
-            <IconViewfinderOff size={15} />
-          </ActionIcon>
-        </Tooltip>
         <Tooltip label={t('common.delete')} withArrow openDelay={300}>
           <ActionIcon
             size="sm"
@@ -417,6 +496,22 @@ export function PathSection() {
 
       <Text size="xs" c="dimmed">
         {t('path.moveHint')}
+      </Text>
+
+      <Group justify="space-between">
+        <Group gap={6}>
+          <IconScissors size={14} />
+          <Text size="xs">{t('path.autoSplit')}</Text>
+        </Group>
+        <Switch
+          size="xs"
+          aria-label={t('path.autoSplit')}
+          checked={doc.stripAutoSplit}
+          onChange={(event) => setAutoSplit(event.currentTarget.checked)}
+        />
+      </Group>
+      <Text size="xs" c={doc.stripAutoSplit ? 'dimmed' : 'orange.4'}>
+        {doc.stripAutoSplit ? t('path.autoSplitOn') : t('path.autoSplitOff')}
       </Text>
 
       <Stack gap={6}>

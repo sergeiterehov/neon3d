@@ -19,7 +19,6 @@ export function CameraRig() {
   const view = useUIStore((state) => state.view);
   const viewRequest = useUIStore((state) => state.viewRequest);
   const mode = useUIStore((state) => state.mode);
-  const tool = useUIStore((state) => state.tool);
   const setZoom = useUIStore((state) => state.setZoom);
   const work = useProjectStore((state) => state.doc.workArea);
 
@@ -130,7 +129,7 @@ export function CameraRig() {
       enableRotate={mode !== '2d'}
       screenSpacePanning
       mouseButtons={{
-        LEFT: (tool === 'pan' ? THREE.MOUSE.PAN : -1) as unknown as THREE.MOUSE,
+        LEFT: -1 as unknown as THREE.MOUSE,
         MIDDLE: THREE.MOUSE.PAN,
         RIGHT: (mode === '2d' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE) as THREE.MOUSE,
       }}
