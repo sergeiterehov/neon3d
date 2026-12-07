@@ -78,6 +78,7 @@ export function createDefaultProject(): ProjectDoc {
     cut: {
       enabled: false,
       printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
+      minPiece: 6,
       auto: false,
       cuts: [],
       joint: {
@@ -326,6 +327,7 @@ function normalizeCut(input: unknown, fallback: CutSettings): CutSettings {
       margin: number(printer.margin, 0, 50, fallback.printer.margin),
     },
     auto: !!source.auto,
+    minPiece: number(source.minPiece, 0, 30, fallback.minPiece),
     cuts,
     joint: jointDefaults,
     seam: normalizeSeam(source.seam, fallback.seam),

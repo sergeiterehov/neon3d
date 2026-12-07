@@ -1,8 +1,9 @@
-import { Checkbox, Group } from '@mantine/core';
+import { Checkbox, Group, Text } from '@mantine/core';
 import { IconPrinter } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
+import { Hint } from '../Hint';
 import { CutInspector } from '../inspector/CutInspector';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
@@ -12,6 +13,7 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant }) {
   const doc = useProjectStore((state) => state.doc);
   const setCutEnabled = useProjectStore((state) => state.setCutEnabled);
   const setCutPrinter = useProjectStore((state) => state.setCutPrinter);
+  const setCutMinPiece = useProjectStore((state) => state.setCutMinPiece);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
 
   return (
@@ -72,6 +74,21 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant }) {
             onChange={(value) => setCutPrinter({ margin: value })}
           />
         </Group>
+        <NumberField
+          label={
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs">{t('cut.minPiece')}</Text>
+              <Hint text={t('cut.minPieceHint')} />
+            </Group>
+          }
+          value={doc.cut.minPiece}
+          min={0}
+          max={30}
+          step={1}
+          precision={0}
+          suffix=" mm"
+          onChange={setCutMinPiece}
+        />
       </SectionCard>
       {selectedCutId ? (
         <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>

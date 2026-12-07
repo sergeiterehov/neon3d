@@ -275,8 +275,9 @@ export function LeftPanel() {
               ) : (
                 <IconVectorSpline size={14} />
               );
+            const inactive = !!cut && (plan?.cut?.inactiveCuts ?? []).includes(cut.id);
             const warning =
-              cut && doc.cut.enabled && cut.joint.kind !== 'frame-bridge'
+              cut && doc.cut.enabled && !inactive && cut.joint.kind !== 'frame-bridge'
                 ? !(plan?.cut?.joints ?? []).some((joint) => joint.cutId === cut.id)
                 : false;
             return (

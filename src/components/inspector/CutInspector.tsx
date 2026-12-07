@@ -52,6 +52,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
     (item) => item.cutId === cut?.id && item.seam === jointIndex,
   );
   const seam = cut?.seams?.[jointIndex] ?? cut?.seam;
+  const inactive = !!cut && (plan?.inactiveCuts ?? []).includes(cut.id);
   const seamOverridden = (cut?.seams?.length ?? 0) > 0;
 
   if (!cut) {
@@ -111,6 +112,11 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
       }
     >
       <Stack gap="xs">
+        {inactive ? (
+          <Text size="xs" c="dimmed">
+            {t('cut.mergedAway')}
+          </Text>
+        ) : null}
         {seamCount > 1 ? (
           <div>
             <Group gap={4} wrap="nowrap" mb={4}>
@@ -158,7 +164,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
           comboboxProps={{ withinPortal: true }}
         />
 
-        {doc.cut.enabled && joint.kind !== 'frame-bridge' && !placement ? (
+        {doc.cut.enabled && !inactive && joint.kind !== 'frame-bridge' && !placement ? (
           <Alert color="orange" icon={<IconAlertTriangle size={15} />} p={6}>
             <Text size="xs">{t('cut.noRoom')}</Text>
           </Alert>

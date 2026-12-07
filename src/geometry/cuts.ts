@@ -12,6 +12,8 @@ import {
   differenceFaces,
   insetFaces,
   intersectFaces,
+  orientRings,
+  unionRings,
   type FacePoly,
 } from './clipper';
 import type { BuildRequest } from './types';
@@ -76,6 +78,8 @@ export interface CutPlan {
   frameCuts: FrameCutSegment[];
   /** True when at least one cut keeps a frame segment as the fastener. */
   frameBridge: boolean;
+  /** Cuts whose seams were all merged away: they separate no pieces. */
+  inactiveCuts: string[];
   warnings: string[];
 }
 
@@ -177,6 +181,143 @@ export function buildCutCells(bounds: Bounds, cuts: { a: Vec2; b: Vec2 }[]): Vec
     cells = next;
   }
   return cells.filter((cell) => cell.length >= 3 && Math.abs(signedArea(cell)) > 1);
+}
+
+function cellArea(polygon: Vec2[]): number {
+  return Math.abs(signedArea(polygon));
+}
+
+/** Material of one cell: the cell clipped to the base. */
+function cellMaterial(polygon: Vec2[], baseFaces: FacePoly[]): FacePoly[] {
+  return intersectFaces([{ outer: polygon, holes: [] }], baseFaces);
+}
+
+/** A piece nobody can print: its material is thinner than `minWidth` everywhere. */
+function isSliver(material: FacePoly[], minWidth: number): boolean {
+  if (material.length === 0) return false;
+  if (areaOfFaces(material) < 1) return false;
+  return areaOfFaces(insetFaces(material, minWidth / 2)) < 1;
+}
+
+/** Cells that share an edge with the polygon (probed just across each edge). */
+function adjacentCells(polygon: Vec2[], cells: Vec2[][]): number[] {
+  const found = new Set<number>();
+  for (let i = 0; i < polygon.length; i += 1) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 1e-6) continue;
+    const nx = dy / length;
+    const ny = -dx / length;
+    const probes = [0.25, 0.5, 0.75].flatMap((t) => {
+      const x = a.x + dx * t;
+      const y = a.y + dy * t;
+      return [
+        { x: x + nx * 0.4, y: y + ny * 0.4 },
+        { x: x - nx * 0.4, y: y - ny * 0.4 },
+      ];
+    });
+    for (let j = 0; j < cells.length; j += 1) {
+      if (found.has(j)) continue;
+      if (probes.some((probe) => pointInPolygon(probe, cells[j]))) found.add(j);
+    }
+  }
+  return [...found];
+}
+
+/**
+ * Merge pieces too small to print into their smallest neighbour, so a cut that
+ * grazes the plate does not leave a sliver behind.
+ */
+function mergeSliverCells(
+  cells: Vec2[][],
+  baseFaces: FacePoly[],
+  minWidth: number,
+): Vec2[][] {
+  if (minWidth <= 0 || cells.length < 2) return cells;
+  let result = cells.map((polygon) => [...polygon]);
+  // Every pass merges one sliver, so the cell count strictly drops.
+  for (let guard = 0; guard < 64 && result.length > 1; guard += 1) {
+    const material = result.map((polygon) => cellMaterial(polygon, baseFaces));
+    const sliver = material.map((faces) => isSliver(faces, minWidth));
+    let victim = -1;
+    let victimArea = Number.POSITIVE_INFINITY;
+    let target = -1;
+    for (let index = 0; index < result.length; index += 1) {
+      if (!sliver[index]) continue;
+      const area = areaOfFaces(material[index]);
+      if (area >= victimArea) continue;
+      const neighbours = adjacentCells(result[index], result).filter(
+        (other) => other !== index && material[other].length > 0,
+      );
+      if (neighbours.length === 0) continue;
+      // Merge into a piece that is not a sliver itself: two slivers would just
+      // form another thin strip along the same cut.
+      const solid = neighbours.filter((other) => !sliver[other]);
+      const pool = solid.length > 0 ? solid : neighbours;
+      let best = pool[0];
+      for (const other of pool) {
+        if (areaOfFaces(material[other]) < areaOfFaces(material[best])) best = other;
+      }
+      victim = index;
+      victimArea = area;
+      target = best;
+    }
+    if (victim < 0 || target < 0) break;
+    const merged = unionRings(orientRings([result[victim], result[target]]));
+    if (merged.length === 0) break;
+    const outer = merged.reduce((largest, face) =>
+      cellArea(face.outer) > cellArea(largest.outer) ? face : largest,
+    ).outer;
+    result = result
+      .map((polygon, index) => (index === target ? outer : polygon))
+      .filter((_, index) => index !== victim);
+  }
+  return result;
+}
+
+/** True when the two sides of a cut at `center` belong to different pieces. */
+function separatesCells(
+  center: Vec2,
+  angle: number,
+  cells: CutCellPlan[],
+): boolean {
+  const nx = -Math.sin(angle);
+  const ny = Math.cos(angle);
+  const cellAt = (point: Vec2) =>
+    cells.findIndex((cell) => pointInPolygon(point, cell.polygon));
+  const before = cellAt({ x: center.x + nx * 2.5, y: center.y + ny * 2.5 });
+  const after = cellAt({ x: center.x - nx * 2.5, y: center.y - ny * 2.5 });
+  return before >= 0 && after >= 0 && before !== after;
+}
+
+/** True when a point lies on the cut line. */
+function onLine(point: Vec2, a: Vec2, b: Vec2): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-9) return false;
+  return Math.abs((point.x - a.x) * dy - (point.y - a.y) * dx) / length < 0.05;
+}
+
+/** Cuts that still form an edge between two cells. */
+function inactiveCuts(
+  cuts: { id: string; a: Vec2; b: Vec2 }[],
+  cells: CutCellPlan[],
+): string[] {
+  return cuts
+    .filter((cut) => {
+      const onEdge = cells.some((cell) =>
+        cell.polygon.some((point, index) => {
+          const next = cell.polygon[(index + 1) % cell.polygon.length];
+          return onLine(point, cut.a, cut.b) && onLine(next, cut.a, cut.b);
+        }),
+      );
+      return !onEdge;
+    })
+    .map((cut) => cut.id);
 }
 
 export function cellCentroid(polygon: Vec2[]): Vec2 {
@@ -870,7 +1011,7 @@ export function createCutPlan(
   const bounds = boundsOfFaces(baseFaces, 10);
   if (!bounds) return null;
   const cells = buildCutCells(bounds, doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })));
-  const labeled = labelCells(cells);
+  const labeled = labelCells(mergeSliverCells(cells, baseFaces, doc.cut.minPiece));
   const channelFaces = request.channelFaces ?? buildChannelFaces(request.paths, channelWidthFor(request.base, request.tape));
   const joints: JointPlacement[] = [];
   const dovetails: DovetailPlacement[] = [];
@@ -892,8 +1033,11 @@ export function createCutPlan(
         bounds,
         seamCount > 1 ? index : undefined,
       );
-      if (placement) joints.push(placement);
-      else warnings.push(`No room for the joint on cut ${cut.id} (seam ${index + 1})`);
+      if (placement && separatesCells(placement.center, placement.angle, labeled)) {
+        joints.push(placement);
+      } else if (!placement) {
+        warnings.push(`No room for the joint on cut ${cut.id} (seam ${index + 1})`);
+      }
     }
   }
   for (const cut of doc.cut.cuts) {
@@ -915,8 +1059,12 @@ export function createCutPlan(
         bounds,
         seamCount > 1 ? index : undefined,
       );
-      if (placement) dovetails.push(placement);
-      else warnings.push(`No room for the dovetail on cut ${cut.id} (seam ${index + 1})`);
+      const angle = Math.atan2(cut.b.y - cut.a.y, cut.b.x - cut.a.x);
+      if (placement && separatesCells(placement.center, angle, labeled)) {
+        dovetails.push(placement);
+      } else if (!placement) {
+        warnings.push(`No room for the dovetail on cut ${cut.id} (seam ${index + 1})`);
+      }
     }
   }
   // A bridge is a property of the frame around the whole cut: when any seam of a
@@ -934,7 +1082,16 @@ export function createCutPlan(
         labeled,
       )
     : [];
-  return { bounds, cells: labeled, joints, dovetails, frameCuts, frameBridge, warnings };
+  return {
+    bounds,
+    cells: labeled,
+    joints,
+    dovetails,
+    frameCuts,
+    frameBridge,
+    inactiveCuts: inactiveCuts(doc.cut.cuts, labeled),
+    warnings,
+  };
 }
 
 /** Build the 2D faces used by the cut planner for the current document. */

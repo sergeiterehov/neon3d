@@ -177,6 +177,10 @@ model.
   the same planes, or — in frame-segment mode — as separate arcs around the seams. In 2D you see
   the cells, cut lines (frame cuts included), keys and fastening markers; in 3D the pieces with
   explode.
+- **No slivers:** a piece whose material is thinner than “Smallest piece” (6 mm by default) is merged
+  into its smallest solid neighbour, so a cut that grazes the plate cannot leave an unprintable
+  strip. A cut whose seams were all merged away separates nothing: it keeps its line in the viewport
+  but gets no fastening and no warning marker.
 - **Bed fit:** every piece is measured against the usable bed (bed X/Y minus the margin, full Z).
   A piece that is too big glows red in 3D and its row in the “Parts” tree gets a red icon and a
   red `+<mm>` overshoot; the parts row shows the number of such pieces as `!N`.

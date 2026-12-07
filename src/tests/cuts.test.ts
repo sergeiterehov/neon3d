@@ -452,6 +452,69 @@ describe('dovetail seam', () => {
   });
 });
 
+describe('sliver pieces', () => {
+  const plate: FacePoly[] = [
+    {
+      outer: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 60 },
+        { x: 0, y: 60 },
+      ],
+      holes: [],
+    },
+  ];
+  const widePlate: FacePoly[] = [
+    {
+      outer: [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 60 },
+        { x: 0, y: 60 },
+      ],
+      holes: [],
+    },
+  ];
+  const makeDoc = (minPiece: number, lines: { a: Vec2; b: Vec2 }[]): ProjectDoc => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = false;
+    doc.cut.enabled = true;
+    doc.cut.minPiece = minPiece;
+    doc.cut.cuts = lines.map((line, index) => ({
+      id: `cut-${index + 1}`,
+      a: line.a,
+      b: line.b,
+      joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
+      seam: { ...doc.cut.seam },
+    }));
+    return doc;
+  };
+  const horizontal = (y: number) => ({ a: { x: -400, y }, b: { x: 400, y } });
+  const vertical = (x: number) => ({ a: { x, y: -400 }, b: { x, y: 400 } });
+  const build = (doc: ProjectDoc, faces = plate) =>
+    createCutPlan(doc, createBuildRequest(doc), faces, []);
+
+  it('merges a 2 mm sliver into its neighbour', () => {
+    expect(build(makeDoc(6, [horizontal(58)]))?.cells).toHaveLength(1);
+    expect(build(makeDoc(0, [horizontal(58)]))?.cells).toHaveLength(2);
+  });
+
+  it('keeps pieces that are wide enough', () => {
+    const result = build(makeDoc(6, [horizontal(30)]));
+    expect(result?.cells).toHaveLength(2);
+    expect(result?.joints).toHaveLength(1);
+  });
+
+  it('drops the fastening of a seam the merge removed', () => {
+    const result = build(makeDoc(6, [vertical(100), vertical(104)]), widePlate);
+    expect(result?.cells).toHaveLength(2);
+    // The 4 mm strip is merged with the right piece, so only the outer cut
+    // still separates two pieces and keeps its plate.
+    expect(result?.joints).toHaveLength(1);
+    expect(result?.inactiveCuts).toEqual(['cut-2']);
+  });
+});
+
 describe('frame bridge joint', () => {
   const makeDoc = (): ProjectDoc => {
     const doc = createDefaultProject();

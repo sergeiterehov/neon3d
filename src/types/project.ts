@@ -215,6 +215,8 @@ export interface CutLine {
 export interface CutSettings {
   enabled: boolean;
   printer: { bedX: number; bedY: number; bedZ: number; margin: number };
+  /** Pieces narrower than this (mm) are merged into the smallest neighbour. */
+  minPiece: number;
   auto: boolean;
   cuts: CutLine[];
   /** Defaults copied into each new cut. */

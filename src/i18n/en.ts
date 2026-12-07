@@ -146,6 +146,9 @@ export const en = {
     bedY: 'Bed Y',
     bedZ: 'Bed Z',
     margin: 'Margin',
+    minPiece: 'Smallest piece',
+    minPieceHint:
+      'Pieces thinner than this are merged into their smallest neighbour, so no unprintable sliver is left.',
     auto: 'Split to fit the printer',
     autoDone: 'Added cuts: {{count}}',
     autoHint: 'Minimum number of straight cuts so every piece fits the bed.',
@@ -172,6 +175,8 @@ export const en = {
     screwTooDeep: 'The screw or pilot is too deep for this base thickness — less than 1 mm remains to the front.',
     screwPilotDepth: 'Pilot depth',
     noRoom: 'Not enough solid material for the joint. Move the cut or change the joint type.',
+    mergedAway:
+      'The seams of this cut were merged into neighbouring pieces: it separates nothing and gets no fastening.',
     frameBridge: 'Frame segment',
     bridgeLength: 'Segment length',
     bridgeHint:
