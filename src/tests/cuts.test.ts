@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultProject } from '../lib/defaults';
 import { createBuildRequest } from '../geometry/request';
-import { fitDovetail } from '../geometry/cuts';
+import { clampIntoSeam, fitDovetail, seamFraction } from '../geometry/cuts';
 import {
   autoCutLines,
   boundsOfFaces,
@@ -634,6 +634,28 @@ describe('seam list and seam-relative dovetails', () => {
     expect(fit.width).toBeLessThanOrEqual(12);
     doc.cut.cuts[0].seam = { ...doc.cut.cuts[0].seam, ...fit };
     expect(createCutPlan(doc, request, narrow, [])?.dovetails).toHaveLength(1);
+  });
+});
+
+describe('seam handle mapping', () => {
+  // Seams are measured in fractions of the drawn cut, so a seam can sit outside 0..1
+  // when the cut is extended past the drawn segment.
+  const range: [number, number] = [-1.36, -1.11];
+
+  it('maps a pointer fraction inside the seam to 0..1', () => {
+    expect(seamFraction(range, -1.36)).toBeCloseTo(0, 6);
+    expect(seamFraction(range, -1.235)).toBeCloseTo(0.5, 6);
+    expect(seamFraction(range, -1.11)).toBeCloseTo(1, 6);
+  });
+
+  it('keeps the handle inside a seam that lies outside the drawn cut', () => {
+    expect(clampIntoSeam(range, -1.235)).toBeCloseTo(-1.235, 6);
+    // A pointer anywhere on the drawn cut (0..1) used to clamp to position 1.
+    for (const t of [0, 0.5, 0.98]) {
+      expect(clampIntoSeam(range, t)).toBeLessThan(-1.11);
+      expect(clampIntoSeam(range, t)).toBeGreaterThan(-1.36);
+    }
+    expect(seamFraction(range, clampIntoSeam(range, 0.5))).toBeLessThan(1);
   });
 });
 

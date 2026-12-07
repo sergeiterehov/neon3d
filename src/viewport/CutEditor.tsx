@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import type { CutCellPlan, JointPlacement } from '../geometry/cuts';
+import { clampIntoSeam, seamFraction, type CutCellPlan, type JointPlacement } from '../geometry/cuts';
 import { shapesGeometry } from './faceGeometry';
 import { pointerToWorld } from './helpers';
 import type { Vec2 } from '../types/project';
@@ -113,15 +113,12 @@ function JointHandle({ cut, center, z, color, range = [0, 1], onCommit }: JointH
     const lengthSq = dx * dx + dy * dy;
     if (lengthSq < 1e-6) return null;
     const t = ((world.x - cut.a.x) * dx + (world.y - cut.a.y) * dy) / lengthSq;
-    return Math.max(0.02, Math.min(0.98, t));
+    if (!range) return Math.max(0.02, Math.min(0.98, t));
+    return clampIntoSeam(range, t);
   };
 
   /** Pointer position as a 0..1 value inside `range`. */
-  const valueAt = (t: number): number => {
-    const span = range[1] - range[0];
-    if (span < 1e-6) return 0.5;
-    return Math.max(0, Math.min(1, (t - range[0]) / span));
-  };
+  const valueAt = (t: number): number => seamFraction(range, t);
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0) return;
@@ -370,14 +367,18 @@ export function CutEditor() {
                     (plate.center.y - selected.a.y) * (selected.b.y - selected.a.y)) /
                   Math.max(1e-6, length * length)
                 : 0.5;
-              // Where to draw the point: the placed tab, the placed plate or the
-              // spot the seam settings ask for.
-              const within = tab
-                ? tab.position
+              const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+              // Where the seam settings ask the fastening to be.
+              const requested = at(seam.start + span * clamp01(settings.position));
+              // Where it actually ended up: the placed tab, the placed plate or the
+              // requested spot when nothing could be placed.
+              const placed = tab
+                ? at(seam.start + span * clamp01(tab.position))
                 : plate && span > 1e-6
-                  ? (plateFraction - seam.start) / span
-                  : settings.position;
-              const point = at(seam.start + span * Math.min(1, Math.max(0, within)));
+                  ? at(seam.start + span * clamp01((plateFraction - seam.start) / span))
+                  : requested;
+              const point = placed;
+              const shifted = Math.hypot(placed.x - requested.x, placed.y - requested.y) > 0.3;
               const color = tab ? '#7bd88f' : plate ? '#2ee6c5' : '#f0a13a';
               return (
                 <group key={`seam-${selected.id}-${seam.index}`}>
@@ -411,11 +412,35 @@ export function CutEditor() {
                       }
                     />
                   ) : null}
+                  {active && shifted ? (
+                    <>
+                      <Line
+                        points={[
+                          [requested.x, requested.y, z + 0.22],
+                          [placed.x, placed.y, z + 0.22],
+                        ]}
+                        color="#f0a13a"
+                        lineWidth={1.2}
+                        dashed
+                        dashSize={1.5}
+                        gapSize={1.2}
+                        depthTest={false}
+                        renderOrder={28}
+                      />
+                      <Line
+                        points={circlePoints(placed.x, placed.y, 3.4, z + 0.24)}
+                        color={color}
+                        lineWidth={2}
+                        depthTest={false}
+                        renderOrder={28}
+                      />
+                    </>
+                  ) : null}
                   {active ? (
                     <JointHandle
                       key={`handle-tab-${selected.id}-${seam.index}`}
                       cut={selected}
-                      center={point}
+                      center={requested}
                       z={z + 0.3}
                       color={color}
                       range={[seam.start, seam.end]}

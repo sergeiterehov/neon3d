@@ -826,6 +826,22 @@ function fractionOf(cut: { a: Vec2 }, runs: CutRuns, point: Vec2): number {
   return ((point.x - cut.a.x) * runs.ux + (point.y - cut.a.y) * runs.uy) / runs.length;
 }
 
+/** Keep a pointer fraction of the cut inside the seam (seams may lie outside 0..1). */
+export function clampIntoSeam(range: [number, number], t: number): number {
+  const lo = Math.min(range[0], range[1]);
+  const hi = Math.max(range[0], range[1]);
+  const span = hi - lo;
+  const inset = Math.min(span / 2, Math.max(span * 0.02, 1e-4));
+  return Math.max(lo + inset, Math.min(hi - inset, t));
+}
+
+/** Pointer fraction of the cut as a 0..1 value inside the seam. */
+export function seamFraction(range: [number, number], t: number): number {
+  const span = range[1] - range[0];
+  if (Math.abs(span) < 1e-6) return 0.5;
+  return Math.max(0, Math.min(1, (t - range[0]) / span));
+}
+
 function tabFits(
   polygon: Vec2[],
   seam: CutSeamSettings,
