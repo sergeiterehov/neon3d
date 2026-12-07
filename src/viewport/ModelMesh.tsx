@@ -12,6 +12,9 @@ interface ModelMeshProps {
   showEdges: boolean;
   opacity?: number;
   highlight?: boolean;
+  /** Replace the selection tint (e.g. red for a piece that does not fit). */
+  highlightColor?: string;
+  highlightIntensity?: number;
 }
 
 export function ModelMesh({
@@ -23,6 +26,8 @@ export function ModelMesh({
   showEdges,
   opacity = 1,
   highlight = false,
+  highlightColor = '#2ee6c5',
+  highlightIntensity = 0.35,
 }: ModelMeshProps) {
   const geometry = useMemo(() => {
     if (!data) return null;
@@ -62,8 +67,8 @@ export function ModelMesh({
       <mesh geometry={geometry} renderOrder={ghost ? 4 : 2}>
         <meshStandardMaterial
           color={color}
-          emissive={highlight ? '#2ee6c5' : '#000000'}
-          emissiveIntensity={highlight ? 0.35 : 0}
+          emissive={highlight ? highlightColor : '#000000'}
+          emissiveIntensity={highlight ? highlightIntensity : 0}
           metalness={0.12}
           roughness={0.62}
           side={THREE.DoubleSide}
@@ -78,9 +83,9 @@ export function ModelMesh({
       {showEdges && edges ? (
         <lineSegments geometry={edges} renderOrder={ghost ? 5 : 3}>
           <lineBasicMaterial
-            color={edgeColor}
+            color={highlight ? highlightColor : edgeColor}
             transparent
-            opacity={(ghost ? 0.8 : 0.45) * opacity}
+            opacity={(highlight ? 0.9 : ghost ? 0.8 : 0.45) * opacity}
             depthTest={!ghost}
           />
         </lineSegments>

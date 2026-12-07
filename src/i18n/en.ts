@@ -195,6 +195,8 @@ export const en = {
     seamShifted: 'The lock does not fit at the requested spot — shifted to {{value}}%.',
     seamNoRoom: 'The lock does not fit on this seam — move it or make it smaller.',
     pieces: 'Pieces',
+    pieceExcess: 'Does not fit the bed: {{value}} mm too big',
+    piecesTooLarge: 'Parts larger than the bed: {{count}}',
     fit: 'Fits',
     over: 'Too large',
     delete: 'Delete cut',

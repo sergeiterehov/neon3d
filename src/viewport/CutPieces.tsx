@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import type { JointPartPayload, PiecePayload } from '../geometry/types';
+import { pieceBedFit } from '../geometry/pieces';
 import { useUIStore } from '../store/uiStore';
+import { useProjectStore } from '../store/projectStore';
 import { ModelMesh } from './ModelMesh';
 
 interface CutPiecesProps {
@@ -34,6 +36,7 @@ export function CutPieces({
 }: CutPiecesProps) {
   const explode = useUIStore((state) => state.explode);
   const selectedPiece = useUIStore((state) => state.selectedPiece);
+  const printer = useProjectStore((state) => state.doc.cut.printer);
 
   const centers = useMemo(() => {
     let minX = Number.POSITIVE_INFINITY;
@@ -68,7 +71,11 @@ export function CutPieces({
     <>
       {pieces.map((piece, index) => {
         const offset = centers[index] ?? { x: 0, y: 0 };
-        const highlight = piece.id === selectedPiece;
+        const selected = piece.id === selectedPiece;
+        const oversized = !pieceBedFit(piece, printer).fits;
+        const highlight = selected || oversized;
+        const highlightColor = selected ? '#2ee6c5' : '#ff4d4d';
+        const highlightIntensity = selected ? 0.35 : 0.6;
         return (
           <group key={piece.id} position={[offset.x, offset.y, 0]}>
             {showBase ? (
@@ -80,6 +87,8 @@ export function CutPieces({
                 showEdges={showEdges}
                 opacity={opacity}
                 highlight={highlight}
+                highlightColor={highlightColor}
+                highlightIntensity={highlightIntensity}
               />
             ) : null}
             {showFrame ? (
@@ -91,6 +100,8 @@ export function CutPieces({
                 showEdges={showEdges}
                 opacity={opacity}
                 highlight={highlight}
+                highlightColor={highlightColor}
+                highlightIntensity={highlightIntensity}
               />
             ) : null}
           </group>

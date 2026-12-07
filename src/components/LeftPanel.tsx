@@ -3,6 +3,7 @@ import {
   Menu,
   ScrollArea,
   Text,
+  Tooltip,
   Tree,
   getTreeExpandedState,
   useTree,
@@ -35,6 +36,7 @@ import {
   ROOT_RULERS,
 } from './ObjectMenuItems';
 import { rulerLength } from '../lib/ruler';
+import { countOversizedPieces, pieceBedFit } from '../geometry/pieces';
 
 const HOLE_COLOR = '#ff8b7a';
 const CUT_COLOR = '#ff4d4d';
@@ -47,6 +49,8 @@ export function LeftPanel() {
   const doc = useProjectStore((state) => state.doc);
   const plan = usePlanStore((state) => state.plan);
   const pieces = useModelStore((state) => state.pieces);
+  const printer = useProjectStore((state) => state.doc.cut.printer);
+  const oversizedCount = countOversizedPieces(pieces, printer);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
@@ -223,10 +227,17 @@ export function LeftPanel() {
             const ruler = value.startsWith('ruler:')
               ? doc.rulers.find((item) => item.id === value.slice(6))
               : undefined;
+            const piece = value.startsWith('piece:')
+              ? pieces?.find((item) => item.id === value.slice(6))
+              : undefined;
+            const fit = piece ? pieceBedFit(piece, doc.cut.printer) : null;
+            const oversized = !!fit && !fit.fits;
             const index = subpath
               ? doc.subpaths.findIndex((item) => item.id === subpath.id)
               : -1;
-            const tint = subpath
+            const tint = value.startsWith('piece:') && oversized
+              ? '#ff4d4d'
+              : subpath
               ? subpath.cloneOf
                 ? (inheritedPathColor(doc, subpath) ?? effectivePathColor(doc, subpath, index))
                 : effectivePathColor(doc, subpath, index)
@@ -307,10 +318,29 @@ export function LeftPanel() {
                       {rulerLength(ruler).toFixed(1)}
                     </Text>
                   ) : null}
+                  {oversized && fit ? (
+                    <Tooltip label={t('cut.pieceExcess', { value: fit.excess.toFixed(1) })} withArrow>
+                      <Text size="xs" c="red" className="mono">
+                        +{fit.excess.toFixed(1)}
+                      </Text>
+                    </Tooltip>
+                  ) : null}
                   {value === ROOT_PARTS ? (
-                    <Text size="xs" c="dimmed" className="mono">
-                      {pieces ? pieces.length : '—'}
-                    </Text>
+                    <>
+                      <Text size="xs" c="dimmed" className="mono">
+                        {pieces ? pieces.length : '—'}
+                      </Text>
+                      {oversizedCount > 0 ? (
+                        <Tooltip
+                          label={t('cut.piecesTooLarge', { count: oversizedCount })}
+                          withArrow
+                        >
+                          <Text size="xs" c="red" fw={700} className="mono">
+                            !{oversizedCount}
+                          </Text>
+                        </Tooltip>
+                      ) : null}
+                    </>
                   ) : null}
                 </div>
                 <Menu

@@ -67,7 +67,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   (base outline, frame groove, channel, holes, frame) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
   for a 240×240 mm bed (configurable) plus manual lines; back plates glued or screwed (M3×8),
-  bed/hole/collision checks, exploded 3D view and a per-piece ZIP export.
+  bed/hole/collision checks, exploded 3D view and a per-piece ZIP export. Pieces that do not fit
+  the usable bed are flagged in red in 3D and in the tree, with the overshoot in millimetres.
 - **Cut pitch:** length, section count, Δ remainder, cut marks, a flattened “strip unwrap”,
   snapping while dragging and one-click fitting.
 - **Wire holes:** start/end for open strips, the seam for closed ones, per-path modes.
@@ -176,6 +177,9 @@ model.
   the same planes, or — in frame-segment mode — as separate arcs around the seams. In 2D you see
   the cells, cut lines (frame cuts included), keys and fastening markers; in 3D the pieces with
   explode.
+- **Bed fit:** every piece is measured against the usable bed (bed X/Y minus the margin, full Z).
+  A piece that is too big glows red in 3D and its row in the “Parts” tree gets a red icon and a
+  red `+<mm>` overshoot; the parts row shows the number of such pieces as `!N`.
 - **Default fastening — back plate:** a printed plate of at least 16×10×3 mm (64×24 by default)
   sits on the back side, inside the frame cavity. Its position along the cut is set by the
   “Plate position” slider (the “Auto” button restores automatic search). The “glue” variant uses
