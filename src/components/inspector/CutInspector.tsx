@@ -48,7 +48,8 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
     : cut && planPayload?.baseFaces?.length
       ? Math.max(1, (() => {
           const bounds = boundsOfFaces(planPayload.baseFaces, 10);
-          return bounds ? seamsOf(cut, planPayload.baseFaces, bounds) : 1;
+          const others = doc.cut.cuts.filter((item) => item.id !== cut.id);
+          return bounds ? seamsOf(cut, others, planPayload.baseFaces, bounds) : 1;
         })())
       : 1;
   const jointIndex = Math.min(selectedJoint, Math.max(0, seamTotal - 1));
@@ -403,6 +404,7 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
                 if (!planPayload || !plan) return;
                 const fit = fitDovetail({
                   cut,
+                  others: doc.cut.cuts.filter((item) => item.id !== cut.id),
                   seam: jointIndex,
                   baseFaces: planPayload.baseFaces,
                   channelFaces: planPayload.channelFaces,

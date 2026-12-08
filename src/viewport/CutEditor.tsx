@@ -246,12 +246,15 @@ export function CutEditor() {
       ))}
       {doc.cut.cuts.map((cut) => {
         const selected = cut.id === selectedCutId;
+        const extent = plan.extents.find((item) => item.cutId === cut.id) ?? cut;
+        const start = extent.a;
+        const end = extent.b;
         return (
           <group key={cut.id}>
             <Line
               points={[
-                [cut.a.x, cut.a.y, z],
-                [cut.b.x, cut.b.y, z],
+                [start.x, start.y, z],
+                [end.x, end.y, z],
               ]}
               color={selected ? '#2ee6c5' : '#ff4d4d'}
               lineWidth={selected ? 2.6 : 1.5}
@@ -262,7 +265,7 @@ export function CutEditor() {
               renderOrder={25}
             />
             {selected
-              ? [cut.a, cut.b].map((point, index) => (
+              ? [start, end].map((point, index) => (
                   <Line
                     key={`${cut.id}-end-${index}`}
                     points={circlePoints(point.x, point.y, 3.4, z + 0.03)}

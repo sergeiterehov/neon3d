@@ -10,6 +10,7 @@ import {
   splitPolygon,
   trimCutToNetwork,
   createCutPlan,
+  cutExtent,
   dovetailPolygon,
   type Bounds,
 } from '../geometry/cuts';
@@ -621,6 +622,7 @@ describe('seam list and seam-relative dovetails', () => {
     expect(tight?.dovetails[0].settings.depth).toBeLessThan(8);
     const fit = fitDovetail({
       cut: doc.cut.cuts[0],
+      others: doc.cut.cuts.filter((_, index) => index !== 0),
       seam: 0,
       baseFaces: narrow,
       channelFaces: [],
@@ -656,6 +658,89 @@ describe('seam handle mapping', () => {
       expect(clampIntoSeam(range, t)).toBeGreaterThan(-1.36);
     }
     expect(seamFraction(range, clampIntoSeam(range, 0.5))).toBeLessThan(1);
+  });
+});
+
+describe('cut extents', () => {
+  const plate: FacePoly[] = [
+    {
+      outer: [
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        { x: 300, y: 100 },
+        { x: 0, y: 100 },
+      ],
+      holes: [],
+    },
+  ];
+  const makeDoc = (lines: { a: Vec2; b: Vec2 }[]): ProjectDoc => {
+    const doc = createDefaultProject();
+    doc.frame.enabled = false;
+    doc.cut.enabled = true;
+    doc.cut.cuts = lines.map((line, index) => ({
+      id: `cut-${index + 1}`,
+      a: line.a,
+      b: line.b,
+      joint: { ...doc.cut.joint },
+      seam: { ...doc.cut.seam },
+    }));
+    return doc;
+  };
+  const vertical = { a: { x: 150, y: -10 }, b: { x: 150, y: 110 } };
+  const fromVertical = { a: { x: 150, y: 50 }, b: { x: 310, y: 50 } };
+  const across = { a: { x: -10, y: 50 }, b: { x: 310, y: 50 } };
+  const build = (doc: ProjectDoc) => createCutPlan(doc, createBuildRequest(doc), plate, []);
+  const seamsOfCut = (plan: ReturnType<typeof build>, id: string) =>
+    plan?.seams.filter((seam) => seam.cutId === id) ?? [];
+
+  it('stops a cut where another cut is met instead of running on', () => {
+    const bounds = boundsOfFaces(plate, 10)!;
+    const extent = cutExtent(fromVertical, [vertical], bounds);
+    expect(extent.a.x).toBeCloseTo(150, 3);
+    expect(extent.b.x).toBeCloseTo(310, 3);
+    // Going the other way the cut keeps running: nothing stops it there.
+    const backwards = cutExtent({ a: { x: 310, y: 50 }, b: { x: 150, y: 50 } }, [vertical], bounds);
+    expect(backwards.a.x).toBeCloseTo(310, 3);
+    expect(backwards.b.x).toBeCloseTo(150, 3);
+  });
+
+  it('does not split the pieces behind the end of a cut', () => {
+    const plan = build(makeDoc([vertical, fromVertical]));
+    // Left of the vertical cut stays one piece, right of it is split in two.
+    expect(plan?.cells).toHaveLength(3);
+    expect(plan?.cells.some((cell) => cell.polygon.every((point) => point.x <= 150.001))).toBe(true);
+  });
+
+  it('gives a cut as many seams as it has joints', () => {
+    const plan = build(makeDoc([vertical, fromVertical]));
+    expect(seamsOfCut(plan, 'cut-2')).toHaveLength(1);
+    // The vertical cut is crossed in its middle, so it has a seam on either side.
+    expect(seamsOfCut(plan, 'cut-1')).toHaveLength(2);
+  });
+
+  it('splits a seam where another cut crosses it', () => {
+    const plan = build(makeDoc([vertical, across]));
+    const doc = makeDoc([vertical, across]);
+    const cut = doc.cut.cuts[1];
+    const seams = seamsOfCut(plan, 'cut-2');
+    expect(seams).toHaveLength(2);
+    const at = (fraction: number) => cut.a.x + (cut.b.x - cut.a.x) * fraction;
+    expect(at(seams[0].end)).toBeCloseTo(150, 1);
+    expect(at(seams[1].start)).toBeCloseTo(150, 1);
+  });
+
+  it('keeps fastenings away from another cut that passes close by', () => {
+    const doc = makeDoc([vertical, across]);
+    doc.cut.cuts.forEach((cut) => {
+      cut.seam = { ...cut.seam, kind: 'dovetail' };
+    });
+    const plan = build(doc);
+    const tabs = plan?.dovetails.filter((tab) => tab.cutId === 'cut-1') ?? [];
+    expect(tabs.length).toBeGreaterThan(0);
+    for (const tab of tabs) {
+      // The vertical cut is crossed by the horizontal one: no tab may reach it.
+      expect(tab.polygon.every((point) => point.y < 49 || point.y > 51)).toBe(true);
+    }
   });
 });
 
