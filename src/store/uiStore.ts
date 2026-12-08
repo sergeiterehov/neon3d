@@ -129,7 +129,7 @@ export const useUIStore = create<UIStore>()((set) => ({
     channelContour: true,
     overlaps: true,
     tape: true,
-    glow: false,
+    glow: true,
   },
   baseDisplay: 'solid',
   frameDisplay: 'solid',

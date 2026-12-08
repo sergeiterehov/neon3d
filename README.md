@@ -4,7 +4,9 @@ Browser CAD for designing **3D-printable LED neon sign bases**: reference image 
 millimetres → strip and cut-pitch parameters → path → 3D model of the base and the separate
 frame → **STEP/STL** export.
 
-![Neon3D interface](docs/demo.png)
+![Neon3D in 3D: the strip glow follows the path colours](docs/glow.png)
+
+![Neon3D interface in 2D](docs/demo.png)
 
 Everything is designed in the XY plane (front view, +Z towards the viewer); 3D is only there for
 inspection. The app starts in **2D** — drawing and editing (path, base and channel outlines,
@@ -66,9 +68,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Strip crossings:** crossings are highlighted in red by default. “Auto-split” trims later
   strips against earlier ones (the first strip is preserved), so a strip may break into several
   segments. The result is display-only.
-- **Strip glow (3D):** off by default; when enabled the band is lit in its path colour and a
-  bloom pass spreads the light over the base, so it reads as a neon tube instead of a flat
-  translucent rectangle. With the glow off the tape is drawn unlit and matte.
+- **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
+  spreads the light over the base, so it reads as a neon tube instead of a flat translucent
+  rectangle. Switch it off and the tape is drawn unlit and matte.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
 - **Build progress:** the model builds in the worker and reports its percentage by stage
