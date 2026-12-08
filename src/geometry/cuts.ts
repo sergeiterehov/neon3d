@@ -1058,8 +1058,11 @@ function placeDovetail(
         const maxSteps = Math.max(1, Math.ceil(span / stepMm));
         const offsets: number[] = [0];
         for (let step = 1; step <= maxSteps; step += 1) offsets.push(step * stepMm, -step * stepMm);
+        // The tab has to stay inside its own seam: poking past its end would put half
+        // of the lock into the neighbouring piece.
+        const half = Math.min(span / 2, settings.width / 2 + 1);
         for (const offset of offsets) {
-          const along = Math.max(run.start, Math.min(run.end, wanted + offset));
+          const along = Math.max(run.start + half, Math.min(run.end - half, wanted + offset));
           const center = pointAt(runs, along);
           const seam = {
             ...settings,
