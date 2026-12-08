@@ -447,6 +447,7 @@ export const en = {
     empty: 'No rulers yet. Pick the “Ruler” tool and drag across the preview.',
     start: 'Start',
     end: 'End',
+    endOffset: 'End — offset from the start',
     item: 'Ruler {{n}}',
     add: 'New ruler',
   },

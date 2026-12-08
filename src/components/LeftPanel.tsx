@@ -150,12 +150,14 @@ export function LeftPanel() {
     selectedState: selectedValues,
   });
 
-  // A group that just got selected (for example a fresh one) opens up and comes into
-  // view, so the paths it now holds stay where the user expects them.
-  const shownGroups = useRef<string[]>([]);
+  // A freshly created group opens up and comes into view, so the paths it now holds
+  // stay where the user expects them. Selecting an existing group does not expand it:
+  // the first click selects, the second one folds it.
+  const knownGroups = useRef<string[]>(doc.groups.map((group) => group.id));
   useEffect(() => {
-    const fresh = selectedGroupIds.filter((id) => !shownGroups.current.includes(id));
-    shownGroups.current = selectedGroupIds;
+    const ids = doc.groups.map((group) => group.id);
+    const fresh = ids.filter((id) => !knownGroups.current.includes(id));
+    knownGroups.current = ids;
     if (fresh.length === 0) return;
     setExpandedState((prev) => {
       let changed = false;
@@ -174,7 +176,7 @@ export function LeftPanel() {
       const row = document.querySelector(`[data-value="group:${last}"]`);
       if (row instanceof HTMLElement) row.scrollIntoView({ block: 'nearest' });
     });
-  }, [selectedGroupIds]);
+  }, [doc.groups]);
 
   const handleNodeClick = (value: string, additive: boolean) => {
     const current = useProjectStore.getState();
@@ -185,7 +187,7 @@ export function LeftPanel() {
       return;
     }
     if (value === ROOT_PATHS || value === ROOT_HOLES || value === ROOT_CUTS ||
-        value === ROOT_RULERS || value === ROOT_PARTS || value.startsWith('group:')) {
+        value === ROOT_RULERS || value === ROOT_PARTS) {
       tree.toggleExpanded(value);
     }
     if (value.startsWith('ruler:')) {
@@ -216,7 +218,13 @@ export function LeftPanel() {
       return;
     }
     if (value.startsWith('group:')) {
-      current.selectGroup(value.slice(6), additive);
+      const groupId = value.slice(6);
+      const alreadySelected =
+        current.selectedGroupIds.length === 1 &&
+        current.selectedGroupIds[0] === groupId &&
+        current.selectedPathIds.length === 0;
+      if (alreadySelected) tree.toggleExpanded(value);
+      current.selectGroup(groupId, additive);
       setSelectedCut(null);
       setSelectedRuler(null);
       setSelectedPiece(null);

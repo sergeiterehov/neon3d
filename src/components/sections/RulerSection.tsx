@@ -37,6 +37,17 @@ export function RulerSection({ variant }: { variant?: SectionVariant } = {}) {
     );
   };
 
+  // The end is edited as an offset from the start: moving the start keeps the length.
+  const setOffset = (axis: 'x' | 'y', value: number) => {
+    const end = {
+      x: axis === 'x' ? ruler.a.x + value : ruler.b.x,
+      y: axis === 'y' ? ruler.a.y + value : ruler.b.y,
+    };
+    setRulerPoints(ruler.id, ruler.a, end, true);
+  };
+  const offsetX = ruler.b.x - ruler.a.x;
+  const offsetY = ruler.b.y - ruler.a.y;
+
   return (
     <SectionCard variant={variant} title={t('sections.ruler')} icon={<IconRuler2 size={13} />}>
       <Stack gap="xs">
@@ -74,28 +85,28 @@ export function RulerSection({ variant }: { variant?: SectionVariant } = {}) {
           />
         </Group>
         <Text size="xs" c="dimmed">
-          {t('ruler.end')}
+          {t('ruler.endOffset')}
         </Text>
         <Group grow gap="xs">
           <NumberField
-            label="X2"
-            value={ruler.b.x}
+            label="ΔX"
+            value={offsetX}
             min={-100000}
             max={100000}
             step={1}
             precision={2}
             suffix=" mm"
-            onChange={(value) => setPoint('b', 'x', value)}
+            onChange={(value) => setOffset('x', value)}
           />
           <NumberField
-            label="Y2"
-            value={ruler.b.y}
+            label="ΔY"
+            value={offsetY}
             min={-100000}
             max={100000}
             step={1}
             precision={2}
             suffix=" mm"
-            onChange={(value) => setPoint('b', 'y', value)}
+            onChange={(value) => setOffset('y', value)}
           />
         </Group>
         <Button
