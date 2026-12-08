@@ -52,6 +52,14 @@ export interface NodeSelection {
   nodeIndex: number;
 }
 
+/**
+ * Where a node dragged in the object tree lands: inside a group (or back at the root),
+ * or next to a sibling of the same kind.
+ */
+export type TreeNodeDrop =
+  | { type: 'into'; groupId: string | null }
+  | { type: 'before' | 'after'; kind: 'path' | 'group'; id: string };
+
 interface ProjectStore {
   doc: ProjectDoc;
   past: ProjectDoc[];
@@ -107,6 +115,11 @@ interface ProjectStore {
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   renameGroup: (id: string, name: string) => void;
+  /** Drag & drop in the object tree: reorder or move into a group. */
+  moveTreeNode: (
+    source: { kind: 'path' | 'group'; id: string },
+    drop: TreeNodeDrop,
+  ) => void;
   setPalette: (colors: string[]) => void;
   /** Set the current colour and paint the selection with it. */
   setActiveColor: (color: string) => void;
@@ -348,6 +361,84 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const group = draft.groups.find((item) => item.id === id);
       if (group) group.name = trimmed || i18n.t('path.defaultGroupName');
     });
+  },
+  moveTreeNode: (source, drop) => {
+    const { doc } = get();
+
+    // Resolve the destination parent and, for sibling drops, the anchor row.
+    let parentId: string | null;
+    let anchor: { kind: 'path' | 'group'; id: string } | null = null;
+    if (drop.type === 'into') {
+      parentId = drop.groupId;
+    } else {
+      anchor = { kind: drop.kind, id: drop.id };
+      if (drop.kind === 'group') {
+        const group = doc.groups.find((item) => item.id === drop.id);
+        if (!group) return;
+        parentId = group.parentId ?? null;
+      } else {
+        const subpath = doc.subpaths.find((item) => item.id === drop.id);
+        if (!subpath) return;
+        parentId = subpath.groupId ?? null;
+      }
+      if (anchor.kind === source.kind && anchor.id === source.id) return;
+    }
+    if (source.kind === 'group') {
+      if (parentId === source.id) return;
+      if (parentId && descendantGroupIds(doc.groups, source.id).has(parentId)) return;
+    }
+
+    const appendIndex = <T extends { id: string }>(list: T[], pick: (item: T) => boolean) => {
+      const found = list.map((item) => pick(item)).lastIndexOf(true);
+      return found >= 0 ? found + 1 : list.length;
+    };
+
+    get().commit((draft) => {
+      if (source.kind === 'path') {
+        const path = draft.subpaths.find((item) => item.id === source.id);
+        if (!path) return;
+        const moved = path;
+        moved.groupId = parentId;
+        const rest = draft.subpaths.filter((item) => item.id !== source.id);
+        let index: number;
+        if (anchor?.kind === 'path') {
+          const at = rest.findIndex((item) => item.id === anchor?.id);
+          if (at < 0) return;
+          index = drop.type === 'after' ? at + 1 : at;
+        } else if (anchor?.kind === 'group') {
+          // A path dropped on a group row goes to the top of that group's paths.
+          const anchorGroup = draft.groups.find((item) => item.id === anchor?.id);
+          index = anchorGroup ? appendIndex(rest, (item) => item.groupId === anchorGroup.id) : rest.length;
+        } else {
+          index = appendIndex(rest, (item) => (item.groupId ?? null) === parentId);
+        }
+        rest.splice(index, 0, moved);
+        draft.subpaths = rest;
+        return;
+      }
+      const group = draft.groups.find((item) => item.id === source.id);
+      if (!group) return;
+      const moved = group;
+      moved.parentId = parentId;
+      const rest = draft.groups.filter((item) => item.id !== source.id);
+      let index: number;
+      if (anchor?.kind === 'group') {
+        const at = rest.findIndex((item) => item.id === anchor?.id);
+        if (at < 0) return;
+        index = drop.type === 'after' ? at + 1 : at;
+      } else {
+        // Groups always come first in a parent, so a group dropped next to a path joins it.
+        index = appendIndex(rest, (item) => (item.parentId ?? null) === parentId);
+      }
+      rest.splice(index, 0, moved);
+      draft.groups = rest;
+    });
+
+    set(
+      source.kind === 'group'
+        ? { selectedGroupIds: [source.id], selectedPathIds: [], selection: null }
+        : { selectedPathIds: [source.id], selectedGroupIds: [], selection: null },
+    );
   },
   setPathKind: (id, kind) => {
     const subpath = get().doc.subpaths.find((item) => item.id === id);

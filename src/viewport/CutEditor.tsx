@@ -226,12 +226,13 @@ export function CutEditor() {
   const preview = useUIStore((state) => state.cutPreview);
   const cuts = useProjectStore((state) => state.doc.cut.cuts);
   const selectedJoint = useUIStore((state) => state.selectedJoint);
+  const showMarks = useUIStore((state) => state.show.cutMarks);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const plannedCut = usePlanStore((state) => state.plan?.cut ?? null);
   const plan = doc.cut.enabled ? plannedCut : null;
 
-  if (mode !== '2d' || !plan) return null;
+  if (mode !== '2d' || !plan || !showMarks) return null;
   const z = doc.base.thickness + 0.3;
 
   return (

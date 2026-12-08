@@ -25,6 +25,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   clearance.
 - **Base:** rounded rectangle, or a stroke band along every path. “Fill closed paths” also fills
   every region the bands enclose — including loops that neighbouring open paths close together.
+  Base and frame each have their own colour for the 3D view; the frame follows the base colour
+  until it is overridden.
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
 - **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
@@ -42,12 +44,17 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **2D/3D modes:** the app opens in 2D; 2D shows the path, base outline, channel outline, holes
   and cut marks. The 3D model is built when you switch to 3D (and before export), not on every
   move in 2D.
-- **Transparency:** separate sliders for the 3D model and the 2D geometry, plus toggles for the
-  base/channel outlines and every layer.
+- **Transparency and layers:** separate sliders for the 3D model and the 2D geometry, plus
+  toggles for the base/channel outlines and every layer. “Cut marks” hides the whole print-cut
+  overlay — red cut lines and the orange pitch marks — and switches itself back on when the cut
+  tool is selected.
 - **Selection and groups:** click to select, `Shift` to add/remove, `⌘/Ctrl + A` for everything,
   a CAD-style box on empty space — left to right keeps only paths fully inside, right to left
   keeps everything it touches; empty click or `Esc` to clear; nested groups (groups inside groups), duplicate, delete, drag to move, arrow keys and
-  `Shift` axis constraint. Selection is shared by the tree, the viewport and the inspector; strip
+  `Shift` axis constraint. In the tree, rows can be dragged: drop on the edge of another row to
+  reorder it, drop on the middle of a group (or on the “Path” root) to move the item into that
+  group or back to the top level. Groups can be nested this way, but never into their own
+  descendants, and the other tree sections (holes, cuts, rulers, parts) are not drop targets. Selection is shared by the tree, the viewport and the inspector; strip
   parameters are shown only for selected paths.
 - **Palette and path colour:** path colours come from a palette configured in the “Strip” tab;
   the colour is visible while the path is not selected and drives the 3D glow. Construction
@@ -59,8 +66,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Strip crossings:** crossings are highlighted in red by default. “Auto-split” trims later
   strips against earlier ones (the first strip is preserved), so a strip may break into several
   segments. The result is display-only.
-- **Strip glow (3D):** optional visualisation of glowing bands along the paths, using the path
-  colour.
+- **Strip glow (3D):** off by default; when enabled the band is lit in its path colour and the
+  light falls off in nested halos, so it reads as a neon tube instead of a flat translucent
+  rectangle. With the glow off the tape is drawn unlit and matte.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
 - **Build progress:** the model builds in the worker and reports its percentage by stage

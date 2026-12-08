@@ -48,6 +48,60 @@ describe('selection and grouping', () => {
     expect(state.doc.groups.find((item) => item.id === outer)?.parentId).toBe(parent?.id);
   });
 
+  it('reorders paths and moves them between groups by drag and drop', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.groupSelection();
+    const groupId = useProjectStore.getState().doc.groups[0].id;
+
+    // p2 and p3 stay at the root: drop p3 before p2.
+    store.moveTreeNode({ kind: 'path', id: 'p3' }, { type: 'before', kind: 'path', id: 'p2' });
+    let state = useProjectStore.getState();
+    expect(state.doc.subpaths.map((item) => item.id)).toEqual(['p1', 'p3', 'p2']);
+
+    // p2 joins the group and lands right after the group's last path (p1).
+    state.moveTreeNode({ kind: 'path', id: 'p2' }, { type: 'into', groupId });
+    state = useProjectStore.getState();
+    expect(state.doc.subpaths.find((item) => item.id === 'p2')?.groupId).toBe(groupId);
+    expect(state.doc.subpaths.map((item) => item.id)).toEqual(['p1', 'p2', 'p3']);
+
+    // Dragging it out to the root drops the membership.
+    state.moveTreeNode({ kind: 'path', id: 'p2' }, { type: 'into', groupId: null });
+    state = useProjectStore.getState();
+    expect(state.doc.subpaths.find((item) => item.id === 'p2')?.groupId).toBeNull();
+    expect(state.selectedPathIds).toEqual(['p2']);
+  });
+
+  it('nests groups by drag and drop but never into their own descendants', () => {
+    const store = useProjectStore.getState();
+    store.selectPaths(['p1']);
+    store.groupSelection();
+    const outer = useProjectStore.getState().doc.groups[0].id;
+    store.selectPaths(['p2']);
+    store.groupSelection();
+    const inner = useProjectStore.getState().doc.groups.find((item) => item.id !== outer)!.id;
+
+    // inner goes into outer; the reverse would create a cycle and is ignored.
+    store.moveTreeNode({ kind: 'group', id: inner }, { type: 'into', groupId: outer });
+    let state = useProjectStore.getState();
+    expect(state.doc.groups.find((item) => item.id === inner)?.parentId).toBe(outer);
+    expect(state.selectedGroupIds).toEqual([inner]);
+
+    state.moveTreeNode({ kind: 'group', id: outer }, { type: 'into', groupId: inner });
+    state = useProjectStore.getState();
+    expect(state.doc.groups.find((item) => item.id === outer)?.parentId).toBeNull();
+
+    // Drops onto itself do nothing.
+    state.moveTreeNode({ kind: 'group', id: outer }, { type: 'into', groupId: outer });
+    expect(useProjectStore.getState().doc.groups.find((item) => item.id === outer)?.parentId).toBeNull();
+
+    // Sibling order follows the drop position.
+    state.moveTreeNode({ kind: 'group', id: inner }, { type: 'before', kind: 'group', id: outer });
+    state = useProjectStore.getState();
+    expect(state.doc.groups.map((item) => item.id)).toEqual([inner, outer]);
+    expect(state.doc.groups.find((item) => item.id === inner)?.parentId).toBeNull();
+  });
+
   it('ungroups and returns paths to the parent', () => {
     const store = useProjectStore.getState();
     store.selectPaths(['p1']);

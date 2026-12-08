@@ -156,7 +156,14 @@ export const useUIStore = create<UIStore>()((set) => ({
         : {}),
     })),
   setRightTab: (rightTab) => set({ rightTab }),
-  setTool: (tool) => set({ tool, arc: emptyArc(), penTargetId: null }),
+  setTool: (tool) =>
+    set((state) => ({
+      tool,
+      arc: emptyArc(),
+      penTargetId: null,
+      // Drawing a cut only makes sense with its lines visible.
+      show: tool === 'cut' ? { ...state.show, cutMarks: true } : state.show,
+    })),
   setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
   setSelectedRuler: (selectedRulerId) => set({ selectedRulerId }),
   openCalibrate: (id) => set({ calibrateRulerId: id, modal: 'calibrate' }),

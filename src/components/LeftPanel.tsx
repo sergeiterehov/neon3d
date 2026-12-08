@@ -22,11 +22,11 @@ import {
   IconVectorSpline,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import { useProjectStore } from '../store/projectStore';
+import { useProjectStore, type TreeNodeDrop } from '../store/projectStore';
 import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import { buildTree, type TreeNode } from '../path/groups';
+import { buildTree, descendantGroupIds, type TreeNode } from '../path/groups';
 import { effectivePathColor } from '../path/colors';
 import { pathLabel } from '../path/clones';
 import {
@@ -62,6 +62,10 @@ export function LeftPanel() {
   const selectedPiece = useUIStore((state) => state.selectedPiece);
   const setSelectedPiece = useUIStore((state) => state.setSelectedPiece);
   const [menuValue, setMenuValue] = useState<string | null>(null);
+  const [dragValue, setDragValue] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ value: string; mode: 'into' | 'before' | 'after' } | null>(
+    null,
+  );
 
   const pathName = useCallback(
     (id: string): string => {
@@ -241,6 +245,74 @@ export function LeftPanel() {
     }
   };
 
+  const dragSource = (value: string) =>
+    value.startsWith('group:')
+      ? ({ kind: 'group', id: value.slice(6) } as const)
+      : value.startsWith('path:')
+        ? ({ kind: 'path', id: value.slice(5) } as const)
+        : null;
+
+  /** Where the pointer sits on the row: the edges reorder, the middle drops into a group. */
+  const dropModeFor = (
+    event: React.DragEvent<HTMLElement>,
+    value: string,
+  ): 'into' | 'before' | 'after' => {
+    if (value === ROOT_PATHS) return 'into';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5;
+    if (value.startsWith('group:')) {
+      if (ratio < 0.3) return 'before';
+      if (ratio > 0.7) return 'after';
+      return 'into';
+    }
+    return ratio < 0.5 ? 'before' : 'after';
+  };
+
+  const canDrop = (sourceValue: string | null, targetValue: string, mode: 'into' | 'before' | 'after') => {
+    if (!sourceValue || sourceValue === targetValue) return false;
+    const source = dragSource(sourceValue);
+    if (!source) return false;
+    // A group cannot land inside itself.
+    if (source.kind === 'group' && mode === 'into' && targetValue.startsWith('group:')) {
+      const target = targetValue.slice(6);
+      return !descendantGroupIds(doc.groups, source.id).has(target);
+    }
+    return true;
+  };
+
+  const dropSpec = (value: string, mode: 'into' | 'before' | 'after'): TreeNodeDrop => {
+    if (mode === 'into') {
+      return { type: 'into', groupId: value.startsWith('group:') ? value.slice(6) : null };
+    }
+    return value.startsWith('group:')
+      ? { type: mode, kind: 'group', id: value.slice(6) }
+      : { type: mode, kind: 'path', id: value.slice(5) };
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLElement>, value: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const sourceValue = dragValue ?? event.dataTransfer.getData('text/plain');
+    const source = dragSource(sourceValue);
+    const mode = drop && drop.value === value ? drop.mode : dropModeFor(event, value);
+    setDragValue(null);
+    setDrop(null);
+    if (!source || !canDrop(sourceValue, value, mode)) return;
+    useProjectStore.getState().moveTreeNode(source, dropSpec(value, mode));
+    // Open the group that just received something, so the result is visible.
+    const opened =
+      value === ROOT_PATHS
+        ? ROOT_PATHS
+        : value.startsWith('group:')
+          ? value
+          : sourceValue.startsWith('group:')
+            ? sourceValue
+            : null;
+    if (opened) {
+      setExpandedState((prev) => (prev[opened] ? prev : { ...prev, [opened]: true }));
+    }
+  };
+
   return (
     <ScrollArea className="panel-scroll" scrollbarSize={8} h="100%">
       <div style={{ padding: 'var(--mantine-spacing-xs)' }}>
@@ -312,10 +384,43 @@ export function LeftPanel() {
               cut && doc.cut.enabled && !inactive && cut.joint.kind !== 'frame-bridge'
                 ? !(plan?.cut?.joints ?? []).some((joint) => joint.cutId === cut.id)
                 : false;
+            const draggable = value.startsWith('path:') || value.startsWith('group:');
+            const dropTarget =
+              value === ROOT_PATHS || value.startsWith('path:') || value.startsWith('group:');
+            const dropMode = drop && drop.value === value ? drop.mode : null;
             return (
               <div
                 {...elementProps}
                 style={{ ...elementProps.style, position: 'relative', width: '100%' }}
+                draggable={draggable}
+                data-dragging={dragValue === value ? 'true' : undefined}
+                data-drop={dropMode ?? undefined}
+                onDragStart={(event) => {
+                  if (!draggable) return;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', value);
+                  setDragValue(value);
+                }}
+                onDragEnd={() => {
+                  setDragValue(null);
+                  setDrop(null);
+                }}
+                onDragOver={(event) => {
+                  if (!dropTarget) return;
+                  const probe = dragValue ?? event.dataTransfer.getData('text/plain');
+                  const mode = dropModeFor(event, value);
+                  if (!canDrop(probe, value, mode)) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.dataTransfer.dropEffect = 'move';
+                  setDrop((prev) =>
+                    prev && prev.value === value && prev.mode === mode ? prev : { value, mode },
+                  );
+                }}
+                onDragLeave={() => {
+                  setDrop((prev) => (prev && prev.value === value ? null : prev));
+                }}
+                onDrop={(event) => handleDrop(event, value)}
                 onClick={(event) => {
                   event.stopPropagation();
                   handleNodeClick(
