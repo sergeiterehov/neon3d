@@ -237,23 +237,56 @@ function insideLength(a: Vec2, b: Vec2, polygon: Vec2[]): number {
   return sum;
 }
 
+function distanceToSegment(point: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  const t =
+    lengthSq < 1e-12
+      ? 0
+      : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+  return Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t));
+}
+
 /** Closest distance between two segments. */
 function segmentDistance(p1: Vec2, p2: Vec2, q1: Vec2, q2: Vec2): number {
-  const pointSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const lengthSq = dx * dx + dy * dy;
-    const t = lengthSq < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
-    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
-  };
   const hit = segmentIntersection(p1, p2, q1, q2);
   if (hit && hit.t >= 0 && hit.t <= 1 && hit.u >= 0 && hit.u <= 1) return 0;
   return Math.min(
-    pointSegment(p1, q1, q2),
-    pointSegment(p2, q1, q2),
-    pointSegment(q1, p1, p2),
-    pointSegment(q2, p1, p2),
+    distanceToSegment(p1, q1, q2),
+    distanceToSegment(p2, q1, q2),
+    distanceToSegment(q1, p1, p2),
+    distanceToSegment(q2, p1, p2),
   );
+}
+
+/**
+ * Order cuts so a cut that ends on another one is applied after it: otherwise it would
+ * separate the pieces behind its end as if it ran through them.
+ */
+function cutOrder(extents: { a: Vec2; b: Vec2 }[]): number[] {
+  const depends = extents.map((extent, index) => {
+    const found: number[] = [];
+    extents.forEach((other, otherIndex) => {
+      if (otherIndex === index) return;
+      const endsOnOther =
+        distanceToSegment(extent.a, other.a, other.b) < 0.75 ||
+        distanceToSegment(extent.b, other.a, other.b) < 0.75;
+      if (endsOnOther) found.push(otherIndex);
+    });
+    return found;
+  });
+  const order: number[] = [];
+  const state = extents.map(() => 0);
+  const visit = (index: number) => {
+    if (state[index] !== 0) return;
+    state[index] = 1;
+    for (const dependency of depends[index]) visit(dependency);
+    state[index] = 2;
+    order.push(index);
+  };
+  for (let index = 0; index < extents.length; index += 1) visit(index);
+  return order;
 }
 
 /** True when another cut passes through `polygon`, which would split the fastening. */
@@ -277,7 +310,8 @@ export function buildCutCells(bounds: Bounds, cuts: { a: Vec2; b: Vec2 }[]): Vec
     cutExtent(cut, cuts.filter((_, other) => other !== index), bounds),
   );
   let cells: Vec2[][] = [ringOfBounds(bounds)];
-  extents.forEach((extent) => {
+  cutOrder(extents).forEach((index) => {
+    const extent = extents[index];
     const next: Vec2[][] = [];
     for (const cell of cells) {
       // Only the cells the cut really passes through are separated by it; behind its

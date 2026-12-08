@@ -711,6 +711,12 @@ describe('cut extents', () => {
     expect(plan?.cells.some((cell) => cell.polygon.every((point) => point.x <= 150.001))).toBe(true);
   });
 
+  it('separates the same pieces whatever order the cuts were made in', () => {
+    const plan = build(makeDoc([fromVertical, vertical]));
+    expect(plan?.cells).toHaveLength(3);
+    expect(plan?.cells.some((cell) => cell.polygon.every((point) => point.x <= 150.001))).toBe(true);
+  });
+
   it('gives a cut as many seams as it has joints', () => {
     const plan = build(makeDoc([vertical, fromVertical]));
     expect(seamsOfCut(plan, 'cut-2')).toHaveLength(1);
