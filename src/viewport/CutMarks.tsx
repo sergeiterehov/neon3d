@@ -42,6 +42,7 @@ export function CutMarks() {
         subpath,
         doc.tape.cutPitch,
         subpath.seamOffset,
+        doc.tape.cutTolerance,
       );
       for (const mark of metrics.marks) {
         const nx = -mark.tangent.y;
@@ -59,7 +60,7 @@ export function CutMarks() {
       }
     }
     return { cuts: new Float32Array(cuts), seams: new Float32Array(seams) };
-  }, [doc.subpaths, doc.tape.cutPitch, z]);
+  }, [doc.subpaths, doc.tape.cutPitch, doc.tape.cutTolerance, z]);
 
   if (!show) return null;
   return (

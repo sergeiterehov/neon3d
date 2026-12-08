@@ -11,7 +11,7 @@ import { bandsFromSubpaths, trimBandsPerPath } from '../geometry/strips';
 import { effectivePathColor } from '../path/colors';
 import { stripRemainder } from '../path/remainder';
 import { flattenSubpath } from '../path/segments';
-import { ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
+import { ringPolylines, ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 interface TapeStripView {
   id: string;
@@ -19,7 +19,7 @@ interface TapeStripView {
   solidFill: THREE.BufferGeometry | null;
   solidLines: [number, number, number][];
   tailFill: THREE.BufferGeometry | null;
-  tailLines: [number, number, number][];
+  tailLines: [number, number, number][][];
 }
 
 /** Flat preview of the base, the strip and its channel while editing in 2D. */
@@ -56,7 +56,13 @@ export function TwoDGeometry() {
           : flat.points.length >= 2
             ? strokePath(flat.points, width, subpath.closed, 'butt')
             : [];
-        const remainder = stripRemainder(subpath, doc.tape.cutPitch, subpath.seamOffset);
+        const remainder = stripRemainder(
+          subpath,
+          doc.tape.cutPitch,
+          subpath.seamOffset,
+          2,
+          doc.tape.cutTolerance,
+        );
         const tail =
           remainder && remainder.points.length >= 2
             ? strokePath(remainder.points, width, false, 'butt')
@@ -68,7 +74,8 @@ export function TwoDGeometry() {
           solidFill: shapesGeometry(solid, 0.05),
           solidLines: ringSegments(ringsOf(solid), 0.08),
           tailFill: shapesGeometry(tail, 0.045),
-          tailLines: ringSegments(ringsOf(tail), 0.09),
+          // One polyline per ring keeps the dashes even around the tail.
+          tailLines: ringPolylines(ringsOf(tail), 0.09),
         };
     });
   }, [doc]);
@@ -157,10 +164,10 @@ export function TwoDGeometry() {
                   renderOrder={21}
                 />
               ) : null}
-              {strip.tailLines.length > 0 ? (
+              {strip.tailLines.map((points, lineIndex) => (
                 <Line
-                  points={strip.tailLines}
-                  segments
+                  key={`tail-${lineIndex}`}
+                  points={points}
                   color={strip.color}
                   lineWidth={1.2}
                   dashed
@@ -171,7 +178,7 @@ export function TwoDGeometry() {
                   depthTest={false}
                   renderOrder={22}
                 />
-              ) : null}
+              ))}
             </group>
           ))
         : null}

@@ -51,7 +51,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
     const strips = selectedPaths.filter((subpath) => subpath.kind !== 'construction');
     const total = strips.reduce(
       (acc, subpath) => {
-        const metrics = computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
+        const metrics = computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);
         acc.length += metrics.length;
         acc.sections += metrics.sections;
         acc.cuts += metrics.cutCount;

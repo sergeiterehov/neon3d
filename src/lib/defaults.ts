@@ -29,6 +29,7 @@ export function createDefaultProject(): ProjectDoc {
       lockAspect: false,
       gridStep: 1,
       scaleModel: false,
+      scaleReference: true,
     },
     reference: {
       naturalWidth: 0,
@@ -51,6 +52,7 @@ export function createDefaultProject(): ProjectDoc {
       activeColor: DEFAULT_PALETTE[0],
       voltage: 12,
       powerPerMeter: 6,
+      cutTolerance: 0.5,
     },
     base: {
       method: 'stroke',
@@ -122,6 +124,11 @@ function positive(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function nonNegative(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export function cloneProject(doc: ProjectDoc): ProjectDoc {
   return structuredClone(doc);
 }
@@ -170,7 +177,14 @@ export function normalizeProject(input: unknown): ProjectDoc {
     ...doc,
     schemaVersion: SCHEMA_VERSION,
     units: 'mm',
-    workArea: { ...base.workArea, ...(doc.workArea ?? {}), scaleModel: !!doc.workArea?.scaleModel },
+    workArea: {
+      ...base.workArea,
+      ...(doc.workArea ?? {}),
+      scaleModel: !!doc.workArea?.scaleModel,
+      // Older projects let the reference follow the area, so keep that by default.
+      scaleReference:
+        !!doc.workArea?.scaleModel || doc.workArea?.scaleReference !== false,
+    },
     reference: { ...base.reference, ...(doc.reference ?? {}) },
     tape: {
       ...base.tape,
@@ -179,6 +193,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
       activeColor: normalizeActiveColor(doc.tape?.activeColor, doc.tape?.palette),
       voltage: positive(doc.tape?.voltage, base.tape.voltage),
       powerPerMeter: positive(doc.tape?.powerPerMeter, base.tape.powerPerMeter),
+      cutTolerance: nonNegative(doc.tape?.cutTolerance, base.tape.cutTolerance),
     },
     base: normalizeBase(doc.base, base.base),
     frame: { ...base.frame, ...(doc.frame ?? {}) },

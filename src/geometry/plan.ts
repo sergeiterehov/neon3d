@@ -44,7 +44,7 @@ export function createPlan(
   const channelFaces = doc.stripAutoSplit ? trimStripBands(bands) : bands.flatMap((band) => band.faces);
   const overlaps = doc.stripAutoSplit ? [] : findStripOverlaps(bands);
   const metrics = doc.subpaths.map((subpath) =>
-    computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
+    computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance),
   );
   const checks = collectChecks(doc, request.holes, metrics);
   return {

@@ -36,7 +36,12 @@ export function modulo(value: number, m: number): number {
   return r < 0 ? r + m : r;
 }
 
-export function computeStripMetrics(subpath: Subpath, pitch: number, seamOffset = 0): StripMetrics {
+export function computeStripMetrics(
+  subpath: Subpath,
+  pitch: number,
+  seamOffset = 0,
+  tolerance = 0.005,
+): StripMetrics {
   const flat = flattenSubpath(subpath);
   const length = flat.length;
   const safePitch = pitch > 0 ? pitch : 1;
@@ -44,7 +49,9 @@ export function computeStripMetrics(subpath: Subpath, pitch: number, seamOffset 
   const targetLength = sections * safePitch;
   const remainder = length - targetLength;
   const waste = Math.max(0, targetLength - length);
-  const fits = Math.abs(remainder) < 0.005;
+  // A length that misses a whole pitch by no more than the tolerance still counts as
+  // a match: the tape does not have to be trimmed.
+  const fits = Math.abs(remainder) <= Math.max(0, tolerance);
   const marks: CutMark[] = [];
   const seen = new Set<string>();
 

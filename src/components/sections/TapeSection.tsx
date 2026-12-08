@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { Box, Checkbox, Divider, Group, SegmentedControl, Text } from '@mantine/core';
 import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -21,7 +21,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
     doc.subpaths.forEach((subpath, index) => {
       if (subpath.kind === 'construction') return;
-      const metrics = computeStripMetrics(subpath, tape.cutPitch, subpath.seamOffset);
+      const metrics = computeStripMetrics(subpath, tape.cutPitch, subpath.seamOffset, tape.cutTolerance);
       const color = effectivePathColor(doc, subpath, index);
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
       row.length += metrics.length;
@@ -46,7 +46,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       { length: 0, waste: 0, cuts: 0, power: 0 },
     );
     return { rows, total };
-  }, [doc, tape.cutPitch, tape.powerPerMeter]);
+  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance]);
   const channelWidth =
     doc.base.channelWidthMode === 'auto'
       ? tape.width + tape.channelClearance * 2
@@ -130,15 +130,29 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
             })
           }
         />
-        <div>
-          <Text size="xs" c="dimmed">
-            {t('base.channelWidth')}
-          </Text>
-          <Text size="sm" className="mono">
-            {channelWidth.toFixed(2)} mm
-          </Text>
-        </div>
+        <NumberField
+          label={
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs">{t('tape.cutTolerance')}</Text>
+              <Hint text={t('tape.cutToleranceHint')} />
+            </Group>
+          }
+          value={tape.cutTolerance}
+          min={0}
+          max={5}
+          step={0.1}
+          precision={2}
+          suffix=" mm"
+          onChange={(value) =>
+            commit((draft) => {
+              draft.tape.cutTolerance = Math.max(0, value);
+            })
+          }
+        />
       </Group>
+      <Text size="xs" c="dimmed" className="mono">
+        {t('base.channelWidth')}: {channelWidth.toFixed(2)} mm
+      </Text>
       <Group grow gap="xs">
         <NumberField
           label={t('tape.voltage')}
@@ -169,89 +183,6 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
           }
         />
       </Group>
-      <Box>
-        <Group gap={6} wrap="nowrap" mb={4}>
-          <Text size="xs" fw={500}>
-            {t('tape.usage')}
-          </Text>
-          <Hint text={t('tape.usageHint')} />
-        </Group>
-        {usage.rows.length === 0 ? (
-          <Text size="xs" c="dimmed">
-            {t('tape.usageEmpty')}
-          </Text>
-        ) : (
-          <Box className="mono" style={{ fontSize: 'var(--mantine-font-size-xs)' }}>
-            <Group justify="space-between" gap={4} wrap="nowrap" c="dimmed">
-              <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-                {t('tape.usageColor')}
-              </Text>
-              <Text size="xs" c="dimmed" w={62} ta="right">
-                {t('tape.usageLength')}
-              </Text>
-              <Text size="xs" c="dimmed" w={54} ta="right">
-                {t('tape.usageWaste')}
-              </Text>
-              <Text size="xs" c="dimmed" w={34} ta="right">
-                {t('tape.usageCuts')}
-              </Text>
-            </Group>
-            {usage.rows.map((row) => (
-              <Group key={row.color} justify="space-between" gap={4} wrap="nowrap">
-                <Group gap={4} wrap="nowrap" style={{ flex: 1 }}>
-                  <span
-                    style={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: 2,
-                      background: row.color,
-                      flex: '0 0 auto',
-                    }}
-                  />
-                  <Text size="xs" className="mono" c="dimmed">
-                    {row.color.toUpperCase()}
-                  </Text>
-                </Group>
-                <Text size="xs" className="mono" w={62} ta="right">
-                  {(row.length / 1000).toFixed(2)} m
-                </Text>
-                <Text size="xs" className="mono" w={54} ta="right" c={row.waste > 0.005 ? 'orange.4' : undefined}>
-                  {row.waste.toFixed(1)}
-                </Text>
-                <Text size="xs" className="mono" w={34} ta="right">
-                  {row.cuts}
-                </Text>
-              </Group>
-            ))}
-            <Divider my={4} />
-            <Group justify="space-between" wrap="nowrap">
-              <Text size="xs" fw={500} style={{ flex: 1 }}>
-                {t('tape.usageTotal')}
-              </Text>
-              <Text size="xs" className="mono" fw={500} w={62} ta="right">
-                {(usage.total.length / 1000).toFixed(2)} m
-              </Text>
-              <Text size="xs" className="mono" w={54} ta="right" c={usage.total.waste > 0.005 ? 'orange.4' : undefined}>
-                {usage.total.waste.toFixed(1)}
-              </Text>
-              <Text size="xs" className="mono" w={34} ta="right">
-                {usage.total.cuts}
-              </Text>
-            </Group>
-            <Group justify="space-between" wrap="nowrap" mt={2}>
-              <Text size="xs" c="dimmed" style={{ flex: 1 }}>
-                {t('tape.usagePower')}
-              </Text>
-              <Text size="xs" className="mono" fw={500}>
-                {usage.total.power.toFixed(1)} W · {(usage.total.power / tape.voltage).toFixed(2)} A
-              </Text>
-            </Group>
-            <Text size="xs" c="dimmed" mt={6}>
-              {t('tape.remainderHint')}
-            </Text>
-          </Box>
-        )}
-      </Box>
       <PaletteEditor palette={paletteOf(doc)} onChange={setPalette} />
       <Checkbox
         size="xs"
@@ -278,6 +209,103 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
           ]}
         />
       </div>
+      <Box>
+        <Group gap={6} wrap="nowrap" mb={4}>
+          <Text size="xs" fw={500}>
+            {t('tape.usage')}
+          </Text>
+          <Hint text={t('tape.usageHint')} />
+        </Group>
+        {usage.rows.length === 0 ? (
+          <Text size="xs" c="dimmed">
+            {t('tape.usageEmpty')}
+          </Text>
+        ) : (
+          <Box
+            className="mono"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) repeat(3, max-content)',
+              columnGap: 8,
+              rowGap: 2,
+              fontSize: 'var(--mantine-font-size-xs)',
+              overflowX: 'auto',
+            }}
+          >
+            <Text size="xs" c="dimmed">
+              {t('tape.usageColor')}
+            </Text>
+            <Text size="xs" c="dimmed" ta="right">
+              {t('tape.usageLength')}
+            </Text>
+            <Text size="xs" c="dimmed" ta="right">
+              {t('tape.usageWaste')}
+            </Text>
+            <Text size="xs" c="dimmed" ta="right">
+              {t('tape.usageCuts')}
+            </Text>
+            {usage.rows.map((row) => (
+              <Fragment key={row.color}>
+                <Group gap={4} wrap="nowrap" style={{ minWidth: 0 }}>
+                  <span
+                    style={{
+                      width: 9,
+                      height: 9,
+                      borderRadius: 2,
+                      background: row.color,
+                      flex: '0 0 auto',
+                    }}
+                  />
+                  <Text size="xs" className="mono" c="dimmed" truncate>
+                    {row.color.toUpperCase()}
+                  </Text>
+                </Group>
+                <Text size="xs" className="mono" ta="right">
+                  {(row.length / 1000).toFixed(2)} m
+                </Text>
+                <Text
+                  size="xs"
+                  className="mono"
+                  ta="right"
+                  c={row.waste > 0.005 ? 'orange.4' : undefined}
+                >
+                  {row.waste.toFixed(1)}
+                </Text>
+                <Text size="xs" className="mono" ta="right">
+                  {row.cuts}
+                </Text>
+              </Fragment>
+            ))}
+            <Divider style={{ gridColumn: '1 / -1' }} my={2} />
+            <Text size="xs" fw={500}>
+              {t('tape.usageTotal')}
+            </Text>
+            <Text size="xs" className="mono" fw={500} ta="right">
+              {(usage.total.length / 1000).toFixed(2)} m
+            </Text>
+            <Text
+              size="xs"
+              className="mono"
+              ta="right"
+              c={usage.total.waste > 0.005 ? 'orange.4' : undefined}
+            >
+              {usage.total.waste.toFixed(1)}
+            </Text>
+            <Text size="xs" className="mono" ta="right">
+              {usage.total.cuts}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t('tape.usagePower')}
+            </Text>
+            <Text size="xs" className="mono" fw={500} ta="right" style={{ gridColumn: '2 / -1' }}>
+              {usage.total.power.toFixed(1)} W · {(usage.total.power / tape.voltage).toFixed(2)} A
+            </Text>
+          </Box>
+        )}
+        <Text size="xs" c="dimmed" mt={6}>
+          {t('tape.remainderHint')}
+        </Text>
+      </Box>
     </SectionCard>
   );
 }

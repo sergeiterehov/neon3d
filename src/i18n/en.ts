@@ -114,6 +114,8 @@ export const en = {
     lockAspect: 'Lock aspect ratio',
     scaleModel: 'Scale the model',
     scaleModelHint: 'Paths, cuts and rulers scale together with the area.',
+    scaleReference: 'Scale the reference',
+    scaleReferenceHint: 'The reference stretches with the area; without the tick it keeps its size.',
     gridStep: 'Grid step',
     guides: 'Show guides',
     area: 'Area {{w}} × {{h}} mm',
@@ -146,6 +148,8 @@ export const en = {
     usageHint: 'Actual tape use per colour: length needed, waste and the number of cuts.',
     usageEmpty: 'No strip paths yet — nothing to count.',
     remainderHint: 'Uneven tape tail: shorter than one cut pitch, so it glows at half strength.',
+    cutTolerance: 'Cut tolerance',
+    cutToleranceHint: 'A length that misses a whole pitch by no more than this still counts as even.',
   },
   cut: {
     item: 'Cut {{n}}',

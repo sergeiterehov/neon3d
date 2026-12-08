@@ -24,6 +24,7 @@ export function stripRemainder(
   pitch: number,
   seamOffset = 0,
   step = 2,
+  tolerance = 0.05,
 ): StripRemainder | null {
   const safePitch = pitch > 0 ? pitch : 1;
   const flat = flattenSubpath(subpath);
@@ -31,7 +32,9 @@ export function stripRemainder(
   if (length < 1e-6) return null;
   const sections = Math.floor(length / safePitch + 1e-9);
   const tail = length - sections * safePitch;
-  if (tail < 0.05) return null;
+  // Within the cut tolerance the length counts as a whole number of pitches.
+  const deviation = Math.min(tail, Math.max(0, safePitch - tail));
+  if (deviation <= Math.max(0, tolerance)) return null;
   const start = subpath.closed
     ? modulo(seamOffset + sections * safePitch, length)
     : sections * safePitch;

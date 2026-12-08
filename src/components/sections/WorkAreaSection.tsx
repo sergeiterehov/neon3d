@@ -3,6 +3,7 @@ import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
+import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 
@@ -54,13 +55,31 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
           })
         }
       />
-      <Checkbox
-        size="xs"
-        label={t('workArea.scaleModel')}
-        description={t('workArea.scaleModelHint')}
-        checked={area.scaleModel}
-        onChange={(event) => setWorkAreaScaleModel(event.currentTarget.checked)}
-      />
+      <Group gap={4} wrap="nowrap">
+        <Checkbox
+          size="xs"
+          label={t('workArea.scaleModel')}
+          checked={area.scaleModel}
+          onChange={(event) => setWorkAreaScaleModel(event.currentTarget.checked)}
+        />
+        <Hint text={t('workArea.scaleModelHint')} />
+      </Group>
+      {doc.reference.dataUrl ? (
+        <Group gap={4} wrap="nowrap">
+          <Checkbox
+            size="xs"
+            label={t('workArea.scaleReference')}
+            checked={area.scaleModel || area.scaleReference}
+            disabled={area.scaleModel}
+            onChange={(event) =>
+              commit((draft) => {
+                draft.workArea.scaleReference = event.currentTarget.checked;
+              })
+            }
+          />
+          <Hint text={t('workArea.scaleReferenceHint')} />
+        </Group>
+      ) : null}
       <Select
         size="xs"
         label={t('workArea.gridStep')}

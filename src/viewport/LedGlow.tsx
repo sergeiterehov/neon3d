@@ -44,7 +44,13 @@ export function LedGlow() {
       const subpath = doc.subpaths[sourceIndex];
       const color = subpath ? effectivePathColor(doc, subpath, sourceIndex) : '#93a4b8';
       const remainder = subpath
-        ? stripRemainder(subpath, doc.tape.cutPitch, subpath.seamOffset)
+        ? stripRemainder(
+            subpath,
+            doc.tape.cutPitch,
+            subpath.seamOffset,
+            2,
+            doc.tape.cutTolerance,
+          )
         : null;
       const tail =
         remainder && remainder.points.length >= 2

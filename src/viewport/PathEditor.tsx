@@ -199,7 +199,13 @@ export function PathEditor() {
         const construction = subpath.kind === 'construction';
         const remainder = construction
           ? null
-          : stripRemainder(subpath, doc.tape.cutPitch, subpath.seamOffset);
+          : stripRemainder(
+              subpath,
+              doc.tape.cutPitch,
+              subpath.seamOffset,
+              2,
+              doc.tape.cutTolerance,
+            );
         // The part of the tape that does not fill a whole pitch is drawn dashed.
         const split = remainder
           ? splitRemainderLine(flat.points, subpath.closed, remainder.from, remainder.tail)

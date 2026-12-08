@@ -56,10 +56,10 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
       new Map(
         doc.subpaths.map((subpath) => [
           subpath.id,
-          computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset),
+          computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance),
         ]),
       ),
-    [doc.subpaths, doc.tape.cutPitch],
+    [doc.subpaths, doc.tape.cutPitch, doc.tape.cutTolerance],
   );
 
   const fitEnd = (subpathId: string, nodeIndex: number) => {

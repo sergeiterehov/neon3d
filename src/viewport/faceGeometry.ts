@@ -28,6 +28,17 @@ export function ringsOf(faces: FacePoly[]): Vec2[][] {
   return rings;
 }
 
+/** Each ring as one closed polyline, so a dashed line keeps an even pattern. */
+export function ringPolylines(rings: Vec2[][], z: number): Point3[][] {
+  return rings
+    .filter((ring) => ring.length >= 2)
+    .map((ring) => {
+      const points: Point3[] = ring.map((point) => [point.x, point.y, z]);
+      points.push([ring[0].x, ring[0].y, z]);
+      return points;
+    });
+}
+
 export function ringSegments(rings: Vec2[][], z: number): Point3[] {
   const points: Point3[] = [];
   for (const ring of rings) {

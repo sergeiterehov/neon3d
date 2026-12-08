@@ -88,6 +88,8 @@ export interface WorkAreaSettings {
   gridStep: number;
   /** Resizing the work area scales paths, cuts and rulers with it. */
   scaleModel: boolean;
+  /** Resizing the work area scales the reference image with it. */
+  scaleReference: boolean;
 }
 
 /** Measuring segment in the viewport; the length is shown next to it. */
@@ -126,6 +128,8 @@ export interface TapeSettings {
   voltage: number;
   /** Rated power of the tape per metre of length, W/m. */
   powerPerMeter: number;
+  /** Length difference from a whole pitch still counted as a match, mm. */
+  cutTolerance: number;
 }
 
 export interface BaseSettings {

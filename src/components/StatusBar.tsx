@@ -36,8 +36,8 @@ export function StatusBar() {
     );
     const subpath = doc.subpaths.find((sp) => sp.id === selectedIds[0]);
     if (!subpath || subpath.kind === 'construction') return null;
-    return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
-  }, [doc.groups, doc.subpaths, doc.tape.cutPitch, selectedGroupIds, selectedPathIds]);
+    return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);
+  }, [doc.groups, doc.subpaths, doc.tape.cutPitch, doc.tape.cutTolerance, selectedGroupIds, selectedPathIds]);
 
   const dotColor = error
     ? 'var(--mantine-color-red-5)'

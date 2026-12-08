@@ -43,6 +43,7 @@ import { joinSubpaths } from '../path/join';
 import { cascadingCloneIds, makeClone, rootSourceId, syncClones } from '../path/clones';
 import { normalizePalette } from '../path/colors';
 import { makeId } from '../lib/id';
+import { fittedImageSize } from '../lib/image';
 
 type Recipe = (draft: ProjectDoc) => void;
 
@@ -420,12 +421,43 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const sx = area.scaleModel && area.width > 0 ? nextWidth / area.width : 1;
     const sy = area.scaleModel && area.height > 0 ? nextHeight / area.height : 1;
     const scaled = scaleDocumentPoints(doc, sx, sy);
+    // The reference is fitted to the area, so it follows the area on its own; when the
+    // user keeps it unscaled we compensate so the picture keeps its size in mm.
+    const reference = doc.reference;
+    const scaleReference = !!area.scaleModel || !!area.scaleReference;
+    let referenceScale = reference.scale;
+    let referenceX = reference.offsetX;
+    let referenceY = reference.offsetY;
+    if (reference.dataUrl) {
+      if (scaleReference) {
+        referenceX = reference.offsetX * sx;
+        referenceY = reference.offsetY * sy;
+      } else {
+        const before = fittedImageSize(
+          reference.naturalWidth,
+          reference.naturalHeight,
+          area.width,
+          area.height,
+        );
+        const after = fittedImageSize(
+          reference.naturalWidth,
+          reference.naturalHeight,
+          nextWidth,
+          nextHeight,
+        );
+        const factor = before.width > 0 ? after.width / before.width : 1;
+        referenceScale = factor > 0 ? reference.scale / factor : reference.scale;
+      }
+    }
     get().commit((draft) => {
       draft.workArea.width = nextWidth;
       draft.workArea.height = nextHeight;
       draft.subpaths = scaled.subpaths;
       draft.rulers = scaled.rulers;
       draft.cut.cuts = scaled.cut.cuts;
+      draft.reference.scale = referenceScale;
+      draft.reference.offsetX = referenceX;
+      draft.reference.offsetY = referenceY;
     });
   },
   addRuler: (a, b) => {
