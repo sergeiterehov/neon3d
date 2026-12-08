@@ -16,7 +16,7 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
-import { boundsOfFaces, fitDovetail, seamsOf } from '../../geometry/cuts';
+import { boundsOfFaces, fitDovetail, seamsOf, workAreaBounds } from '../../geometry/cuts';
 import { useUIStore } from '../../store/uiStore';
 import { usePlanStore } from '../../store/planStore';
 import type { CutSeamSettings } from '../../types/project';
@@ -49,7 +49,9 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
       ? Math.max(1, (() => {
           const bounds = boundsOfFaces(planPayload.baseFaces, 10);
           const others = doc.cut.cuts.filter((item) => item.id !== cut.id);
-          return bounds ? seamsOf(cut, others, planPayload.baseFaces, bounds) : 1;
+          return bounds
+            ? seamsOf(cut, others, planPayload.baseFaces, workAreaBounds(doc.workArea))
+            : 1;
         })())
       : 1;
   const jointIndex = Math.min(selectedJoint, Math.max(0, seamTotal - 1));
@@ -97,10 +99,12 @@ export function CutInspector({ variant }: { variant?: SectionVariant } = {}) {
     setCutPreview(value === null ? null : { cutId: cut.id, position: value });
   };
 
+  const cutIndex = doc.cut.cuts.findIndex((item) => item.id === cut.id);
+
   return (
     <SectionCard
       variant={variant}
-      title={t('cut.joint')}
+      title={cutIndex >= 0 ? t('cut.item', { n: cutIndex + 1 }) : t('cut.joint')}
       description={`${t('cut.angle')}: ${angle}°`}
       actions={
         <Button

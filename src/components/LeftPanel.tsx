@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Menu,
   ScrollArea,
@@ -28,6 +28,7 @@ import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
 import { effectivePathColor } from '../path/colors';
+import { pathLabel } from '../path/clones';
 import {
   ObjectMenuItems,
   ROOT_CUTS,
@@ -64,10 +65,9 @@ export function LeftPanel() {
 
   const pathName = useCallback(
     (id: string): string => {
-      const index = doc.subpaths.findIndex((subpath) => subpath.id === id);
-      const subpath = doc.subpaths[index];
+      const subpath = doc.subpaths.find((item) => item.id === id);
       if (!subpath) return '';
-      return subpath.name || `${t('path.defaultName')} ${index + 1}`;
+      return pathLabel(doc.subpaths, subpath, t('path.defaultName'));
     },
     [doc.subpaths, t],
   );
@@ -149,6 +149,32 @@ export function LeftPanel() {
     onExpandedStateChange: setExpandedState,
     selectedState: selectedValues,
   });
+
+  // A group that just got selected (for example a fresh one) opens up and comes into
+  // view, so the paths it now holds stay where the user expects them.
+  const shownGroups = useRef<string[]>([]);
+  useEffect(() => {
+    const fresh = selectedGroupIds.filter((id) => !shownGroups.current.includes(id));
+    shownGroups.current = selectedGroupIds;
+    if (fresh.length === 0) return;
+    setExpandedState((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const id of fresh) {
+        const key = `group:${id}`;
+        if (!next[key]) {
+          next[key] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    const last = fresh[fresh.length - 1];
+    requestAnimationFrame(() => {
+      const row = document.querySelector(`[data-value="group:${last}"]`);
+      if (row instanceof HTMLElement) row.scrollIntoView({ block: 'nearest' });
+    });
+  }, [selectedGroupIds]);
 
   const handleNodeClick = (value: string, additive: boolean) => {
     const current = useProjectStore.getState();

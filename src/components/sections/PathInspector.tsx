@@ -18,6 +18,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
 import { flattenSubpath } from '../../path/segments';
 import { descendantPathIds, effectivePathIds } from '../../path/groups';
+import { pathLabel } from '../../path/clones';
 import { computeStripMetrics } from '../../path/strip';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
@@ -213,7 +214,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
           size="xs"
           label={t('path.nameLabel')}
           defaultValue={active.name ?? ''}
-          placeholder={`${t('path.defaultName')} ${index + 1}`}
+          placeholder={pathLabel(doc.subpaths, active, t('path.defaultName'))}
           onBlur={(event) => {
             if (event.currentTarget.value.trim() !== (active.name ?? '')) {
               renamePath(active.id, event.currentTarget.value);

@@ -724,6 +724,22 @@ describe('cut extents', () => {
     expect(seamsOfCut(plan, 'cut-1')).toHaveLength(2);
   });
 
+  it('splits a seam where another cut only reaches it', () => {
+    // A cut that stops half a millimetre short still ends the seam there.
+    const doc = makeDoc([vertical, { a: { x: 150.5, y: 50 }, b: { x: 310, y: 50 } }]);
+    const plan = build(doc);
+    expect(seamsOfCut(plan, 'cut-1')).toHaveLength(2);
+  });
+
+  it('keeps cuts inside the work area', () => {
+    const doc = makeDoc([{ a: { x: 150, y: -400 }, b: { x: 150, y: 400 } }]);
+    doc.workArea = { ...doc.workArea, width: 300, height: 100, lockAspect: false, gridStep: 1, scaleModel: false };
+    const plan = build(doc);
+    const extent = plan?.extents[0];
+    expect(extent?.a.y).toBeCloseTo(-50, 6);
+    expect(extent?.b.y).toBeCloseTo(50, 6);
+  });
+
   it('splits a seam where another cut crosses it', () => {
     const plan = build(makeDoc([vertical, across]));
     const doc = makeDoc([vertical, across]);

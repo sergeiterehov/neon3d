@@ -183,6 +183,13 @@ export function splitPolygon(polygon: Vec2[], a: Vec2, b: Vec2): [Vec2[], Vec2[]
   return [left, right];
 }
 
+/** Bounds of the dashed work area rectangle, centred on the origin. */
+export function workAreaBounds(workArea: { width: number; height: number }): Bounds {
+  const halfWidth = Math.max(0.5, workArea.width / 2);
+  const halfHeight = Math.max(0.5, workArea.height / 2);
+  return { minX: -halfWidth, minY: -halfHeight, maxX: halfWidth, maxY: halfHeight };
+}
+
 function ringOfBounds(bounds: Bounds): Vec2[] {
   return [
     { x: bounds.minX, y: bounds.minY },
@@ -305,9 +312,13 @@ function cutCrosses(
   return false;
 }
 
-export function buildCutCells(bounds: Bounds, cuts: { a: Vec2; b: Vec2 }[]): Vec2[][] {
+export function buildCutCells(
+  bounds: Bounds,
+  cuts: { a: Vec2; b: Vec2 }[],
+  cutBounds: Bounds = bounds,
+): Vec2[][] {
   const extents = cuts.map((cut, index) =>
-    cutExtent(cut, cuts.filter((_, other) => other !== index), bounds),
+    cutExtent(cut, cuts.filter((_, other) => other !== index), cutBounds),
   );
   let cells: Vec2[][] = [ringOfBounds(bounds)];
   cutOrder(extents).forEach((index) => {
@@ -937,6 +948,19 @@ function cutRuns(
     .map((other) => segmentIntersection(extent.a, extent.b, other.a, other.b))
     .filter((hit) => !!hit && hit.u >= -1e-6 && hit.u <= 1 + 1e-6)
     .map((hit) => hit!.t * extendedLength);
+  // A cut that only reaches this line without crossing it also ends the seam there.
+  const projected = (point: Vec2) =>
+    (point.x - extent.a.x) * (ex / extendedLength) + (point.y - extent.a.y) * (ey / extendedLength);
+  const across = (point: Vec2) =>
+    Math.abs((point.x - extent.a.x) * (-ey / extendedLength) + (point.y - extent.a.y) * (ex / extendedLength));
+  for (const other of others) {
+    for (const end of [other.a, other.b]) {
+      if (across(end) > 1) continue;
+      const at = projected(end);
+      if (at <= 0.5 || at >= extendedLength - 0.5) continue;
+      crossings.push(at);
+    }
+  }
   const runs: { start: number; end: number }[] = [];
   for (const interval of baseIntervals(extent.a, extent.b, baseFaces)) {
     let start = interval.start;
@@ -1405,13 +1429,19 @@ export function createCutPlan(
   if (!doc.cut.enabled) return null;
   const bounds = boundsOfFaces(baseFaces, 10);
   if (!bounds) return null;
+  // Cuts end on the dashed work area edge, never outside it.
+  const areaBounds = workAreaBounds(doc.workArea);
   const runOf = doc.cut.cuts.map((cut, index) =>
-    cutRuns(cut, othersOf(doc.cut.cuts, index), baseFaces, bounds),
+    cutRuns(cut, othersOf(doc.cut.cuts, index), baseFaces, areaBounds),
   );
   const extentOf = runOf.map((runs) =>
     runs ? { a: runs.extendedA, b: runs.extendedB } : null,
   );
-  const cells = buildCutCells(bounds, doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })));
+  const cells = buildCutCells(
+    bounds,
+    doc.cut.cuts.map((cut) => ({ a: cut.a, b: cut.b })),
+    areaBounds,
+  );
   const labeled = labelCells(mergeSliverCells(cells, baseFaces, doc.cut.minPiece));
   const inactive = inactiveCuts(doc.cut.cuts, labeled);
   // A cut the merge removed does not split anything, so fastenings may span it.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useProjectStore } from '../store/projectStore';
+import { pathLabel } from '../path/clones';
 import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import type { ProjectDoc, Subpath } from '../types/project';
 import { effectivePathColor, inheritedPathColor } from '../path/colors';
@@ -92,18 +93,40 @@ describe('selection and grouping', () => {
     expect(after).toBeCloseTo(before, 6);
   });
 
-  it('names clones after the source and the clone number', () => {
+  it('derives clone labels from the source instead of storing them', () => {
     const store = useProjectStore.getState();
     store.renamePath('p1', 'Heart');
     store.selectPaths(['p1']);
     store.cloneSelection();
     store.selectPaths(['p1']);
     store.cloneSelection();
-    const names = useProjectStore
+    const clones = useProjectStore
       .getState()
-      .doc.subpaths.filter((item) => item.cloneOf === 'p1')
-      .map((item) => item.name);
-    expect(names).toEqual(['Heart.1', 'Heart.2']);
+      .doc.subpaths.filter((item) => item.cloneOf === 'p1');
+    expect(clones.map((item) => item.name)).toEqual([undefined, undefined]);
+    expect(clones.map((item) => pathLabel(useProjectStore.getState().doc.subpaths, item, 'Path')))
+      .toEqual(['Heart.1', 'Heart.2']);
+
+    // Renaming the source renames the clones.
+    store.renamePath('p1', 'Body');
+    const renamed = useProjectStore
+      .getState()
+      .doc.subpaths.filter((item) => item.cloneOf === 'p1');
+    expect(renamed.map((item) => pathLabel(useProjectStore.getState().doc.subpaths, item, 'Path')))
+      .toEqual(['Body.1', 'Body.2']);
+  });
+
+  it('drops generated clone names so the label follows the source', () => {
+    const project = createDefaultProject();
+    project.subpaths = [
+      { ...project.subpaths[0], id: 'p1', name: undefined },
+      { ...project.subpaths[0], id: 'c1', name: 'Путь 1.1', cloneOf: 'p1' },
+      { ...project.subpaths[0], id: 'c2', name: 'Left arrow', cloneOf: 'p1' },
+    ];
+    const doc = normalizeProject(project);
+    expect(doc.subpaths.find((item) => item.id === 'c1')?.name).toBeUndefined();
+    // A name the user typed is kept.
+    expect(doc.subpaths.find((item) => item.id === 'c2')?.name).toBe('Left arrow');
   });
 
   it('renames a group without touching its paths', () => {

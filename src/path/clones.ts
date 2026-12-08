@@ -1,6 +1,32 @@
 import type { PathNode, ProjectDoc, Subpath, Vec2 } from '../types/project';
 import { makeId } from '../lib/id';
 
+/**
+ * Default label of a path. Clones are named after their source and their number
+ * among its clones, so renaming the source renames them too.
+ * `defaultName` is the translated "Path" word.
+ */
+export function pathLabel(
+  subpaths: Subpath[],
+  subpath: Subpath,
+  defaultName: string,
+): string {
+  if (subpath.name) return subpath.name;
+  const index = subpaths.findIndex((item) => item.id === subpath.id);
+  const own = `${defaultName} ${index + 1}`;
+  if (!subpath.cloneOf) return own;
+  const rootId = rootSourceId(subpaths, subpath.id) ?? subpath.cloneOf;
+  const root = subpaths.find((item) => item.id === rootId);
+  if (!root) return own;
+  const rootIndex = subpaths.findIndex((item) => item.id === root.id);
+  const base = root.name || `${defaultName} ${rootIndex + 1}`;
+  const clones = subpaths.filter(
+    (item) => item.cloneOf && (rootSourceId(subpaths, item.id) ?? item.cloneOf) === rootId,
+  );
+  const ordinal = clones.findIndex((item) => item.id === subpath.id) + 1;
+  return `${base}.${Math.max(1, ordinal)}`;
+}
+
 /** Resolve a clone chain to the original (non-clone) subpath id. */
 export function rootSourceId(subpaths: Subpath[], id: string): string | null {
   const byId = new Map(subpaths.map((subpath) => [subpath.id, subpath]));

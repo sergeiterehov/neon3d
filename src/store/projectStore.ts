@@ -305,8 +305,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         if (root) {
           const offset = subpath.cloneOffset ?? { x: 0, y: 0 };
           return nameClone(
-            doc,
-            root,
             makeClone(
               root,
               { x: offset.x + MOVE_STEP, y: offset.y - MOVE_STEP },
@@ -566,7 +564,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const offset = source.cloneOf
         ? { x: base.x + MOVE_STEP, y: base.y + MOVE_STEP }
         : { x: MOVE_STEP + existing * 8, y: MOVE_STEP + existing * 8 };
-      return nameClone(doc, root, makeClone(root, offset, source.groupId ?? null));
+      return nameClone(makeClone(root, offset, source.groupId ?? null));
     });
     get().commit((draft) => {
       draft.subpaths = [...draft.subpaths, ...clones];
@@ -1022,15 +1020,14 @@ function offsetClone(
   return moved;
 }
 
-function pathDisplayName(doc: ProjectDoc, subpath: Subpath): string {
-  const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
-  return subpath.name || `${i18n.t('path.defaultName')} ${index + 1}`;
-}
-
-/** Name a fresh clone after its source and the next clone number. */
-function nameClone(doc: ProjectDoc, root: Subpath, clone: Subpath): Subpath {
-  const cloned = doc.subpaths.filter((item) => item.cloneOf === root.id).length;
-  return { ...clone, name: `${pathDisplayName(doc, root)}.${cloned + 1}` };
+/**
+ * A fresh clone keeps no name of its own: its label is derived from the source, so
+ * renaming the source renames every clone.
+ */
+function nameClone(clone: Subpath): Subpath {
+  const named = { ...clone };
+  delete named.name;
+  return named;
 }
 
 function cloneGroupTree(

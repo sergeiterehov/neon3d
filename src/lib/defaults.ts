@@ -251,6 +251,19 @@ export function normalizeProject(input: unknown): ProjectDoc {
     }
     return next;
   });
+  // Clones used to store generated names like "Path 3.1"; drop them so the label
+  // follows the source again.
+  result.subpaths = result.subpaths.map((subpath) => {
+    if (!subpath.cloneOf || !subpath.name) return subpath;
+    const source = result.subpaths.find((item) => item.id === subpath.cloneOf);
+    const sourceIndex = source ? result.subpaths.findIndex((item) => item.id === source.id) : -1;
+    const generated = /^(.*?)(\d+)\.(\d+)$/.exec(subpath.name);
+    const fromSourceName = source?.name
+      ? subpath.name.startsWith(`${source.name}.`)
+      : false;
+    const autoNumbered = !!generated && Number(generated[2]) === sourceIndex + 1;
+    return autoNumbered || fromSourceName ? { ...subpath, name: undefined } : subpath;
+  });
   return syncClones(result);
 }
 
