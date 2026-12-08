@@ -249,13 +249,34 @@ export function CutEditor() {
         const extent = plan.extents.find((item) => item.cutId === cut.id) ?? cut;
         const start = extent.a;
         const end = extent.b;
+        // The seam runs along the line and detours around every dovetail, so a lock
+        // reads as part of the cut instead of a separate shape.
+        const lengthSq = Math.max(
+          1e-6,
+          (cut.b.x - cut.a.x) ** 2 + (cut.b.y - cut.a.y) ** 2,
+        );
+        const alongOf = (point: Vec2) =>
+          ((point.x - cut.a.x) * (cut.b.x - cut.a.x) +
+            (point.y - cut.a.y) * (cut.b.y - cut.a.y)) /
+          lengthSq;
+        const seamPoints: [number, number, number][] = [[start.x, start.y, z]];
+        plan.dovetails
+          .filter((item) => item.cutId === cut.id)
+          .sort((left, right) => alongOf(left.center) - alongOf(right.center))
+          .forEach((tab) => {
+            const [entry, exit, farEnd, farStart] = tab.polygon;
+            seamPoints.push(
+              [entry.x, entry.y, z],
+              [farStart.x, farStart.y, z],
+              [farEnd.x, farEnd.y, z],
+              [exit.x, exit.y, z],
+            );
+          });
+        seamPoints.push([end.x, end.y, z]);
         return (
           <group key={cut.id}>
             <Line
-              points={[
-                [start.x, start.y, z],
-                [end.x, end.y, z],
-              ]}
+              points={seamPoints}
               color={selected ? '#2ee6c5' : '#ff4d4d'}
               lineWidth={selected ? 2.6 : 1.5}
               dashed
@@ -311,21 +332,6 @@ export function CutEditor() {
           gapSize={1.5}
           depthTest={false}
           renderOrder={24}
-        />
-      ))}
-      {plan.dovetails.map((dovetail) => (
-        <Line
-          key={`dovetail-${dovetail.cutId}-${dovetail.seam}`}
-          points={[
-            ...dovetail.polygon.map(
-              (point): [number, number, number] => [point.x, point.y, z + 0.02],
-            ),
-            [dovetail.polygon[0].x, dovetail.polygon[0].y, z + 0.02],
-          ]}
-          color="#7bd88f"
-          lineWidth={1.4}
-          depthTest={false}
-          renderOrder={26}
         />
       ))}
       {plan.joints.map((joint) => (

@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import { Group, Stack, Text, TextInput } from '@mantine/core';
+import { Badge, Group, Stack, Text, TextInput } from '@mantine/core';
 import {
   IconFolder,
   IconHammer,
   IconLink,
+  IconPalette,
   IconPolygon,
+  IconRoute,
   IconVectorSpline,
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +17,8 @@ import { NodeSection } from '../inspector/NodeSection';
 import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
 import { flattenSubpath } from '../../path/segments';
-import { descendantPathIds } from '../../path/groups';
+import { descendantPathIds, effectivePathIds } from '../../path/groups';
+import { computeStripMetrics } from '../../path/strip';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -33,6 +36,38 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const index = active ? doc.subpaths.findIndex((subpath) => subpath.id === active.id) : -1;
 
   const palette = useMemo(() => paletteOf(doc), [doc]);
+
+  const selectedIds = useMemo(
+    () => new Set(effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds)),
+    [doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds],
+  );
+  const selectedPaths = useMemo(
+    () => doc.subpaths.filter((subpath) => selectedIds.has(subpath.id)),
+    [doc.subpaths, selectedIds],
+  );
+  const summary = useMemo(() => {
+    if (selectedPaths.length < 2) return null;
+    const strips = selectedPaths.filter((subpath) => subpath.kind !== 'construction');
+    const total = strips.reduce(
+      (acc, subpath) => {
+        const metrics = computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset);
+        acc.length += metrics.length;
+        acc.sections += metrics.sections;
+        acc.cuts += metrics.cutCount;
+        acc.waste += metrics.waste;
+        return acc;
+      },
+      { length: 0, sections: 0, cuts: 0, waste: 0 },
+    );
+    const colors = new Map<string, number>();
+    for (const subpath of strips) {
+      const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
+      const color = effectivePathColor(doc, subpath, index);
+      colors.set(color, (colors.get(color) ?? 0) + 1);
+    }
+    const power = (total.length / 1000) * doc.tape.powerPerMeter;
+    return { count: selectedPaths.length, strips: strips.length, ...total, power, colors };
+  }, [selectedPaths, doc]);
 
   // A group has its own name; do not fall back to its first child path.
   const group =
@@ -103,6 +138,75 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
 
   return (
     <Stack gap="md">
+      {summary ? (
+        <SectionCard
+          variant={variant}
+          title={t('path.summary', { count: summary.count })}
+          icon={<IconRoute size={13} />}
+          description={t('path.summaryHint')}
+        >
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              {t('path.summaryLength')}
+            </Text>
+            <Text size="xs" className="mono">
+              {summary.length.toFixed(1)} mm
+            </Text>
+          </Group>
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              {t('path.summarySections')}
+            </Text>
+            <Text size="xs" className="mono">
+              {summary.sections} × {doc.tape.cutPitch.toFixed(2)} mm
+            </Text>
+          </Group>
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              {t('path.summaryCuts')}
+            </Text>
+            <Text size="xs" className="mono">
+              {summary.cuts}
+            </Text>
+          </Group>
+          {summary.waste > 0.005 ? (
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                {t('path.summaryWaste')}
+              </Text>
+              <Text size="xs" className="mono" c="orange.4">
+                {summary.waste.toFixed(1)} mm
+              </Text>
+            </Group>
+          ) : null}
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">
+              {t('path.summaryPower')}
+            </Text>
+            <Text size="xs" className="mono">
+              {(summary.power / doc.tape.voltage).toFixed(2)} A · {summary.power.toFixed(1)} W
+            </Text>
+          </Group>
+          <Group gap={6} wrap="nowrap">
+            <IconPalette size={13} />
+            <Text size="xs" c="dimmed">
+              {t('path.summaryColors')}
+            </Text>
+            <Group gap={4}>
+              {[...summary.colors.entries()].map(([color, count]) => (
+                <Badge
+                  key={color}
+                  size="xs"
+                  variant="light"
+                  styles={{ root: { backgroundColor: `${color}22`, color } }}
+                >
+                  {count}
+                </Badge>
+              ))}
+            </Group>
+          </Group>
+        </SectionCard>
+      ) : null}
       <SectionCard variant={variant} title={t('sections.path')}>
         <TextInput
           key={active.id}

@@ -49,6 +49,8 @@ export function createDefaultProject(): ProjectDoc {
       snapTolerance: 2,
       palette: [DEFAULT_PALETTE[0]],
       activeColor: DEFAULT_PALETTE[0],
+      voltage: 12,
+      powerPerMeter: 6,
     },
     base: {
       method: 'stroke',
@@ -115,6 +117,11 @@ function normalizeActiveColor(value: unknown, palette: unknown): string {
   return normalizePalette(palette)[0];
 }
 
+function positive(value: unknown, fallback: number): number {
+  const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export function cloneProject(doc: ProjectDoc): ProjectDoc {
   return structuredClone(doc);
 }
@@ -170,6 +177,8 @@ export function normalizeProject(input: unknown): ProjectDoc {
       ...(doc.tape ?? {}),
       palette: normalizePalette(doc.tape?.palette),
       activeColor: normalizeActiveColor(doc.tape?.activeColor, doc.tape?.palette),
+      voltage: positive(doc.tape?.voltage, base.tape.voltage),
+      powerPerMeter: positive(doc.tape?.powerPerMeter, base.tape.powerPerMeter),
     },
     base: normalizeBase(doc.base, base.base),
     frame: { ...base.frame, ...(doc.frame ?? {}) },

@@ -4,9 +4,25 @@ import { useComputedColorScheme } from '@mantine/core';
 import * as THREE from 'three';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
+import { useProjectStore } from '../store/projectStore';
+import { channelWidthFor } from '../geometry/baseArea';
+import { differenceFaces, strokePath } from '../geometry/clipper';
+import { bandsFromSubpaths, trimBandsPerPath } from '../geometry/strips';
+import { effectivePathColor } from '../path/colors';
+import { stripRemainder } from '../path/remainder';
+import { flattenSubpath } from '../path/segments';
 import { ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
-/** Flat preview of the base and channel used while editing in 2D. */
+interface TapeStripView {
+  id: string;
+  color: string;
+  solidFill: THREE.BufferGeometry | null;
+  solidLines: [number, number, number][];
+  tailFill: THREE.BufferGeometry | null;
+  tailLines: [number, number, number][];
+}
+
+/** Flat preview of the base, the strip and its channel while editing in 2D. */
 export function TwoDGeometry() {
   const mode = useUIStore((state) => state.mode);
   const showBase = useUIStore((state) => state.show.base);
@@ -14,40 +30,64 @@ export function TwoDGeometry() {
   const showChannel = useUIStore((state) => state.show.channelContour);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const scheme = useComputedColorScheme('dark');
+  const doc = useProjectStore((state) => state.doc);
 
   const plan = usePlanStore((state) => state.plan);
-  const data = useMemo(
-    () => ({
-      baseFaces: plan?.baseFaces ?? [],
-      channelFaces: plan?.channelFaces ?? [],
-    }),
-    [plan],
-  );
+  const baseFaces = useMemo(() => plan?.baseFaces ?? [], [plan]);
 
-  const baseFill = useMemo(() => shapesGeometry(data.baseFaces, 0.03), [data.baseFaces]);
-  const channelFill = useMemo(
-    () => shapesGeometry(data.channelFaces, 0.05),
-    [data.channelFaces],
-  );
-  const baseLines = useMemo(
-    () => ringSegments(ringsOf(data.baseFaces), 0.07),
-    [data.baseFaces],
-  );
-  const channelLines = useMemo(
-    () => ringSegments(ringsOf(data.channelFaces), 0.08),
-    [data.channelFaces],
-  );
+  const baseFill = useMemo(() => shapesGeometry(baseFaces, 0.03), [baseFaces]);
+  const baseLines = useMemo(() => ringSegments(ringsOf(baseFaces), 0.07), [baseFaces]);
+
+  // Each strip keeps its own tape colour, so the 2D fill matches the glow in 3D.
+  const strips = useMemo<TapeStripView[]>(() => {
+    const width = channelWidthFor(doc.base, doc.tape);
+    const list = doc.subpaths
+      .map((subpath, index) => ({ subpath, index }))
+      .filter(({ subpath }) => subpath.kind !== 'construction');
+    const bands = bandsFromSubpaths(
+      list.map(({ subpath }) => subpath),
+      width,
+    );
+    const trimmed = doc.stripAutoSplit ? trimBandsPerPath(bands) : null;
+    return list.map(({ subpath, index }, order) => {
+        const flat = flattenSubpath(subpath, 0.2);
+        const band = trimmed
+          ? trimmed[order] ?? []
+          : flat.points.length >= 2
+            ? strokePath(flat.points, width, subpath.closed, 'butt')
+            : [];
+        const remainder = stripRemainder(subpath, doc.tape.cutPitch, subpath.seamOffset);
+        const tail =
+          remainder && remainder.points.length >= 2
+            ? strokePath(remainder.points, width, false, 'butt')
+            : [];
+        const solid = tail.length > 0 ? differenceFaces(band, tail) : band;
+        return {
+          id: subpath.id,
+          color: effectivePathColor(doc, subpath, index),
+          solidFill: shapesGeometry(solid, 0.05),
+          solidLines: ringSegments(ringsOf(solid), 0.08),
+          tailFill: shapesGeometry(tail, 0.045),
+          tailLines: ringSegments(ringsOf(tail), 0.09),
+        };
+    });
+  }, [doc]);
 
   useEffect(
     () => () => {
       baseFill?.dispose();
-      channelFill?.dispose();
+      for (const strip of strips) {
+        strip.solidFill?.dispose();
+        strip.tailFill?.dispose();
+      }
     },
-    [baseFill, channelFill],
+    [baseFill, strips],
   );
 
   if (mode !== '2d') return null;
   const dark = scheme === 'dark';
+  const solidOpacity = 0.3 * overlayOpacity;
+  const tailOpacity = 0.12 * overlayOpacity;
 
   return (
     <group>
@@ -62,17 +102,34 @@ export function TwoDGeometry() {
           />
         </mesh>
       ) : null}
-      {showChannel && channelFill ? (
-        <mesh geometry={channelFill} renderOrder={7}>
-          <meshBasicMaterial
-            color="#f6a623"
-            transparent
-            opacity={0.34 * overlayOpacity}
-            depthWrite={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ) : null}
+      {showChannel
+        ? strips.map((strip) => (
+            <group key={strip.id}>
+              {strip.solidFill ? (
+                <mesh geometry={strip.solidFill} renderOrder={7}>
+                  <meshBasicMaterial
+                    color={strip.color}
+                    transparent
+                    opacity={solidOpacity}
+                    depthWrite={false}
+                    side={THREE.DoubleSide}
+                  />
+                </mesh>
+              ) : null}
+              {strip.tailFill ? (
+                <mesh geometry={strip.tailFill} renderOrder={7}>
+                  <meshBasicMaterial
+                    color={strip.color}
+                    transparent
+                    opacity={tailOpacity}
+                    depthWrite={false}
+                    side={THREE.DoubleSide}
+                  />
+                </mesh>
+              ) : null}
+            </group>
+          ))
+        : null}
       {showBase && showBaseContour && baseLines.length > 0 ? (
         <Line
           points={baseLines}
@@ -85,18 +142,39 @@ export function TwoDGeometry() {
           renderOrder={20}
         />
       ) : null}
-      {showChannel && channelLines.length > 0 ? (
-        <Line
-          points={channelLines}
-          segments
-          color="#f6a623"
-          lineWidth={1.4}
-          transparent
-          opacity={overlayOpacity}
-          depthTest={false}
-          renderOrder={21}
-        />
-      ) : null}
+      {showChannel
+        ? strips.map((strip) => (
+            <group key={`lines-${strip.id}`}>
+              {strip.solidLines.length > 0 ? (
+                <Line
+                  points={strip.solidLines}
+                  segments
+                  color={strip.color}
+                  lineWidth={1.4}
+                  transparent
+                  opacity={overlayOpacity}
+                  depthTest={false}
+                  renderOrder={21}
+                />
+              ) : null}
+              {strip.tailLines.length > 0 ? (
+                <Line
+                  points={strip.tailLines}
+                  segments
+                  color={strip.color}
+                  lineWidth={1.2}
+                  dashed
+                  dashSize={1.6}
+                  gapSize={1.4}
+                  transparent
+                  opacity={0.8 * overlayOpacity}
+                  depthTest={false}
+                  renderOrder={22}
+                />
+              ) : null}
+            </group>
+          ))
+        : null}
     </group>
   );
 }

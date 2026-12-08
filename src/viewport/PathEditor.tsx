@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { flattenSubpath, nearestOnSubpath } from '../path/segments';
+import { splitRemainderLine, stripRemainder } from '../path/remainder';
 import { translateSubpath } from '../path/edit';
 import {
   angleOf,
@@ -195,13 +196,22 @@ export function PathEditor() {
     () =>
       doc.subpaths.map((subpath, index) => {
         const flat = flattenSubpath(subpath, 0.04);
-        const points: [number, number, number][] = flat.points.map((p) => [p.x, p.y, zLine]);
-        if (subpath.closed && points.length > 1) points.push(points[0]);
+        const construction = subpath.kind === 'construction';
+        const remainder = construction
+          ? null
+          : stripRemainder(subpath, doc.tape.cutPitch, subpath.seamOffset);
+        // The part of the tape that does not fill a whole pitch is drawn dashed.
+        const split = remainder
+          ? splitRemainderLine(flat.points, subpath.closed, remainder.from, remainder.tail)
+          : { solid: [flat.points], dashed: [] };
+        const toLine = (line: Vec2[]): [number, number, number][] =>
+          line.map((point) => [point.x, point.y, zLine]);
         return {
           id: subpath.id,
-          points,
           color: effectivePathColor(doc, subpath, index),
-          construction: subpath.kind === 'construction',
+          construction,
+          solid: split.solid.map(toLine),
+          dashed: split.dashed.map(toLine),
         };
       }),
     [doc, zLine],
@@ -1061,25 +1071,49 @@ export function PathEditor() {
       </mesh>
 
       {showPath
-        ? paths.map(({ id, points, color: pathColor, construction }) => {
-            if (points.length < 2) return null;
+        ? paths.map(({ id, solid, dashed, color: pathColor, construction }) => {
             const editing = tool === 'pen' || tool === 'arc';
             const selected = selectedSet.has(id) || (editing && id === activeId);
             const dimmed = mode === '2d' && selectedSet.size > 0 && !selected;
+            const opacity = (dimmed ? 0.45 : selected ? 1 : 0.7) * overlayOpacity;
+            const stroke = selected ? '#2ee6c5' : pathColor;
             return (
-              <Line
-                key={id}
-                points={points}
-                color={selected ? '#2ee6c5' : pathColor}
-                lineWidth={selected ? 2.4 : 1.4}
-                dashed={construction}
-                dashSize={2.5}
-                gapSize={2}
-                transparent
-                opacity={(dimmed ? 0.45 : selected ? 1 : 0.7) * overlayOpacity}
-                depthTest={false}
-                renderOrder={25}
-              />
+              <group key={id}>
+                {solid.map((points, lineIndex) =>
+                  points.length < 2 ? null : (
+                    <Line
+                      key={`solid-${lineIndex}`}
+                      points={points}
+                      color={stroke}
+                      lineWidth={selected ? 2.4 : 1.4}
+                      dashed={construction}
+                      dashSize={2.5}
+                      gapSize={2}
+                      transparent
+                      opacity={opacity}
+                      depthTest={false}
+                      renderOrder={25}
+                    />
+                  ),
+                )}
+                {dashed.map((points, lineIndex) =>
+                  points.length < 2 ? null : (
+                    <Line
+                      key={`dashed-${lineIndex}`}
+                      points={points}
+                      color={stroke}
+                      lineWidth={selected ? 2.2 : 1.3}
+                      dashed
+                      dashSize={2.5}
+                      gapSize={2}
+                      transparent
+                      opacity={opacity * 0.7}
+                      depthTest={false}
+                      renderOrder={25}
+                    />
+                  ),
+                )}
+              </group>
             );
           })
         : null}

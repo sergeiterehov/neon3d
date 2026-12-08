@@ -40,11 +40,7 @@ export function ringSegments(rings: Vec2[][], z: number): Point3[] {
   return points;
 }
 
-export function shapesGeometry(
-  faces: FacePoly[],
-  z: number,
-): THREE.BufferGeometry | null {
-  if (!faces.length) return null;
+function shapesOf(faces: FacePoly[]): THREE.Shape[] {
   const shapes: THREE.Shape[] = [];
   for (const face of faces) {
     if (face.outer.length < 3) continue;
@@ -61,8 +57,33 @@ export function shapesGeometry(
     }
     shapes.push(shape);
   }
+  return shapes;
+}
+
+export function shapesGeometry(
+  faces: FacePoly[],
+  z: number,
+): THREE.BufferGeometry | null {
+  const shapes = shapesOf(faces);
   if (!shapes.length) return null;
   const geometry = new THREE.ShapeGeometry(shapes);
+  geometry.translate(0, 0, z);
+  return geometry;
+}
+
+/** Flat faces extruded upwards from `z` by `height`, used for the tape body. */
+export function extrudedGeometry(
+  faces: FacePoly[],
+  z: number,
+  height: number,
+): THREE.BufferGeometry | null {
+  const shapes = shapesOf(faces);
+  if (!shapes.length || height <= 0) return null;
+  const geometry = new THREE.ExtrudeGeometry(shapes, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: 4,
+  });
   geometry.translate(0, 0, z);
   return geometry;
 }

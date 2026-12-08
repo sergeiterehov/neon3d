@@ -122,6 +122,10 @@ export interface TapeSettings {
   palette?: string[];
   /** Colour applied to new paths and to the current selection. */
   activeColor?: string;
+  /** Supply voltage of the tape, V. */
+  voltage: number;
+  /** Rated power of the tape per metre of length, W/m. */
+  powerPerMeter: number;
 }
 
 export interface BaseSettings {

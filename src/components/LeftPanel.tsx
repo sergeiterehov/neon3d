@@ -27,7 +27,7 @@ import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { buildTree, type TreeNode } from '../path/groups';
-import { effectivePathColor, inheritedPathColor } from '../path/colors';
+import { effectivePathColor } from '../path/colors';
 import {
   ObjectMenuItems,
   ROOT_CUTS,
@@ -238,14 +238,12 @@ export function LeftPanel() {
             const tint = value.startsWith('piece:') && oversized
               ? '#ff4d4d'
               : subpath
-              ? subpath.cloneOf
-                ? (inheritedPathColor(doc, subpath) ?? effectivePathColor(doc, subpath, index))
-                : effectivePathColor(doc, subpath, index)
-              : value.startsWith('hole:')
-                ? HOLE_COLOR
-                : value.startsWith('cut:')
-                  ? CUT_COLOR
-                  : undefined;
+                ? effectivePathColor(doc, subpath, index)
+                : value.startsWith('hole:')
+                  ? HOLE_COLOR
+                  : value.startsWith('cut:')
+                    ? CUT_COLOR
+                    : undefined;
             const labelTint = subpath
               ? subpath.cloneOf
                 ? CLONE_TEXT_COLOR
