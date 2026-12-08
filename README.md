@@ -45,9 +45,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   and cut marks. The 3D model is built when you switch to 3D (and before export), not on every
   move in 2D.
 - **Transparency and layers:** separate sliders for the 3D model and the 2D geometry, plus
-  toggles for the base/channel outlines and every layer. “Cut marks” hides the whole print-cut
-  overlay — red cut lines and the orange pitch marks — and switches itself back on when the cut
-  tool is selected.
+  toggles for the base/channel outlines and every layer, and a “Rulers” switch for the measuring
+  lines. “Cut marks” hides the whole print-cut overlay — red cut lines and the orange pitch
+  marks — and switches itself back on when the cut tool is selected.
 - **Selection and groups:** click to select, `Shift` to add/remove, `⌘/Ctrl + A` for everything,
   a CAD-style box on empty space — left to right keeps only paths fully inside, right to left
   keeps everything it touches; empty click or `Esc` to clear; nested groups (groups inside groups), duplicate, delete, drag to move, arrow keys and
@@ -66,9 +66,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Strip crossings:** crossings are highlighted in red by default. “Auto-split” trims later
   strips against earlier ones (the first strip is preserved), so a strip may break into several
   segments. The result is display-only.
-- **Strip glow (3D):** off by default; when enabled the band is lit in its path colour and the
-  light falls off in nested halos, so it reads as a neon tube instead of a flat translucent
-  rectangle. With the glow off the tape is drawn unlit and matte.
+- **Strip glow (3D):** off by default; when enabled the band is lit in its path colour and a
+  bloom pass spreads the light over the base, so it reads as a neon tube instead of a flat
+  translucent rectangle. With the glow off the tape is drawn unlit and matte.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
 - **Build progress:** the model builds in the worker and reports its percentage by stage

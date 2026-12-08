@@ -545,6 +545,7 @@ export const ru: Translation = {
     frame: 'Рамка',
     path: 'Путь',
     cutMarks: 'Риски разреза',
+    rulers: 'Линейки',
     holes: 'Отверстия',
     select: 'Выбор',
     pen: 'Перо',

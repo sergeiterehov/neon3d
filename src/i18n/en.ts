@@ -542,6 +542,7 @@ export const en = {
     frame: 'Frame',
     path: 'Path',
     cutMarks: 'Cut marks',
+    rulers: 'Rulers',
     holes: 'Holes',
     select: 'Select',
     pen: 'Pen',

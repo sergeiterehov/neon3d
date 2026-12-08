@@ -1,4 +1,5 @@
 import { GizmoHelper, GizmoViewport, OrthographicCamera } from '@react-three/drei';
+import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { useComputedColorScheme } from '@mantine/core';
 import { useModelStore } from '../store/modelStore';
 import { useProjectStore } from '../store/projectStore';
@@ -30,6 +31,7 @@ export function Scene() {
   const showEdges = useUIStore((state) => state.showEdges);
   const showBase = useUIStore((state) => state.show.base);
   const showFrame = useUIStore((state) => state.show.frame);
+  const showGlow = useUIStore((state) => state.show.glow);
   const explode = useUIStore((state) => state.explode);
   const mode = useUIStore((state) => state.mode);
   const modelOpacity = useUIStore((state) => state.modelOpacity);
@@ -104,6 +106,17 @@ export function Scene() {
       <CutMarks />
       <HoleMarkers />
       <PathEditor />
+      {showGlow && mode === '3d' ? (
+        <EffectComposer multisampling={0}>
+          <Bloom
+            mipmapBlur
+            intensity={2.1}
+            luminanceThreshold={0.55}
+            luminanceSmoothing={0.2}
+            radius={0.85}
+          />
+        </EffectComposer>
+      ) : null}
       <CameraRig />
       <GizmoHelper alignment="bottom-right" margin={[74, 74]}>
         <GizmoViewport

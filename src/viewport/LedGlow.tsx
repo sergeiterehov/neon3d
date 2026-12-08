@@ -15,12 +15,13 @@ import { extrudedGeometry, shapesGeometry } from './faceGeometry';
  * translucent rectangle.
  */
 const GLOW_LAYERS = [
-  { grow: 1.08, opacity: 0.26 },
-  { grow: 1.2, opacity: 0.15 },
-  { grow: 1.38, opacity: 0.095 },
-  { grow: 1.62, opacity: 0.055 },
-  { grow: 1.95, opacity: 0.032 },
-  { grow: 2.45, opacity: 0.018 },
+  { grow: 1.05, opacity: 0.34 },
+  { grow: 1.12, opacity: 0.22 },
+  { grow: 1.22, opacity: 0.15 },
+  { grow: 1.36, opacity: 0.1 },
+  { grow: 1.55, opacity: 0.062 },
+  { grow: 1.85, opacity: 0.036 },
+  { grow: 2.3, opacity: 0.02 },
 ] as const;
 
 interface GlowLayer {
@@ -172,7 +173,7 @@ export function LedGlow() {
               <meshStandardMaterial
                 color={strip.color}
                 emissive={new THREE.Color(strip.color)}
-                emissiveIntensity={glow ? 0.62 : 0.12}
+                emissiveIntensity={glow ? 2.1 : 0.12}
                 roughness={0.35}
                 metalness={0}
                 transparent
@@ -185,7 +186,7 @@ export function LedGlow() {
               <meshStandardMaterial
                 color={strip.color}
                 emissive={new THREE.Color(strip.color)}
-                emissiveIntensity={glow ? 0.3 : 0.06}
+                emissiveIntensity={glow ? 0.9 : 0.06}
                 roughness={0.45}
                 metalness={0}
                 transparent

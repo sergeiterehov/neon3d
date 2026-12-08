@@ -56,7 +56,8 @@ export function RulerMarks({ draft }: { draft: { a: Vec2; b: Vec2 } | null }) {
   const thickness = useProjectStore((state) => state.doc.base.thickness);
   const selectedRulerId = useUIStore((state) => state.selectedRulerId);
   const mode = useUIStore((state) => state.mode);
-  if (mode !== '2d') return null;
+  const visible = useUIStore((state) => state.show.rulers);
+  if (mode !== '2d' || !visible) return null;
   const z = thickness + 0.36;
 
   return (

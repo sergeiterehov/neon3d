@@ -221,6 +221,7 @@ export function ViewportToolbar() {
                     ['tape', t('viewport.tape')],
                     ['glow', t('viewport.glow')],
                     ['cutMarks', t('viewport.cutMarks')],
+                    ['rulers', t('viewport.rulers')],
                     ['holes', t('viewport.holes')],
                   ] as const
                 ).map(([key, label]) => (

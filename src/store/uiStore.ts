@@ -26,6 +26,7 @@ export interface ShowFlags {
   path: boolean;
   cutMarks: boolean;
   holes: boolean;
+  rulers: boolean;
   baseContour: boolean;
   channelContour: boolean;
   overlaps: boolean;
@@ -123,6 +124,7 @@ export const useUIStore = create<UIStore>()((set) => ({
     path: true,
     cutMarks: true,
     holes: true,
+    rulers: true,
     baseContour: true,
     channelContour: true,
     overlaps: true,
@@ -161,8 +163,13 @@ export const useUIStore = create<UIStore>()((set) => ({
       tool,
       arc: emptyArc(),
       penTargetId: null,
-      // Drawing a cut only makes sense with its lines visible.
-      show: tool === 'cut' ? { ...state.show, cutMarks: true } : state.show,
+      // Drawing a cut or a ruler only makes sense with its lines visible.
+      show:
+        tool === 'cut'
+          ? { ...state.show, cutMarks: true }
+          : tool === 'ruler'
+            ? { ...state.show, rulers: true }
+            : state.show,
     })),
   setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
   setSelectedRuler: (selectedRulerId) => set({ selectedRulerId }),
