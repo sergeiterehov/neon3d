@@ -165,6 +165,7 @@ function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
     method: legacyContour ? 'stroke' : method,
     fillClosed: legacyContour ? true : !!(source.fillClosed ?? fallback.fillClosed),
     contourOffset: undefined,
+    color: isHexColor(source.color) ? source.color : undefined,
   };
 }
 
@@ -196,7 +197,11 @@ export function normalizeProject(input: unknown): ProjectDoc {
       cutTolerance: nonNegative(doc.tape?.cutTolerance, base.tape.cutTolerance),
     },
     base: normalizeBase(doc.base, base.base),
-    frame: { ...base.frame, ...(doc.frame ?? {}) },
+    frame: {
+      ...base.frame,
+      ...(doc.frame ?? {}),
+      color: isHexColor(doc.frame?.color) ? doc.frame.color : undefined,
+    },
     subpaths: Array.isArray(doc.subpaths)
       ? doc.subpaths
           .filter((s): s is NonNullable<typeof s> => !!s && Array.isArray(s.nodes) && s.nodes.length > 0)

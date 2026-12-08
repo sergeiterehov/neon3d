@@ -1,4 +1,4 @@
-import type { BuildHole, BuildWarning, ProjectDoc, Subpath } from '../types/project';
+import type { BuildHole, BuildWarning, ProjectDoc, Subpath, WarningTarget } from '../types/project';
 import { boundsOfSubpaths, flattenSubpath, nearestOnSubpath } from '../path/segments';
 import type { StripMetrics } from '../path/strip';
 import { bandsFromSubpaths, findStripOverlaps } from './strips';
@@ -35,8 +35,13 @@ export interface CheckBundle {
 
 export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: StripMetrics[]): BuildWarning[] {
   const warnings: BuildWarning[] = [];
-  const add = (code: string, severity: BuildWarning['severity'], message: string) => {
-    warnings.push({ code, severity, message });
+  const add = (
+    code: string,
+    severity: BuildWarning['severity'],
+    message: string,
+    target?: WarningTarget,
+  ) => {
+    warnings.push({ code, severity, message, target });
   };
   const channelWidth =
     doc.base.channelWidthMode === 'auto'
@@ -48,7 +53,12 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
     return warnings;
   }
   for (const subpath of doc.subpaths) {
-    if (subpath.nodes.length < 2) add('emptyPath', 'error', 'A subpath has no drawable segments.');
+    if (subpath.nodes.length < 2) {
+      add('emptyPath', 'error', 'A subpath has no drawable segments.', {
+        kind: 'path',
+        id: subpath.id,
+      });
+    }
   }
   if (!doc.stripAutoSplit && doc.subpaths.length > 1) {
     const bands = bandsFromSubpaths(
@@ -61,22 +71,37 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
         'stripIntersections',
         'warning',
         'LED strips intersect. Enable auto-split or adjust the paths.',
+        { kind: 'settings', tab: 'tape' },
       );
     }
   }
   if (doc.base.method === 'stroke') {
     const wall = (doc.base.strokeWidth - channelWidth) / 2;
     if (wall <= 0) {
-      add('channelTooWide', 'error', 'Channel is wider than the base band.');
+      add('channelTooWide', 'error', 'Channel is wider than the base band.', {
+        kind: 'settings',
+        tab: 'model',
+      });
     } else if (doc.frame.enabled && wall < doc.frame.thickness + 1) {
-      add('channelTooWide', 'warning', 'The channel leaves very little material near the frame walls.');
+      add(
+        'channelTooWide',
+        'warning',
+        'The channel leaves very little material near the frame walls.',
+        { kind: 'settings', tab: 'model' },
+      );
     }
   }
   if (doc.base.thickness - doc.base.channelDepth < 1.2) {
-    add('thinBottom', 'warning', 'Less than 1.2 mm of material is left under the channel.');
+    add('thinBottom', 'warning', 'Less than 1.2 mm of material is left under the channel.', {
+      kind: 'settings',
+      tab: 'model',
+    });
   }
   if (doc.tape.holeDiameter > channelWidth + 1e-6) {
-    add('holeTooBig', 'warning', 'The wire hole is wider than the LED channel.');
+    add('holeTooBig', 'warning', 'The wire hole is wider than the LED channel.', {
+      kind: 'settings',
+      tab: 'tape',
+    });
   }
   if (doc.cut.enabled && doc.cut.cuts.length > 0) {
     for (const cut of doc.cut.cuts) {
@@ -92,6 +117,7 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
             'cutHole',
             'warning',
             `Cut passes ${distance.toFixed(1)} mm from the wire hole at ${hole.x.toFixed(1)}, ${hole.y.toFixed(1)}.`,
+            { kind: 'cut', id: cut.id },
           );
         }
       }
@@ -119,8 +145,18 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
           closed.length > 0 &&
           !closed.some((sp) => pointInRing(flattenSubpath(sp).points, hole));
       }
-      if (outside) add('holeOutside', 'warning', `Wire hole at ${hole.x.toFixed(1)}, ${hole.y.toFixed(1)} is outside the base.`);
-      if (inGroove) add('holeInGroove', 'warning', 'A wire hole intersects the frame glue groove.');
+      const holeTarget: WarningTarget = { kind: 'path', id: hole.subpathId };
+      if (outside) {
+        add(
+          'holeOutside',
+          'warning',
+          `Wire hole at ${hole.x.toFixed(1)}, ${hole.y.toFixed(1)} is outside the base.`,
+          holeTarget,
+        );
+      }
+      if (inGroove) {
+        add('holeInGroove', 'warning', 'A wire hole intersects the frame glue groove.', holeTarget);
+      }
     }
   }
 
@@ -134,6 +170,7 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
         'notMultiple',
         'warning',
         `Subpath ${i + 1}: length ${strip.length.toFixed(2)} mm is not a multiple of ${strip.pitch} mm (Δ ${strip.remainder.toFixed(2)} mm).`,
+        { kind: 'path', id: subpath.id },
       );
     }
     for (const mark of strip.marks) {
@@ -141,7 +178,10 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
         let d = Math.abs(mark.at - bend.at);
         if (subpath.closed) d = Math.min(d, strip.length - d);
         if (d < 5) {
-          add('cutNearBend', 'warning', `A cut mark is ${d.toFixed(1)} mm from a bend.`);
+          add('cutNearBend', 'warning', `A cut mark is ${d.toFixed(1)} mm from a bend.`, {
+            kind: 'path',
+            id: subpath.id,
+          });
           break;
         }
       }
@@ -159,16 +199,25 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
       bounds.minY - pad < -halfH - 0.01 ||
       bounds.maxY + pad > halfH + 0.01
     ) {
-      add('outsideArea', 'info', 'The path or base extends outside the work area.');
+      add('outsideArea', 'info', 'The path or base extends outside the work area.', {
+        kind: 'settings',
+        tab: 'workArea',
+      });
     }
   }
   if (!doc.frame.enabled) {
-    add('frameOff', 'info', 'Frame is disabled; there is no wiring cavity.');
+    add('frameOff', 'info', 'Frame is disabled; there is no wiring cavity.', {
+      kind: 'settings',
+      tab: 'model',
+    });
   } else {
     const innerWidth = doc.workArea.width - 2 * (doc.frame.edgeLip + doc.frame.thickness);
     const innerHeight = doc.workArea.height - 2 * (doc.frame.edgeLip + doc.frame.thickness);
     if (Math.min(innerWidth, innerHeight) < 40) {
-      add('cavitySmall', 'info', 'The frame cavity is small; check that the power supply fits.');
+      add('cavitySmall', 'info', 'The frame cavity is small; check that the power supply fits.', {
+        kind: 'settings',
+        tab: 'model',
+      });
     }
   }
   const unique = new Map<string, BuildWarning>();

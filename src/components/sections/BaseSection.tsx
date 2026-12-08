@@ -5,6 +5,8 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
+import { ColorSetting } from '../ColorSetting';
+import { DEFAULT_BASE_COLOR } from '../../path/colors';
 
 export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -194,6 +196,16 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
           }
         />
       </Group>
+      <ColorSetting
+        label={t('base.color')}
+        color={base.color}
+        fallback={DEFAULT_BASE_COLOR}
+        onChange={(color) =>
+          commit((draft) => {
+            draft.base.color = color ?? undefined;
+          })
+        }
+      />
     </SectionCard>
   );
 }

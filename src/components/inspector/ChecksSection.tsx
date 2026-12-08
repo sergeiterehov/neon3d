@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useModelStore } from '../../store/modelStore';
 import { usePlanStore } from '../../store/planStore';
+import { useProjectStore } from '../../store/projectStore';
+import { useUIStore } from '../../store/uiStore';
 import type { BuildWarning } from '../../types/project';
 
 const order: Record<BuildWarning['severity'], number> = { error: 0, warning: 1, info: 2 };
@@ -17,6 +19,33 @@ const order: Record<BuildWarning['severity'], number> = { error: 0, warning: 1, 
 export function ChecksSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const workerWarnings = useModelStore((state) => state.warnings);
+  const selectPath = useProjectStore((state) => state.selectPath);
+  const clearSelection = useProjectStore((state) => state.clearSelection);
+  const setSelectedCut = useUIStore((state) => state.setSelectedCut);
+  const setSelectedRuler = useUIStore((state) => state.setSelectedRuler);
+  const setSelectedPiece = useUIStore((state) => state.setSelectedPiece);
+  const setRightTab = useUIStore((state) => state.setRightTab);
+
+  // Clicking a warning opens the object it is about.
+  const openTarget = (warning: BuildWarning) => {
+    const target = warning.target;
+    if (!target) return;
+    if (target.kind === 'settings') {
+      setRightTab(target.tab);
+      return;
+    }
+    clearSelection();
+    setSelectedRuler(null);
+    setSelectedPiece(null);
+    if (target.kind === 'cut') {
+      setSelectedCut(target.id);
+      setRightTab('cut');
+      return;
+    }
+    setSelectedCut(null);
+    selectPath(target.id, false);
+    setRightTab('path');
+  };
 
   const plan = usePlanStore((state) => state.plan);
   const planChecks = plan?.checks;
@@ -71,8 +100,26 @@ export function ChecksSection({ variant }: { variant?: SectionVariant } = {}) {
             const color =
               warning.severity === 'error' ? 'red' : warning.severity === 'warning' ? 'orange' : 'blue';
             const label = t(`checks.${warning.code}`, { defaultValue: warning.message });
+            const clickable = !!warning.target;
             return (
-              <div className="check-row" key={`${warning.code}-${index}`}>
+              <div
+                className="check-row"
+                key={`${warning.code}-${index}`}
+                onClick={clickable ? () => openTarget(warning) : undefined}
+                role={clickable ? 'button' : undefined}
+                tabIndex={clickable ? 0 : undefined}
+                onKeyDown={
+                  clickable
+                    ? (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openTarget(warning);
+                        }
+                      }
+                    : undefined
+                }
+                style={clickable ? { cursor: 'pointer' } : undefined}
+              >
                 <ThemeIcon size="sm" variant="light" color={color}>
                   <Icon size={14} />
                 </ThemeIcon>

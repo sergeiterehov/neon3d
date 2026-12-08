@@ -11,6 +11,9 @@ export const DEFAULT_PALETTE = [
 ];
 
 export const DEFAULT_PATH_COLOR = '#93a4b8';
+/** Built-in 3D shades, used until the model colours are set. */
+export const DEFAULT_BASE_COLOR = '#9fb3c4';
+export const DEFAULT_FRAME_COLOR = '#caa36d';
 export const CONSTRUCTION_COLOR = '#6f7d8c';
 export const MAX_PALETTE_SIZE = 12;
 

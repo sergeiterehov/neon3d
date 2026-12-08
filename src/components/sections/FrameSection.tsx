@@ -11,12 +11,15 @@ import { DeferredSlider } from '../DeferredSlider';
 import { Hint } from '../Hint';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
+import { ColorSetting } from '../ColorSetting';
+import { DEFAULT_FRAME_COLOR } from '../../path/colors';
 
 export function FrameSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
   const frame = doc.frame;
+  const base = doc.base;
 
   return (
     <SectionCard
@@ -165,6 +168,17 @@ export function FrameSection({ variant }: { variant?: SectionVariant } = {}) {
           </div>
         </Stack>
       ) : null}
+      <ColorSetting
+        label={t('frame.color')}
+        color={frame.color}
+        fallback={frame.color ?? base.color ?? DEFAULT_FRAME_COLOR}
+        inherited={!frame.color}
+        onChange={(color) =>
+          commit((draft) => {
+            draft.frame.color = color ?? undefined;
+          })
+        }
+      />
     </SectionCard>
   );
 }

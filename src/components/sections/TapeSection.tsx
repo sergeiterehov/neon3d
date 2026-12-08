@@ -7,6 +7,7 @@ import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, paletteOf } from '../../path/colors';
+import { stripSegmentCounts } from '../../geometry/strips';
 import { computeStripMetrics } from '../../path/strip';
 import { PaletteEditor } from '../PaletteEditor';
 
@@ -17,8 +18,18 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const setPalette = useProjectStore((state) => state.setPalette);
   const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
   const tape = doc.tape;
+  const channelWidth =
+    doc.base.channelWidthMode === 'auto'
+      ? tape.width + tape.channelClearance * 2
+      : doc.base.channelWidth;
   const usage = useMemo(() => {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
+    // Cuts are counted per tape piece: one per path, plus the pieces auto-split makes.
+    const segments = stripSegmentCounts(
+      doc.subpaths,
+      channelWidth,
+      doc.stripAutoSplit,
+    );
     doc.subpaths.forEach((subpath, index) => {
       if (subpath.kind === 'construction') return;
       const metrics = computeStripMetrics(subpath, tape.cutPitch, subpath.seamOffset, tape.cutTolerance);
@@ -26,7 +37,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
       row.length += metrics.length;
       row.waste += metrics.waste;
-      row.cuts += metrics.cutCount;
+      row.cuts += segments.get(subpath.id) ?? 1;
       byColor.set(color, row);
     });
     const rows = [...byColor.entries()]
@@ -46,11 +57,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       { length: 0, waste: 0, cuts: 0, power: 0 },
     );
     return { rows, total };
-  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance]);
-  const channelWidth =
-    doc.base.channelWidthMode === 'auto'
-      ? tape.width + tape.channelClearance * 2
-      : doc.base.channelWidth;
+  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, channelWidth]);
 
   return (
     <SectionCard variant={variant} title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>
@@ -261,7 +268,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
                   </Text>
                 </Group>
                 <Text size="xs" className="mono" ta="right">
-                  {(row.length / 1000).toFixed(2)} m
+                  {row.length.toFixed(0)} mm
                 </Text>
                 <Text
                   size="xs"
@@ -281,7 +288,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
               {t('tape.usageTotal')}
             </Text>
             <Text size="xs" className="mono" fw={500} ta="right">
-              {(usage.total.length / 1000).toFixed(2)} m
+              {usage.total.length.toFixed(0)} mm
             </Text>
             <Text
               size="xs"
@@ -302,9 +309,6 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
             </Text>
           </Box>
         )}
-        <Text size="xs" c="dimmed" mt={6}>
-          {t('tape.remainderHint')}
-        </Text>
       </Box>
     </SectionCard>
   );

@@ -147,6 +147,8 @@ export interface BaseSettings {
   channelWidthMode: 'auto' | 'manual';
   channelWidth: number;
   channelDepth: number;
+  /** 3D colour of the base; the built-in shade is used when absent. */
+  color?: string;
 }
 
 export interface FrameSettings {
@@ -163,6 +165,8 @@ export interface FrameSettings {
   cableHoleDiameter: number;
   /** Position along the outer boundary, 0..1. */
   cableHolePosition: number;
+  /** 3D colour of the frame; follows the base colour when absent. */
+  color?: string;
 }
 
 
@@ -277,10 +281,17 @@ export interface ModelStats {
   buildMs: number;
 }
 
+/** Object a warning is about, so clicking the warning can select it. */
+export type WarningTarget =
+  | { kind: 'path'; id: string }
+  | { kind: 'cut'; id: string }
+  | { kind: 'settings'; tab: 'workArea' | 'tape' | 'model' | 'cut' };
+
 export interface BuildWarning {
   code: string;
   severity: 'error' | 'warning' | 'info';
   message: string;
+  target?: WarningTarget;
 }
 
 export interface MeshData {

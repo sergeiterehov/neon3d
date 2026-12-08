@@ -4,7 +4,8 @@ export const en = {
     tagline: 'LED neon design',
   },
   common: {
-    apply: 'Apply',
+    inherited: 'follows the base',
+    resetColor: 'Reset colour',    apply: 'Apply',
     cancel: 'Cancel',
     close: 'Close',
     delete: 'Delete',
@@ -147,7 +148,6 @@ export const en = {
     usageCurrent: 'Current',
     usageHint: 'Actual tape use per colour: length needed, waste and the number of cuts.',
     usageEmpty: 'No strip paths yet — nothing to count.',
-    remainderHint: 'Uneven tape tail: shorter than one cut pitch, so it glows at half strength.',
     cutTolerance: 'Cut tolerance',
     cutToleranceHint: 'A length that misses a whole pitch by no more than this still counts as even.',
   },
@@ -238,6 +238,7 @@ export const en = {
   },
   base: {
     method: 'Base method',
+    color: 'Base colour',
     rect: 'Rectangle',
     stroke: 'Stroke',
     thickness: 'Base thickness',
@@ -259,6 +260,7 @@ export const en = {
   },
   frame: {
     enabled: 'Frame part',
+    color: 'Frame colour',
     enabledHint: 'Separate back wall part with a wire/PSU cavity. Glue it to the base.',
     thickness: 'Wall thickness',
     depth: 'Cavity depth',

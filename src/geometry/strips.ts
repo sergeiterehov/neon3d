@@ -106,6 +106,30 @@ export function trimBandsPerPath(bands: StripBand[]): FacePoly[][] {
   return result;
 }
 
+/**
+ * How many tape pieces each path needs: one per path, and more when auto-split cuts a
+ * path into separate pieces at crossings with earlier ones.
+ */
+export function stripSegmentCounts(
+  subpaths: Subpath[],
+  width: number,
+  autoSplit: boolean,
+  tolerance = 0.2,
+): Map<string, number> {
+  const strips = subpaths.filter((subpath) => subpath.kind !== 'construction');
+  const counts = new Map<string, number>();
+  if (!autoSplit) {
+    for (const subpath of strips) counts.set(subpath.id, 1);
+    return counts;
+  }
+  const bands = bandsFromSubpaths(strips, width, tolerance);
+  const trimmed = trimBandsPerPath(bands);
+  bands.forEach((band, index) => {
+    counts.set(band.id, Math.max(1, trimmed[index]?.length ?? 1));
+  });
+  return counts;
+}
+
 export function trimStripBands(bands: StripBand[]): FacePoly[] {
   return trimBandsPerPath(bands).flat();
 }

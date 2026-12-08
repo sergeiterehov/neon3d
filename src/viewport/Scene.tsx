@@ -2,6 +2,7 @@ import { GizmoHelper, GizmoViewport, OrthographicCamera } from '@react-three/dre
 import { useComputedColorScheme } from '@mantine/core';
 import { useModelStore } from '../store/modelStore';
 import { useProjectStore } from '../store/projectStore';
+import { DEFAULT_BASE_COLOR, DEFAULT_FRAME_COLOR } from '../path/colors';
 import { useUIStore } from '../store/uiStore';
 import { CameraRig } from './CameraRig';
 import { ModelMesh } from './ModelMesh';
@@ -35,8 +36,12 @@ export function Scene() {
   const frameDepth = useProjectStore((state) => state.doc.frame.depth);
 
   const dark = scheme === 'dark';
-  const baseColor = dark ? '#9fb3c4' : '#b9c7d4';
-  const frameColor = dark ? '#caa36d' : '#d9b381';
+  const doc = useProjectStore((state) => state.doc);
+  const baseColor =
+    doc.base.color ?? (dark ? DEFAULT_BASE_COLOR : '#b9c7d4');
+  // The frame follows the base colour unless it has one of its own.
+  const frameColor =
+    doc.frame.color ?? doc.base.color ?? (dark ? DEFAULT_FRAME_COLOR : '#d9b381');
   const edgeColor = dark ? '#141a21' : '#5b6774';
   const background = dark ? '#0d1117' : '#f2f4f6';
   const explodeOffset = -explode * Math.max(20, frameDepth + 18);
