@@ -3,8 +3,9 @@ import type { ProjectDoc } from '../types/project';
 import { useProjectStore } from '../store/projectStore';
 import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
+import { usePlanStore } from '../store/planStore';
 import { geometryClient } from './client';
-import { docRevision } from './plan';
+import { docRevision, seedRevision } from './plan';
 
 /**
  * Pushes the document to the worker: the 2D plan always, the 3D build in 3D mode.
@@ -34,6 +35,14 @@ export function useModelBuild(): void {
   }, [setError, setOcctReady]);
 
   useEffect(() => {
+    // The stores ignore a plan older than the one they show, so the revision counter
+    // has to start above it (a hot reload would otherwise restart it at 1).
+    seedRevision(
+      Math.max(
+        usePlanStore.getState().plan?.revision ?? 0,
+        useModelStore.getState().buildRevision ?? 0,
+      ),
+    );
     geometryClient.requestPlan(doc, docRevision(doc));
   }, [doc]);
 

@@ -118,7 +118,6 @@ export const en = {
     scaleReference: 'Scale the reference',
     scaleReferenceHint: 'The reference stretches with the area; without the tick it keeps its size.',
     gridStep: 'Grid step',
-    guides: 'Show guides',
     area: 'Area {{w}} × {{h}} mm',
   },
   tape: {

@@ -4,6 +4,8 @@ import { pathLabel } from '../path/clones';
 import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import type { ProjectDoc, Subpath } from '../types/project';
 import { effectivePathColor, inheritedPathColor } from '../path/colors';
+import { usePlanStore } from '../store/planStore';
+import { docRevision, seedRevision } from '../geometry/plan';
 
 const path = (id: string, x: number, y: number): Subpath => ({
   id,
@@ -422,6 +424,40 @@ describe('selection and grouping', () => {
     const doc = normalizeProject(legacy);
     expect(doc.cut.joint.kind).toBe('frame-bridge');
     expect(doc.cut.cuts[0].joint.kind).toBe('plate-glue');
+  });
+
+  it('fills the tape contour by default and keeps an explicit choice', () => {
+    expect(createDefaultProject().base.fillTapeContour).toBe(true);
+    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as Record<string, unknown>;
+    delete (legacy.base as Record<string, unknown>).fillTapeContour;
+    expect(normalizeProject(legacy).base.fillTapeContour).toBe(true);
+    const explicit = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
+    explicit.base.fillTapeContour = false;
+    expect(normalizeProject(explicit).base.fillTapeContour).toBe(false);
+  });
+
+  it('keeps document revisions ahead of the plan that is already shown', () => {
+    usePlanStore.getState().setPlan({
+      revision: 500,
+      baseFaces: [],
+      channelFaces: [],
+      holes: [],
+      cut: null,
+      frameRing: [],
+      checks: [],
+    });
+    seedRevision(500);
+    const doc = createDefaultProject();
+    expect(docRevision(doc)).toBeGreaterThan(500);
+    usePlanStore.getState().setPlan({
+      revision: 0,
+      baseFaces: [],
+      channelFaces: [],
+      holes: [],
+      cut: null,
+      frameRing: [],
+      checks: [],
+    });
   });
 
   it('defaults new cuts to the dovetail while keeping existing seams', () => {

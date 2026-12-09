@@ -5,14 +5,11 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
-import { useUIStore } from '../../store/uiStore';
 
 export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
-  const showGuides = useUIStore((state) => state.show.guides);
-  const toggleShow = useUIStore((state) => state.toggleShow);
   const area = doc.workArea;
 
   const setWorkAreaSize = useProjectStore((state) => state.setWorkAreaSize);
@@ -98,12 +95,6 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
           { value: '10', label: '10 mm' },
         ]}
         allowDeselect={false}
-      />
-      <Checkbox
-        size="xs"
-        label={t('workArea.guides')}
-        checked={showGuides}
-        onChange={() => toggleShow('guides')}
       />
       <Text size="xs" c="dimmed" className="mono">
         {t('workArea.area', {

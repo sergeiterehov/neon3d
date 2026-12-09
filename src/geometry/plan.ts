@@ -34,6 +34,15 @@ export function docRevision(doc: ProjectDoc): number {
   return nextRevision++;
 }
 
+/**
+ * Keeps the counter ahead of what the stores already show: they drop a plan or a
+ * build that is older than the displayed one, so a reloaded module (hot reload)
+ * must not hand out revisions below the stored plan.
+ */
+export function seedRevision(min: number): void {
+  if (Number.isFinite(min) && nextRevision <= min) nextRevision = Math.floor(min) + 1;
+}
+
 export function createPlan(
   doc: ProjectDoc,
   revision: number,

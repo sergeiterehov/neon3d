@@ -121,7 +121,6 @@ export const ru: Translation = {
     scaleReference: 'Масштабировать референс',
     scaleReferenceHint: 'Референс растягивается вместе с областью; без галочки он остаётся своего размера.',
     gridStep: 'Шаг сетки',
-    guides: 'Показывать направляющие',
     area: 'Область {{w}} × {{h}} мм',
   },
   tape: {

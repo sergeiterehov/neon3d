@@ -65,7 +65,7 @@ export function createDefaultProject(): ProjectDoc {
       rectRadius: 20,
       strokeWidth: 30,
       fillClosed: false,
-      fillTapeContour: false,
+      fillTapeContour: true,
       channelWidthMode: 'auto',
       channelWidth: 12.4,
       channelDepth: 4.5,
@@ -173,7 +173,8 @@ function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
     ...(source as Partial<BaseSettings>),
     method: legacyContour ? 'stroke' : method,
     fillClosed: legacyContour ? true : !!(source.fillClosed ?? fallback.fillClosed),
-    fillTapeContour: !!source.fillTapeContour,
+    fillTapeContour:
+      source.fillTapeContour === undefined ? fallback.fillTapeContour : !!source.fillTapeContour,
     contourOffset: undefined,
     color: isHexColor(source.color) ? source.color : undefined,
   };
