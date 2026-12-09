@@ -153,11 +153,27 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
     (blocker) => new PolylineGrid(blocker.points, blocker.closed, radius * 2),
   );
   const blockedAt = (point: Pt) => grids.some((grid) => grid.distance(point) <= radius);
-  // A piece that ends up inside a closed upper loop (between its two sides) is not a
-  // usable tape run: the lower tape is interrupted across the whole crossing.
-  const interiorRings = blockers.filter((blocker) => blocker.closed).map((blocker) => blocker.points);
-  const insideUpperLoop = (piece: Pt[]) =>
-    interiorRings.some((ring) => piece.every((point) => pointInRing(ring, point)));
+  // A piece trapped between the two sides of a closed upper loop is not a usable
+  // tape run: the lower tape is interrupted across the whole crossing. A piece that
+  // merely starts or ends inside a big loop is kept — its other end is free.
+  const interiorRings = blockers
+    .filter((blocker) => blocker.closed)
+    .map((blocker) => ({ ring: blocker.points, grid: new PolylineGrid(blocker.points, true, radius * 2) }));
+  // An end that lies on a blocker's ring is a cut end; any other end belongs to the
+  // path itself (or is continued by another chain).
+  const onSomeRing = (point: Pt) =>
+    grids.some((grid) => grid.distance(point) <= radius + 0.05);
+  /**
+   * A fragment cut on both sides that lies inside a closed upper loop is trapped
+   * there: dropping it lets the lower tape end at the loop edge and continue on the
+   * other side of it. A piece that reaches the end of its path always stays, so a
+   * single tape is never cut off short.
+   */
+  const trappedInsideLoop = (piece: Pt[]) => {
+    if (piece.length < 2) return false;
+    if (!onSomeRing(piece[0]) || !onSomeRing(piece[piece.length - 1])) return false;
+    return interiorRings.some(({ ring }) => piece.every((point) => pointInRing(ring, point)));
+  };
   // Closed rings are walked as a chain that returns to its start, so a single
   // blocked stretch can be cut out with the usual open-chain logic.
   const ring = chain.closed ? [...chain.points, chain.points[0]] : chain.points;
@@ -217,7 +233,7 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
   // Anything that had to be trimmed is interrupted by the upper tape, so the
   // remaining pieces are open runs with two ends of their own.
   return pieces
-    .filter((piece) => !insideUpperLoop(piece))
+    .filter((piece) => !trappedInsideLoop(piece))
     .map((piece) => simplifyPolyline(piece, 0.05))
     .filter((piece) => polylineLength(piece) >= MIN_RUN_LENGTH)
     .map((piece) => ({ ...chain, points: piece, closed: false }));

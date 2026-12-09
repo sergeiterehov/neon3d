@@ -19,6 +19,7 @@ import {
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
 import { effectivePathColor } from '../path/colors';
+import { isOutlinePath } from '../path/route';
 import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
 import type { Subpath, Vec2 } from '../types/project';
@@ -197,7 +198,9 @@ export function PathEditor() {
       doc.subpaths.map((subpath, index) => {
         const flat = flattenSubpath(subpath, 0.04);
         const construction = subpath.kind === 'construction';
-        const remainder = construction
+        // In outline routing the path is only a shape guide, so its own pitch tail
+        // must not be drawn: the tape length lives on the runs.
+        const remainder = construction || isOutlinePath(doc, subpath)
           ? null
           : stripRemainder(
               subpath,

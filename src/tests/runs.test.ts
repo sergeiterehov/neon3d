@@ -257,16 +257,39 @@ describe('outline tape runs', () => {
       ...base,
       subpaths: [
         ring('loop', 40, { routeMode: 'outline' }),
-        line('tape', { x: -80, y: 0 }, { x: 80, y: 0 }, { color: '#4fe3ff' }),
+        line('tape', { x: -80, y: 0 }, { x: 80, y: 0 }, { routeMode: 'center', color: '#4fe3ff' }),
       ],
       tape: { ...base.tape, routeMode: 'outline', outlineSize: 8 },
     };
     const runs = computeTapeRuns(project);
-    const lower = runs.runs.filter((run) => run.pathId === 'tape');
+    const lower = runs.runs.filter((run) => run.pathIds.includes('tape'));
+    // Two outer pieces: the tape stops at the inner loop and continues after the ring.
     expect(lower).toHaveLength(2);
-    // Neither piece may reach the middle of the loop.
     for (const run of lower) {
       expect(run.points.some((point) => Math.hypot(point.x, point.y) < 30)).toBe(false);
     }
+  });
+
+  it('keeps a single tape that starts or ends inside a big loop', () => {
+    const base = createDefaultProject();
+    // The diagonal tape begins in the middle of the ring's inside; only its free end
+    // must survive, the fragment between the ring's two sides must not.
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        ring('loop', 60, { routeMode: 'outline' }),
+        line('diag', { x: 0, y: 0 }, { x: 140, y: 140 }, { routeMode: 'center' }),
+      ],
+      tape: { ...base.tape, routeMode: 'outline', outlineSize: 8 },
+    };
+    const runs = computeTapeRuns(project);
+    const tape = runs.runs.filter((run) => run.pathIds.includes('diag'));
+    expect(tape).toHaveLength(2);
+    // The piece that starts at the path start is still there, up to the ring.
+    const segment = tape.find((run) => Math.hypot(run.points[0].x, run.points[0].y) < 1);
+    expect(segment).toBeDefined();
+    expect(segment!.length).toBeGreaterThan(20);
+    // And the tape continues outside the ring.
+    expect(tape.some((run) => Math.hypot(run.points[run.points.length - 1].x, run.points[run.points.length - 1].y) > 150)).toBe(true);
   });
 });

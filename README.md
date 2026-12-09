@@ -80,9 +80,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   Deleting the source deletes the clones.
 - **Strip crossings:** always split — no toggle. Where tapes meet, the one higher in the object
   list stays continuous and the lower one ends right at its edge, as if running underneath, and
-  resumes on the other side; a piece left inside a closed upper loop is dropped instead of
-  becoming an isolated fragment. Every fresh end gets a wire hole, so a strip may become several
-  segments. This applies to centre and outline routing alike.
+  resumes on the other side; a fragment trapped between the two sides of a closed upper loop is
+  dropped instead of becoming an isolated segment, while a tape that starts or ends inside a loop
+  keeps its piece and still reaches its own end. Every fresh end gets a wire hole, so a strip may
+  become several segments. This applies to centre and outline routing alike, and the pitch cut
+  marks are drawn along the tape runs, never on bare path sections.
 - **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
   spreads the light over the base, so it reads as a neon tube instead of a flat translucent
   rectangle. Switch it off and the tape is drawn unlit and matte.

@@ -2,8 +2,9 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { computeStripMetrics } from '../path/strip';
-import { isOutlinePath } from '../path/route';
+import { modulo } from '../path/strip';
+import { computeTapeRuns } from '../geometry/runs';
+import { pointAlongPolyline, polylineLength } from '../geometry/polyline';
 
 function Segments({
   vertices,
@@ -28,6 +29,7 @@ function Segments({
   );
 }
 
+/** Pitch cut marks and seams, drawn along the tape runs (not along the paths). */
 export function CutMarks() {
   const doc = useProjectStore((state) => state.doc);
   const show = useUIStore((state) => state.show.cutMarks);
@@ -37,26 +39,33 @@ export function CutMarks() {
   const data = useMemo(() => {
     const cuts: number[] = [];
     const seams: number[] = [];
-    for (const subpath of doc.subpaths) {
-      // Outline routing has no pitch: the cut positions come from the run ends.
-      if (subpath.kind === 'construction' || isOutlinePath(doc, subpath)) continue;
-      const metrics = computeStripMetrics(
-        subpath,
-        doc.tape.cutPitch,
-        subpath.seamOffset,
-        doc.tape.cutTolerance,
-      );
-      for (const mark of metrics.marks) {
-        const nx = -mark.tangent.y;
-        const ny = mark.tangent.x;
-        const len = mark.kind === 'seam' ? 3.4 : 2.1;
+    const pitch = doc.tape.cutPitch > 0 ? doc.tape.cutPitch : 25;
+    for (const run of computeTapeRuns(doc).runs) {
+      const length = polylineLength(run.points, run.closed);
+      if (length < 1e-6) continue;
+      const marks: { at: number; kind: 'cut' | 'seam' }[] = [];
+      if (run.closed) {
+        const seam = modulo(run.seamOffset, length);
+        marks.push({ at: seam, kind: 'seam' });
+        for (let k = 1; k * pitch < length - 1e-6; k += 1) {
+          marks.push({ at: modulo(seam + k * pitch, length), kind: 'cut' });
+        }
+      } else {
+        for (let at = 0; at <= length + 1e-6; at += pitch) marks.push({ at, kind: 'cut' });
+      }
+      for (const mark of marks) {
+        const hit = pointAlongPolyline(run.points, mark.at, run.closed);
+        if (!hit) continue;
+        const length2 = mark.kind === 'seam' ? 3.4 : 2.1;
+        const nx = -hit.tangent.y;
+        const ny = hit.tangent.x;
         const target = mark.kind === 'seam' ? seams : cuts;
         target.push(
-          mark.point.x - nx * len,
-          mark.point.y - ny * len,
+          hit.point.x - nx * length2,
+          hit.point.y - ny * length2,
           z,
-          mark.point.x + nx * len,
-          mark.point.y + ny * len,
+          hit.point.x + nx * length2,
+          hit.point.y + ny * length2,
           z,
         );
       }
