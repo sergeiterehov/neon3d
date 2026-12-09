@@ -366,4 +366,42 @@ describe('outline tape runs', () => {
       }
     }
   });
+
+  it('keeps the band corners of an interrupted tape off the crossing tape', () => {
+    const base = createDefaultProject();
+    const width = base.tape.width;
+    // The lower tape meets the upper one at a shallow angle, where a straight end cap
+    // would otherwise let its corners dig into the upper band.
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('a', { x: -120, y: -40 }, { x: 120, y: 40 }),
+        line('b', { x: -120, y: -12 }, { x: 120, y: 12 }, { color: '#4fe3ff' }),
+      ],
+      tape: { ...base.tape, routeMode: 'center', width, holeDiameter: 4 },
+    };
+    const runs = computeTapeRuns(project);
+    const upper = runs.runs.filter((run) => run.pathIds.includes('a'));
+    const lower = runs.runs.filter((run) => run.pathIds.includes('b'));
+    expect(lower.length).toBeGreaterThanOrEqual(2);
+    for (const run of lower) {
+      for (const [index, fromStart] of [[0, true], [run.points.length - 1, false]] as const) {
+        const point = run.points[index];
+        const neighbour = fromStart ? run.points[1] : run.points[run.points.length - 2];
+        const length = Math.hypot(neighbour.x - point.x, neighbour.y - point.y) || 1;
+        const nx = (-(neighbour.y - point.y) / length) * (width / 2);
+        const ny = ((neighbour.x - point.x) / length) * (width / 2);
+        for (const corner of [
+          { x: point.x + nx, y: point.y + ny },
+          { x: point.x - nx, y: point.y - ny },
+        ]) {
+          for (const blocker of upper) {
+            expect(distanceToPolyline(blocker.points, blocker.closed, corner)).toBeGreaterThanOrEqual(
+              width / 2 - 1e-6,
+            );
+          }
+        }
+      }
+    }
+  });
 });

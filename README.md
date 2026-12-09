@@ -87,7 +87,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   marks are drawn along the tape runs, never on bare path sections. A wire hole always stays clear
   of the other tapes: at a cut end (and at a free end that happens to sit under another tape) it
   is moved inwards along its own tape until the hole fits under it, instead of poking through the
-  crossing tape.
+  crossing tape. The straight end cap is shaved back until both of its band corners clear
+  the crossing band, so an oblique crossing never shows a corner digging into the upper tape.
 - **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
   spreads the light over the base, so it reads as a neon tube instead of a flat translucent
   rectangle. Switch it off and the tape is drawn unlit and matte.

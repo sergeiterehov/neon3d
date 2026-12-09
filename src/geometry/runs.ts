@@ -148,7 +148,12 @@ function splitAtColourCrossings(candidates: Chain[]): Chain[] {
  * higher-priority tape of another colour: the upper tape passes through and
  * the lower one ends on both sides of it.
  */
-function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Chain[] {
+function trimAgainstHigher(
+  chain: Chain,
+  blockers: Chain[],
+  radius: number,
+  halfWidth: number,
+): Chain[] {
   if (blockers.length === 0) return [chain];
   const grids = blockers.map(
     (blocker) => new PolylineGrid(blocker.points, blocker.closed, radius * 2),
@@ -164,6 +169,45 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
   // path itself (or is continued by another chain).
   const onSomeRing = (point: Pt) =>
     grids.some((grid) => grid.distance(point) <= radius + 0.05);
+  // The band corners of a straight end cap reach further than the centre line, so an
+  // oblique crossing would let a corner poke into the upper tape. Shave such an end
+  // back until both corners of its cap clear every blocker.
+  const cornerClear = (point: Pt, tangent: Pt) => {
+    const nx = -tangent.y * halfWidth;
+    const ny = tangent.x * halfWidth;
+    const left = { x: point.x + nx, y: point.y + ny };
+    const right = { x: point.x - nx, y: point.y - ny };
+    return grids.every(
+      (grid) => grid.distance(left) >= halfWidth + 0.05 && grid.distance(right) >= halfWidth + 0.05,
+    );
+  };
+  const shaveEnd = (piece: Pt[], fromStart: boolean): Pt[] => {
+    if (piece.length < 2) return piece;
+    const ordered = fromStart ? piece : [...piece].reverse();
+    const length = polylineLength(ordered);
+    const limit = Math.min(length / 2, 8);
+    const clearAt = (at: number) => {
+      const hit = pointAlongPolyline(ordered, at, false);
+      return !hit || cornerClear(hit.point, hit.tangent);
+    };
+    if (clearAt(0)) return piece;
+    let shaved = limit;
+    for (let at = 0.1; at <= limit + 1e-9; at += 0.1) {
+      if (clearAt(at)) {
+        shaved = at;
+        break;
+      }
+    }
+    const hit = pointAlongPolyline(ordered, shaved, false);
+    if (!hit) return piece;
+    const truncated: Pt[] = [hit.point];
+    let travelled = 0;
+    for (let index = 1; index < ordered.length; index += 1) {
+      travelled += distance(ordered[index - 1], ordered[index]);
+      if (travelled > shaved + 1e-9) truncated.push(ordered[index]);
+    }
+    return fromStart ? truncated : truncated.reverse();
+  };
   /**
    * A fragment cut on both sides that lies inside a closed upper loop is trapped
    * there: dropping it lets the lower tape end at the loop edge and continue on the
@@ -235,6 +279,14 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
   // remaining pieces are open runs with two ends of their own.
   return pieces
     .filter((piece) => !trappedInsideLoop(piece))
+    .map((piece) => {
+      let shaved = piece;
+      if (onSomeRing(shaved[0])) shaved = shaveEnd(shaved, true);
+      if (shaved.length >= 2 && onSomeRing(shaved[shaved.length - 1])) {
+        shaved = shaveEnd(shaved, false);
+      }
+      return shaved;
+    })
     .map((piece) => simplifyPolyline(piece, 0.05))
     .filter((piece) => polylineLength(piece) >= MIN_RUN_LENGTH)
     .map((piece) => ({ ...chain, points: piece, closed: false }));
@@ -460,7 +512,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
       }
       return true;
     });
-    trimmed.push(...trimAgainstHigher(chain, blockers, radius));
+    trimmed.push(...trimAgainstHigher(chain, blockers, radius, doc.tape.width / 2));
   }
 
   const merged = mergeChains(trimmed);
