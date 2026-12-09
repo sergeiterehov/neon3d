@@ -14,7 +14,6 @@ import { CutMarks } from './CutMarks';
 import { HoleMarkers } from './HoleMarkers';
 import { PathEditor } from './PathEditor';
 import { TwoDGeometry } from './TwoDGeometry';
-import { StripOverlaps } from './StripOverlaps';
 import { LedGlow } from './LedGlow';
 import { CutPieces } from './CutPieces';
 import { CutEditor } from './CutEditor';
@@ -60,7 +59,6 @@ export function Scene() {
       <WorkAreaGuides />
       <ReferencePlane />
       <TwoDGeometry />
-      <StripOverlaps />
       <CutEditor />
       {mode === '3d' && cutEnabled && pieces && pieces.length > 0 ? (
         <CutPieces

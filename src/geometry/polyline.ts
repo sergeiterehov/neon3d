@@ -331,3 +331,17 @@ export function densify(points: Pt[], step: number): Pt[] {
   }
   return result;
 }
+
+/** Even-odd point-in-polygon test for a closed ring. */
+export function pointInRing(points: Pt[], point: Pt): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+    const a = points[i];
+    const b = points[j];
+    if (a.y > point.y !== b.y > point.y) {
+      const x = ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-12) + a.x;
+      if (point.x < x) inside = !inside;
+    }
+  }
+  return inside;
+}

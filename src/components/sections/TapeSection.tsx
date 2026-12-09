@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import { Box, Checkbox, Divider, Group, SegmentedControl, Text } from '@mantine/core';
+import { Box, Divider, Group, SegmentedControl, Text } from '@mantine/core';
 import { IconRuler2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
@@ -7,10 +7,9 @@ import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, paletteOf } from '../../path/colors';
-import { stripSegmentCounts } from '../../geometry/strips';
 import { computeStripMetrics } from '../../path/strip';
 import { isOutlinePath } from '../../path/route';
-import { computeOutlineRuns } from '../../geometry/runs';
+import { computeTapeRuns } from '../../geometry/runs';
 import type { TapeRouteMode } from '../../types/project';
 import { PaletteEditor } from '../PaletteEditor';
 
@@ -19,7 +18,6 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
   const setPalette = useProjectStore((state) => state.setPalette);
-  const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
   const setTapeRouteMode = useProjectStore((state) => state.setTapeRouteMode);
   const setTapeOutlineSize = useProjectStore((state) => state.setTapeOutlineSize);
   const tape = doc.tape;
@@ -27,37 +25,29 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
     doc.base.channelWidthMode === 'auto'
       ? tape.width + tape.channelClearance * 2
       : doc.base.channelWidth;
-  const outlineRuns = useMemo(() => computeOutlineRuns(doc), [doc]);
+  const outlineRuns = useMemo(() => computeTapeRuns(doc), [doc]);
   const outlineCount = doc.subpaths.filter((subpath) => isOutlinePath(doc, subpath)).length;
   const usage = useMemo(() => {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
-    // Cuts are counted per tape piece: one per path, plus the pieces auto-split makes.
-    const segments = stripSegmentCounts(
-      doc.subpaths.filter((subpath) => !isOutlinePath(doc, subpath)),
-      channelWidth,
-      doc.stripAutoSplit,
-    );
     doc.subpaths.forEach((subpath, index) => {
       if (subpath.kind === 'construction') return;
       const color = effectivePathColor(doc, subpath, index);
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
-      if (isOutlinePath(doc, subpath)) {
-        // Outline tape has no pitch: segments come from the resolved runs.
-        for (const run of outlineRuns.runs) {
-          if (run.pathId !== subpath.id) continue;
-          row.length += run.length;
-          row.cuts += 1;
-        }
-      } else {
+      // Tape length and the number of pieces come from the resolved runs: the
+      // tape is cut wherever a higher one crosses it.
+      for (const run of outlineRuns.runs) {
+        if (!run.pathIds.includes(subpath.id)) continue;
+        row.length += run.length;
+        row.cuts += 1;
+      }
+      if (!isOutlinePath(doc, subpath)) {
         const metrics = computeStripMetrics(
           subpath,
           tape.cutPitch,
           subpath.seamOffset,
           tape.cutTolerance,
         );
-        row.length += metrics.length;
         row.waste += metrics.waste;
-        row.cuts += segments.get(subpath.id) ?? 1;
       }
       byColor.set(color, row);
     });
@@ -78,7 +68,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       { length: 0, waste: 0, cuts: 0, power: 0 },
     );
     return { rows, total };
-  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, channelWidth, outlineRuns]);
+  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, outlineRuns]);
 
   return (
     <SectionCard variant={variant} title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>
@@ -247,12 +237,6 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
         />
       </Group>
       <PaletteEditor palette={paletteOf(doc)} onChange={setPalette} />
-      <Checkbox
-        size="xs"
-        label={t('path.autoSplit')}
-        checked={doc.stripAutoSplit}
-        onChange={(event) => setAutoSplit(event.currentTarget.checked)}
-      />
       <div>
         <Text size="xs" mb={4}>
           {t('tape.defaultHoleMode')}

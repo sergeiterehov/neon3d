@@ -6,7 +6,7 @@ import { useUIStore } from '../store/uiStore';
 import { useModelStore } from '../store/modelStore';
 import { computeStripMetrics } from '../path/strip';
 import { isOutlinePath } from '../path/route';
-import { computeOutlineRuns, runStats } from '../geometry/runs';
+import { computeTapeRuns, runStats } from '../geometry/runs';
 import { totalLength } from '../path/segments';
 import { effectivePathIds } from '../path/groups';
 
@@ -40,7 +40,7 @@ export function StatusBar() {
     if (!subpath || subpath.kind === 'construction') return null;
     // Outline routing has no pitch, so there is no Δ to report for it.
     if (isOutlinePath(doc, subpath)) {
-      const stats = runStats(computeOutlineRuns(doc).runs, subpath.id);
+      const stats = runStats(computeTapeRuns(doc).runs, subpath.id);
       return { outline: true, length: stats.length } as const;
     }
     return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);

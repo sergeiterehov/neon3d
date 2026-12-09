@@ -3,11 +3,8 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { differenceFaces, strokePath, type FacePoly } from '../geometry/clipper';
-import { flattenSubpath } from '../path/segments';
-import { effectivePathColor } from '../path/colors';
-import { stripRemainder } from '../path/remainder';
-import { isOutlinePath } from '../path/route';
-import { computeOutlineRuns } from '../geometry/runs';
+import { runRemainder } from '../path/remainder';
+import { computeTapeRuns } from '../geometry/runs';
 import { extrudedGeometry, shapesGeometry } from './faceGeometry';
 
 /**
@@ -91,70 +88,18 @@ export function LedGlow() {
       };
     };
 
-    const outline = computeOutlineRuns(doc);
-    if (outline.runs.length > 0) {
-      const stripsOnly = doc.subpaths.filter(
-        (subpath) => subpath.kind !== 'construction' && !isOutlinePath(doc, subpath),
-      );
-      const result: GlowStrip[] = outline.runs.map((run) =>
-        strip(run.id, run.color, run.points, run.closed, []),
-      );
-      // Paths still routed along the centre keep their pitch tail.
-      for (const subpath of stripsOnly) {
-        const remainder = stripRemainder(
-          subpath,
-          doc.tape.cutPitch,
-          subpath.seamOffset,
-          2,
-          doc.tape.cutTolerance,
-        );
-        const ring = flattenSubpath(subpath, 0.2).points.map((point) => ({
-          x: point.x,
-          y: point.y,
-        }));
-        const tail =
-          remainder && remainder.points.length >= 2
-            ? remainder.points.map((point) => ({ x: point.x, y: point.y }))
-            : [];
-        const sourceIndex = doc.subpaths.findIndex((item) => item.id === subpath.id);
-        result.push(
-          strip(
-            subpath.id,
-            effectivePathColor(doc, subpath, sourceIndex),
-            ring,
-            subpath.closed,
-            tail,
-          ),
-        );
-      }
-      return result;
-    }
-
-    const stripsOnly = doc.subpaths.filter((subpath) => subpath.kind !== 'construction');
-    return stripsOnly.map((subpath) => {
-      const sourceIndex = doc.subpaths.findIndex((item) => item.id === subpath.id);
-      const remainder = stripRemainder(
-        subpath,
+    // Runs carry the resolved tape: crossings are cut, colours are per run.
+    return computeTapeRuns(doc).runs.map((run) => {
+      const remainder = runRemainder(
+        run.points,
+        run.closed,
         doc.tape.cutPitch,
-        subpath.seamOffset,
+        run.seamOffset,
         2,
         doc.tape.cutTolerance,
       );
-      const ring = flattenSubpath(subpath, 0.2).points.map((point) => ({
-        x: point.x,
-        y: point.y,
-      }));
-      const tail =
-        remainder && remainder.points.length >= 2
-          ? remainder.points.map((point) => ({ x: point.x, y: point.y }))
-          : [];
-      return strip(
-        subpath.id,
-        effectivePathColor(doc, subpath, sourceIndex),
-        ring,
-        subpath.closed,
-        tail,
-      );
+      const tail = remainder && remainder.points.length >= 2 ? remainder.points : [];
+      return strip(run.id, run.color, run.points, run.closed, tail);
     });
   }, [doc, glow, mode, tape]);
 

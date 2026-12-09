@@ -21,7 +21,7 @@ import { descendantPathIds, effectivePathIds } from '../../path/groups';
 import { pathLabel } from '../../path/clones';
 import { computeStripMetrics } from '../../path/strip';
 import { isOutlinePath } from '../../path/route';
-import { computeOutlineRuns, runStats } from '../../geometry/runs';
+import { computeTapeRuns, runStats } from '../../geometry/runs';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -51,7 +51,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const summary = useMemo(() => {
     if (selectedPaths.length < 2) return null;
     const strips = selectedPaths.filter((subpath) => subpath.kind !== 'construction');
-    const outlineRuns = computeOutlineRuns(doc).runs;
+    const outlineRuns = computeTapeRuns(doc).runs;
     let outlinePaths = 0;
     const total = strips.reduce(
       (acc, subpath) => {

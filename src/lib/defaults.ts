@@ -65,6 +65,7 @@ export function createDefaultProject(): ProjectDoc {
       rectRadius: 20,
       strokeWidth: 30,
       fillClosed: false,
+      fillTapeContour: false,
       channelWidthMode: 'auto',
       channelWidth: 12.4,
       channelDepth: 4.5,
@@ -83,7 +84,6 @@ export function createDefaultProject(): ProjectDoc {
     subpaths: [createSampleSubpath()],
     groups: [],
     rulers: [],
-    stripAutoSplit: false,
     cut: {
       enabled: false,
       printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
@@ -172,6 +172,7 @@ function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
     ...(source as Partial<BaseSettings>),
     method: legacyContour ? 'stroke' : method,
     fillClosed: legacyContour ? true : !!(source.fillClosed ?? fallback.fillClosed),
+    fillTapeContour: !!source.fillTapeContour,
     contourOffset: undefined,
     color: isHexColor(source.color) ? source.color : undefined,
   };
@@ -276,7 +277,6 @@ export function normalizeProject(input: unknown): ProjectDoc {
       : base.subpaths,
     groups: normalizeGroups(doc.groups),
     rulers: normalizeRulers(doc.rulers),
-    stripAutoSplit: !!doc.stripAutoSplit,
     cut: normalizeCut(doc.cut, base.cut, doc.schemaVersion !== SCHEMA_VERSION),
   };
 

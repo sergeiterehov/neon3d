@@ -7,6 +7,7 @@ import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
 import { ColorSetting } from '../ColorSetting';
 import { DEFAULT_BASE_COLOR } from '../../path/colors';
+import { isOutlinePath } from '../../path/route';
 
 export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -15,6 +16,8 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
   const base = doc.base;
   const autoChannel = doc.tape.width + doc.tape.channelClearance * 2;
   const channelWidth = base.channelWidthMode === 'auto' ? autoChannel : base.channelWidth;
+  // The tape-contour fill only makes sense when tape loops exist (outline routing).
+  const hasTapeLoops = doc.subpaths.some((subpath) => isOutlinePath(doc, subpath));
 
   return (
     <SectionCard variant={variant} title={t('sections.base')} icon={<IconLayoutBoard size={13} />}>
@@ -138,6 +141,20 @@ export function BaseSection({ variant }: { variant?: SectionVariant } = {}) {
               })
             }
           />
+          <Group gap={6} wrap="nowrap">
+            <Checkbox
+              size="xs"
+              label={t('base.fillTape')}
+              checked={base.fillTapeContour}
+              disabled={!hasTapeLoops}
+              onChange={(event) =>
+                commit((draft) => {
+                  draft.base.fillTapeContour = event.currentTarget.checked;
+                })
+              }
+            />
+            <Hint text={t('base.fillTapeHint')} />
+          </Group>
         </>
       ) : null}
       <Divider

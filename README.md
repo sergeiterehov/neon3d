@@ -40,7 +40,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Base:** rounded rectangle, or a stroke band along the tape. “Fill closed paths” also fills
   every region the bands enclose — including loops that neighbouring open paths close together.
   Base and frame each have their own colour for the 3D view; the frame follows the base colour
-  until it is overridden.
+  until it is overridden. Besides “Fill closed paths” there is “Fill the tape contour”, which
+  fills only the areas inside closed tape loops (outline routing).
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
 - **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
@@ -77,9 +78,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
   and holes are not editable; the colour is inherited from the source but can be overridden.
   Deleting the source deletes the clones.
-- **Strip crossings:** crossings are highlighted in red by default. “Auto-split” trims later
-  strips against earlier ones (the first strip is preserved), so a strip may break into several
-  segments. The result is display-only.
+- **Strip crossings:** always split — no toggle. Where tapes meet, the one higher in the object
+  list stays continuous and the lower one ends right at its edge, as if running underneath, and
+  resumes on the other side; a piece left inside a closed upper loop is dropped instead of
+  becoming an isolated fragment. Every fresh end gets a wire hole, so a strip may become several
+  segments. This applies to centre and outline routing alike.
 - **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
   spreads the light over the base, so it reads as a neon tube instead of a flat translucent
   rectangle. Switch it off and the tape is drawn unlit and matte.
@@ -336,10 +339,11 @@ src/
 
 1. The whole document (without the reference data URL) goes to the worker; the document revision
    is the job key.
-2. The worker builds the `BuildRequest` itself: paths, holes, auto-split, base area, channel,
-   groove/frame ring, the cut plan (cells, fastenings, keys, frame cuts) and the checks.
-3. The plan result (`baseFaces`, channel, overlaps, holes, cut plan, checks) lives in a separate
-   store and feeds the 2D overlays and inspectors — no heavy geometry on the main thread.
+2. The worker builds the `BuildRequest` itself: resolved tape runs (crossings already cut by
+   object order), holes, base area, channel, groove/frame ring, the cut plan (cells, fastenings,
+   keys, frame cuts) and the checks.
+3. The plan result (`baseFaces`, channel, holes, cut plan, checks) lives in a separate store and
+   feeds the 2D overlays and inspectors — no heavy geometry on the main thread.
 4. The 3D build runs in stages: start (the old model is removed) → base outline → base with
    channel and holes → frame and pieces. Intermediate meshes appear in the scene immediately.
 5. The “plan” and “build” queues keep only the latest revision: stale jobs are dropped, so

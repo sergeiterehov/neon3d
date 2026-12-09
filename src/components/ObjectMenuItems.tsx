@@ -10,7 +10,6 @@ import {
   IconMaximize,
   IconPolygon,
   IconScissors,
-  IconStack2,
   IconTrash,
   IconUnlink,
   IconVectorSpline,
@@ -35,7 +34,6 @@ export function ObjectMenuItems({ value }: { value: string }) {
   const plan = usePlanStore((state) => state.plan);
   const selectedPathIds = useProjectStore((state) => state.selectedPathIds);
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
-  const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
   const setCuts = useProjectStore((state) => state.setCuts);
   const setCutEnabled = useProjectStore((state) => state.setCutEnabled);
   const selectPath = useProjectStore((state) => state.selectPath);
@@ -87,12 +85,6 @@ export function ObjectMenuItems({ value }: { value: string }) {
   if (value === ROOT_PATHS) {
     return (
       <>
-        <Menu.Item
-          leftSection={<IconStack2 size={14} />}
-          onClick={() => setAutoSplit(!doc.stripAutoSplit)}
-        >
-          {t('path.autoSplit')}
-        </Menu.Item>
         <Menu.Item leftSection={<IconMaximize size={14} />} onClick={() => fitAll()}>
           {t('path.fitAll')}
         </Menu.Item>

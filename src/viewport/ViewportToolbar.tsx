@@ -217,7 +217,6 @@ export function ViewportToolbar() {
                     ['path', t('viewport.path')],
                     ['baseContour', t('viewport.baseContour')],
                     ['channelContour', t('viewport.channelContour')],
-                    ['overlaps', t('viewport.overlaps')],
                     ['tape', t('viewport.tape')],
                     ['glow', t('viewport.glow')],
                     ['cutMarks', t('viewport.cutMarks')],

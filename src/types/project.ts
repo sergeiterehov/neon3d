@@ -156,6 +156,8 @@ export interface BaseSettings {
   strokeWidth: number;
   /** Fill closed paths with the base material (open ones stay bands). */
   fillClosed: boolean;
+  /** Fill the material inside the laid tape loops (outline routing). */
+  fillTapeContour: boolean;
   /** @deprecated legacy contour offset, ignored. */
   contourOffset?: number;
   channelWidthMode: 'auto' | 'manual';
@@ -263,8 +265,6 @@ export interface ProjectDoc {
   subpaths: Subpath[];
   groups: PathGroup[];
   rulers: RulerLine[];
-  /** Cut later LED strips where they overlap earlier ones. */
-  stripAutoSplit: boolean;
   /** Print-bed splitting and joint settings. */
   cut: CutSettings;
 }

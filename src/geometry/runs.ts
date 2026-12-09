@@ -6,6 +6,8 @@ import { facesToRings, strokePath } from './clipper';
 import {
   crossDistances,
   densify,
+  pointAlongPolyline,
+  pointInRing,
   polylineLength,
   PolylineGrid,
   simplifyPolyline,
@@ -14,19 +16,26 @@ import {
 } from './polyline';
 import type { BuildPath } from './types';
 
+export type RunKind = 'centre' | 'outline';
+
 export interface TapeRun {
   id: string;
   /** Path the run belongs to; a merged run keeps the owner of its first chain. */
   pathId: string;
+  /** Owner paths of a merged run (several outlines of one colour). */
+  pathIds: string[];
   /** Index of the owner in `doc.subpaths`, used to resolve the colour. */
   colorIndex: number;
   color: string;
+  kind: RunKind;
   closed: boolean;
   points: Pt[];
   length: number;
+  /** Phase of the cut grid along the run, mm. */
+  seamOffset: number;
 }
 
-export interface OutlineRuns {
+export interface TapeRuns {
   runs: TapeRun[];
   holes: BuildHole[];
   /** Runs plus construction paths, ready to become tape geometry. */
@@ -35,10 +44,13 @@ export interface OutlineRuns {
   outlinePathIds: string[];
 }
 
+/** @deprecated kept as an alias while callers migrate. */
+export type OutlineRuns = TapeRuns;
+
 /** Endpoints closer than this are the same node of the run network, mm. */
 const JOIN_TOLERANCE = 1.5;
 /** Extra clearance kept from a tape that lies above, mm. */
-const TRIM_GAP = 1;
+const TRIM_GAP = 0.2;
 /** Shorter leftovers are dropped instead of becoming a two-hole stub, mm. */
 const MIN_RUN_LENGTH = 4;
 /** Bisection steps used to find where a contour enters a keep-out band. */
@@ -46,15 +58,18 @@ const REFINE_STEPS = 12;
 
 interface Chain {
   pathId: string;
+  pathIds: string[];
   colorIndex: number;
   priority: number;
   color: string;
+  kind: RunKind;
   points: Pt[];
   closed: boolean;
   holeMode: SubpathHoleMode;
+  seamOffset: number;
 }
 
-const cache = new WeakMap<ProjectDoc, OutlineRuns>();
+const cache = new WeakMap<ProjectDoc, TapeRuns>();
 
 function defaultHoleMode(doc: ProjectDoc, subpath: Subpath): SubpathHoleMode {
   if (subpath.holeMode) return subpath.holeMode;
@@ -99,8 +114,14 @@ function splitAtColourCrossings(candidates: Chain[]): Chain[] {
   const result: Chain[] = [];
   for (const candidate of candidates) {
     const cuts: number[] = [];
+    if (candidate.kind !== 'outline') {
+      result.push(candidate);
+      continue;
+    }
     for (const other of candidates) {
-      if (other === candidate || other.color !== candidate.color) continue;
+      if (other === candidate || other.kind !== 'outline' || other.color !== candidate.color) {
+        continue;
+      }
       cuts.push(
         ...crossDistances(candidate.points, candidate.closed, other.points, other.closed),
       );
@@ -132,6 +153,11 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
     (blocker) => new PolylineGrid(blocker.points, blocker.closed, radius * 2),
   );
   const blockedAt = (point: Pt) => grids.some((grid) => grid.distance(point) <= radius);
+  // A piece that ends up inside a closed upper loop (between its two sides) is not a
+  // usable tape run: the lower tape is interrupted across the whole crossing.
+  const interiorRings = blockers.filter((blocker) => blocker.closed).map((blocker) => blocker.points);
+  const insideUpperLoop = (piece: Pt[]) =>
+    interiorRings.some((ring) => piece.every((point) => pointInRing(ring, point)));
   // Closed rings are walked as a chain that returns to its start, so a single
   // blocked stretch can be cut out with the usual open-chain logic.
   const ring = chain.closed ? [...chain.points, chain.points[0]] : chain.points;
@@ -191,6 +217,7 @@ function trimAgainstHigher(chain: Chain, blockers: Chain[], radius: number): Cha
   // Anything that had to be trimmed is interrupted by the upper tape, so the
   // remaining pieces are open runs with two ends of their own.
   return pieces
+    .filter((piece) => !insideUpperLoop(piece))
     .map((piece) => simplifyPolyline(piece, 0.05))
     .filter((piece) => polylineLength(piece) >= MIN_RUN_LENGTH)
     .map((piece) => ({ ...chain, points: piece, closed: false }));
@@ -221,7 +248,7 @@ function mergeChains(chains: Chain[]): Chain[] {
           }
           continue;
         }
-        if (a.color !== b.color) continue;
+        if (a.color !== b.color || a.kind !== 'outline' || b.kind !== 'outline') continue;
         const options: [boolean, boolean, number, number][] = [
           [false, false, distance(a.points[a.points.length - 1], b.points[0]), 1],
           [false, true, distance(a.points[a.points.length - 1], b.points[b.points.length - 1]), -1],
@@ -251,6 +278,7 @@ function mergeChains(chains: Chain[]): Chain[] {
     const right = reverseJ ? [...b.points].reverse() : b.points;
     const merged: Chain = {
       ...a,
+      pathIds: [...new Set([...a.pathIds, ...b.pathIds])],
       points: [...left, ...right.slice(1)],
       closed: false,
     };
@@ -260,35 +288,54 @@ function mergeChains(chains: Chain[]): Chain[] {
   return pool;
 }
 
-function holesOf(run: Chain & { id: string }): BuildHole[] {
+function holesOf(run: Chain, doc: ProjectDoc): BuildHole[] {
   const holes: BuildHole[] = [];
   const add = (point: Pt, at: number) => {
     holes.push({ subpathId: run.pathId, x: point.x, y: point.y, at });
   };
+  const length = polylineLength(run.points, run.closed);
   if (run.closed) {
-    add(run.points[0], 0);
+    const seam = run.kind === 'outline' ? 0 : ((run.seamOffset % length) + length) % length;
+    const at = pointAlongPolyline(run.points, seam, true);
+    add(at?.point ?? run.points[0], seam);
     return holes;
   }
-  const length = polylineLength(run.points);
-  if (run.holeMode === 'start' || run.holeMode === 'both') add(run.points[0], 0);
-  if (run.holeMode === 'end' || run.holeMode === 'both') {
-    add(run.points[run.points.length - 1], length);
-  }
+  const owner = doc.subpaths.find((subpath) => subpath.id === run.pathId);
+  const flat = owner ? flattenSubpath(owner).points : [];
+  const naturalStart = flat[0];
+  const naturalEnd = flat[flat.length - 1];
+  const isNear = (point: Pt, target?: Pt) =>
+    !!target && Math.hypot(point.x - target.x, point.y - target.y) < 0.6;
+  // A cut end is always terminated by a wire hole; the natural ends follow the
+  // path's hole mode.
+  const wants = (point: Pt): boolean => {
+    if (isNear(point, naturalStart)) {
+      return run.holeMode === 'start' || run.holeMode === 'both';
+    }
+    if (isNear(point, naturalEnd)) {
+      return run.holeMode === 'end' || run.holeMode === 'both';
+    }
+    return true;
+  };
+  if (wants(run.points[0])) add(run.points[0], 0);
+  const last = run.points[run.points.length - 1];
+  if (wants(last)) add(last, length);
   return holes;
 }
 
 /**
- * Tape runs for the outline routing mode: every outline path contributes the
- * contour of its band as a run; same-coloured crossings merge into one run and
- * a higher tape of another colour cuts the lower one.
+ * Tape runs of the whole document. A path routed along its centre contributes one
+ * run; an outline path contributes the contour of its band. Crossings are resolved
+ * by object-list order: the higher tape stays continuous and the lower one is cut,
+ * unless both outlines share a colour — then they merge into one run.
  */
-export function computeOutlineRuns(doc: ProjectDoc): OutlineRuns {
+export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   const cached = cache.get(doc);
   if (cached) return cached;
 
   const entries = doc.subpaths
     .map((subpath, index) => ({ subpath, index }))
-    .filter(({ subpath }) => isOutlinePath(doc, subpath));
+    .filter(({ subpath }) => subpath.kind !== 'construction');
 
   const constructionPaths: BuildPath[] = doc.subpaths
     .filter((subpath) => subpath.kind === 'construction')
@@ -304,35 +351,69 @@ export function computeOutlineRuns(doc: ProjectDoc): OutlineRuns {
     .filter((path) => path.points.length >= 2);
 
   if (entries.length === 0) {
-    const empty: OutlineRuns = { runs: [], holes: [], paths: [], outlinePathIds: [] };
+    const empty: TapeRuns = { runs: [], holes: [], paths: [], outlinePathIds: [] };
     cache.set(doc, empty);
     return empty;
   }
 
   const candidates: Chain[] = [];
+  const outlinePathIds: string[] = [];
   for (const { subpath, index } of entries) {
-    const size = pathOutlineSize(doc, subpath);
     const color = effectivePathColor(doc, subpath, index);
-    for (const points of contoursOf(subpath, size)) {
-      candidates.push({
-        pathId: subpath.id,
-        colorIndex: index,
-        priority: index,
-        color,
-        points,
-        closed: true,
-        holeMode: defaultHoleMode(doc, subpath),
-      });
+    const holeMode = defaultHoleMode(doc, subpath);
+    if (isOutlinePath(doc, subpath)) {
+      outlinePathIds.push(subpath.id);
+      const size = pathOutlineSize(doc, subpath);
+      for (const points of contoursOf(subpath, size)) {
+        candidates.push({
+          pathId: subpath.id,
+          pathIds: [subpath.id],
+          colorIndex: index,
+          priority: index,
+          color,
+          kind: 'outline',
+          points,
+          closed: true,
+          holeMode,
+          seamOffset: 0,
+        });
+      }
+      continue;
     }
+    const flat = flattenSubpath(subpath, 0.2);
+    let points = flat.points.map((point) => ({ x: point.x, y: point.y }));
+    if (subpath.closed && points.length > 1) {
+      const first = points[0];
+      const last = points[points.length - 1];
+      if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-6) points = points.slice(0, -1);
+    }
+    if (points.length < 2) continue;
+    candidates.push({
+      pathId: subpath.id,
+      pathIds: [subpath.id],
+      colorIndex: index,
+      priority: index,
+      color,
+      kind: 'centre',
+      points,
+      closed: subpath.closed,
+      holeMode,
+      seamOffset: subpath.seamOffset,
+    });
   }
 
   const split = splitAtColourCrossings(candidates);
   const radius = doc.tape.width / 2 + TRIM_GAP;
   const trimmed: Chain[] = [];
   for (const chain of split) {
-    const blockers = candidates.filter(
-      (candidate) => candidate.color !== chain.color && candidate.priority < chain.priority,
-    );
+    const blockers = candidates.filter((candidate) => {
+      if (candidate.priority >= chain.priority) return false;
+      // Same-coloured outlines merge later instead of cutting each other.
+      if (candidate.kind === 'outline' && chain.kind === 'outline' && candidate.color === chain.color) {
+        return false;
+      }
+      return true;
+    });
     trimmed.push(...trimAgainstHigher(chain, blockers, radius));
   }
 
@@ -340,16 +421,19 @@ export function computeOutlineRuns(doc: ProjectDoc): OutlineRuns {
   const runs: TapeRun[] = merged.map((chain, index) => ({
     id: `run:${index}`,
     pathId: chain.pathId,
+    pathIds: chain.pathIds,
     colorIndex: chain.colorIndex,
     color: chain.color,
+    kind: chain.kind,
     closed: chain.closed,
     points: chain.points,
     length: polylineLength(chain.points, chain.closed),
+    seamOffset: chain.seamOffset,
   }));
 
-  const holes = merged.flatMap((chain, index) => holesOf({ ...chain, id: `run:${index}` }));
+  const holes = merged.flatMap((chain) => holesOf(chain, doc));
 
-  const result: OutlineRuns = {
+  const result: TapeRuns = {
     runs,
     holes,
     paths: [
@@ -361,7 +445,7 @@ export function computeOutlineRuns(doc: ProjectDoc): OutlineRuns {
       })),
       ...constructionPaths,
     ],
-    outlinePathIds: entries.map(({ subpath }) => subpath.id),
+    outlinePathIds,
   };
   cache.set(doc, result);
   return result;
@@ -372,7 +456,7 @@ export function runStats(runs: TapeRun[], pathId: string): { length: number; cou
   let length = 0;
   let count = 0;
   for (const run of runs) {
-    if (run.pathId !== pathId) continue;
+    if (!run.pathIds.includes(pathId)) continue;
     length += run.length;
     count += 1;
   }

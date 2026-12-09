@@ -501,14 +501,6 @@ describe('selection and grouping', () => {
     expect(cut?.seam.width).toBe(20);
   });
 
-  it('toggles strip auto-split in the document', () => {
-    const store = useProjectStore.getState();
-    expect(store.doc.stripAutoSplit).toBe(false);
-    store.setAutoSplit(true);
-    expect(useProjectStore.getState().doc.stripAutoSplit).toBe(true);
-    expect(useProjectStore.getState().past.length).toBeGreaterThan(0);
-  });
-
   it('moves every path of a selected group', () => {
     const store = useProjectStore.getState();
     store.selectPaths(['p1', 'p2']);

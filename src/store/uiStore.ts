@@ -29,7 +29,6 @@ export interface ShowFlags {
   rulers: boolean;
   baseContour: boolean;
   channelContour: boolean;
-  overlaps: boolean;
   tape: boolean;
   glow: boolean;
 }
@@ -127,7 +126,6 @@ export const useUIStore = create<UIStore>()((set) => ({
     rulers: true,
     baseContour: true,
     channelContour: true,
-    overlaps: true,
     tape: true,
     glow: true,
   },

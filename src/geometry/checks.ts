@@ -1,9 +1,8 @@
-import type { BuildHole, BuildWarning, ProjectDoc, Subpath, WarningTarget } from '../types/project';
+import type { BuildHole, BuildWarning, ProjectDoc, WarningTarget } from '../types/project';
 import { isOutlinePath, pathOutlineSize } from '../path/route';
-import { boundsOfSubpaths, flattenSubpath, nearestOnSubpath } from '../path/segments';
+import { boundsOfSubpaths, flattenSubpath } from '../path/segments';
 import type { StripMetrics } from '../path/strip';
-import { bandsFromSubpaths, findStripOverlaps } from './strips';
-import { computeOutlineRuns } from './runs';
+import { computeTapeRuns } from './runs';
 
 function pointInRing(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
   let inside = false;
@@ -18,15 +17,6 @@ function pointInRing(points: { x: number; y: number }[], p: { x: number; y: numb
     }
   }
   return inside;
-}
-
-function distanceToPaths(subpaths: Subpath[], point: { x: number; y: number }): number {
-  let best = Infinity;
-  for (const subpath of subpaths) {
-    const nearest = nearestOnSubpath(subpath, point);
-    if (nearest && nearest.distance < best) best = nearest.distance;
-  }
-  return best;
 }
 
 function distanceToPolyline(points: { x: number; y: number }[], point: { x: number; y: number }): number {
@@ -47,15 +37,15 @@ function distanceToPolyline(points: { x: number; y: number }[], point: { x: numb
 }
 
 /**
- * Centre lines that get a material band in the stroke base method: the outline
- * runs plus every drawn path that is not routed as an outline.
+ * Centre lines that get a material band in the stroke base method: the tape runs
+ * plus the construction paths (they only shape the plate).
  */
 function baseStrokeCentres(doc: ProjectDoc): { x: number; y: number }[][] {
-  const centres: { x: number; y: number }[][] = computeOutlineRuns(doc).runs.map(
+  const centres: { x: number; y: number }[][] = computeTapeRuns(doc).runs.map(
     (run) => run.points,
   );
   for (const subpath of doc.subpaths) {
-    if (subpath.kind !== 'construction' && isOutlinePath(doc, subpath)) continue;
+    if (subpath.kind !== 'construction') continue;
     centres.push(flattenSubpath(subpath).points);
   }
   return centres;
@@ -96,21 +86,6 @@ export function collectChecks(
         kind: 'path',
         id: subpath.id,
       });
-    }
-  }
-  if (!doc.stripAutoSplit && doc.subpaths.length > 1) {
-    const bands = bandsFromSubpaths(
-      doc.subpaths.filter((subpath) => subpath.kind !== 'construction'),
-      channelWidth,
-      0.2,
-    );
-    if (findStripOverlaps(bands).length > 0) {
-      add(
-        'stripIntersections',
-        'warning',
-        'LED strips intersect. Enable auto-split or adjust the paths.',
-        { kind: 'settings', tab: 'tape' },
-      );
     }
   }
   if (doc.base.method === 'stroke') {
@@ -174,13 +149,9 @@ export function collectChecks(
       } else if (doc.base.method === 'stroke') {
         // The plate is a band around the tape: an outline hole is measured to the
         // runs, a centre hole to the drawn paths.
-        const owner = doc.subpaths.find((sp) => sp.id === hole.subpathId);
-        const distance =
-          owner && isOutlinePath(doc, owner)
-            ? Math.min(
-                ...baseStrokeCentres(doc).map((points) => distanceToPolyline(points, hole)),
-              )
-            : distanceToPaths(doc.subpaths, hole);
+        const distance = Math.min(
+          ...baseStrokeCentres(doc).map((points) => distanceToPolyline(points, hole)),
+        );
         outside = distance > doc.base.strokeWidth / 2;
         inGroove =
           doc.frame.enabled &&

@@ -88,7 +88,6 @@ interface ProjectStore {
   ungroupSelection: () => void;
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   joinSelectedPaths: () => boolean;
-  setAutoSplit: (value: boolean) => void;
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
@@ -520,11 +519,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     get().commit((draft) => {
       draft.tape.palette = normalizePalette(colors);
     });
-  },
-  setAutoSplit: (value) => {
-    get().mutate((draft) => {
-      draft.stripAutoSplit = value;
-    }, true);
   },
   setCutEnabled: (value) => {
     get().commit((draft) => {

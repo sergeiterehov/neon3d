@@ -7,12 +7,8 @@ import { usePlanStore } from '../store/planStore';
 import { useProjectStore } from '../store/projectStore';
 import { channelWidthFor } from '../geometry/baseArea';
 import { differenceFaces, strokePath } from '../geometry/clipper';
-import { bandsFromSubpaths, trimBandsPerPath } from '../geometry/strips';
-import { effectivePathColor } from '../path/colors';
-import { stripRemainder } from '../path/remainder';
-import { flattenSubpath } from '../path/segments';
-import { isOutlinePath } from '../path/route';
-import { computeOutlineRuns } from '../geometry/runs';
+import { runRemainder } from '../path/remainder';
+import { computeTapeRuns } from '../geometry/runs';
 import { ringPolylines, ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 interface TapeStripView {
@@ -40,60 +36,34 @@ export function TwoDGeometry() {
   const baseFill = useMemo(() => shapesGeometry(baseFaces, 0.03), [baseFaces]);
   const baseLines = useMemo(() => ringSegments(ringsOf(baseFaces), 0.07), [baseFaces]);
 
-  // Each strip keeps its own tape colour, so the 2D fill matches the glow in 3D.
+  // Each tape run keeps the colour of its path, so the 2D fill matches the glow.
   const strips = useMemo<TapeStripView[]>(() => {
     const width = channelWidthFor(doc.base, doc.tape);
-    const runs = computeOutlineRuns(doc);
-    const list = doc.subpaths
-      .map((subpath, index) => ({ subpath, index }))
-      .filter(({ subpath }) => subpath.kind !== 'construction' && !isOutlinePath(doc, subpath));
-    const bands = bandsFromSubpaths(
-      list.map(({ subpath }) => subpath),
-      width,
-    );
-    const trimmed = doc.stripAutoSplit ? trimBandsPerPath(bands) : null;
-    const centre = list.map(({ subpath, index }, order) => {
-        const flat = flattenSubpath(subpath, 0.2);
-        const band = trimmed
-          ? trimmed[order] ?? []
-          : flat.points.length >= 2
-            ? strokePath(flat.points, width, subpath.closed, 'butt')
-            : [];
-        const remainder = stripRemainder(
-          subpath,
-          doc.tape.cutPitch,
-          subpath.seamOffset,
-          2,
-          doc.tape.cutTolerance,
-        );
-        const tail =
-          remainder && remainder.points.length >= 2
-            ? strokePath(remainder.points, width, false, 'butt')
-            : [];
-        const solid = tail.length > 0 ? differenceFaces(band, tail) : band;
-        return {
-          id: subpath.id,
-          color: effectivePathColor(doc, subpath, index),
-          solidFill: shapesGeometry(solid, 0.05),
-          solidLines: ringSegments(ringsOf(solid), 0.08),
-          tailFill: shapesGeometry(tail, 0.045),
-          // One polyline per ring keeps the dashes even around the tail.
-          tailLines: ringPolylines(ringsOf(tail), 0.09),
-        };
-    });
-    // Outline runs are already resolved into coloured segments: no pitch tail.
-    const outline = runs.runs.map((run) => {
+    return computeTapeRuns(doc).runs.map((run) => {
       const band = strokePath(run.points, width, run.closed, 'butt');
+      const remainder = runRemainder(
+        run.points,
+        run.closed,
+        doc.tape.cutPitch,
+        run.seamOffset,
+        2,
+        doc.tape.cutTolerance,
+      );
+      const tail =
+        remainder && remainder.points.length >= 2
+          ? strokePath(remainder.points, width, false, 'butt')
+          : [];
+      const solid = tail.length > 0 ? differenceFaces(band, tail) : band;
       return {
         id: run.id,
         color: run.color,
-        solidFill: shapesGeometry(band, 0.05),
-        solidLines: ringSegments(ringsOf(band), 0.08),
-        tailFill: null,
-        tailLines: [],
+        solidFill: shapesGeometry(solid, 0.05),
+        solidLines: ringSegments(ringsOf(solid), 0.08),
+        tailFill: shapesGeometry(tail, 0.045),
+        // One polyline per ring keeps the dashes even around the tail.
+        tailLines: ringPolylines(ringsOf(tail), 0.09),
       };
     });
-    return [...centre, ...outline];
   }, [doc]);
 
   useEffect(

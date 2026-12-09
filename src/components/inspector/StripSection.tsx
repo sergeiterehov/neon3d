@@ -22,7 +22,7 @@ import { useUIStore } from '../../store/uiStore';
 import { computeStripMetrics, modulo } from '../../path/strip';
 import { effectivePathIds } from '../../path/groups';
 import { isOutlinePath, pathOutlineSize } from '../../path/route';
-import { computeOutlineRuns, runStats } from '../../geometry/runs';
+import { computeTapeRuns, runStats } from '../../geometry/runs';
 import { NumberField } from '../NumberField';
 import type { TapeRouteMode } from '../../types/project';
 
@@ -57,7 +57,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
     () => doc.subpaths.filter((subpath) => selectedSet.has(subpath.id)),
     [doc.subpaths, selectedSet],
   );
-  const outlineRuns = useMemo(() => computeOutlineRuns(doc), [doc]);
+  const outlineRuns = useMemo(() => computeTapeRuns(doc), [doc]);
   const metrics = useMemo(
     () =>
       new Map(

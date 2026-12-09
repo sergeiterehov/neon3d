@@ -129,3 +129,60 @@ export function splitRemainderLine(
     ]),
   };
 }
+
+/** Tail of a run polyline that does not fill a whole cut pitch. */
+export function runRemainder(
+  points: Vec2[],
+  closed: boolean,
+  pitch: number,
+  seamOffset = 0,
+  step = 2,
+  tolerance = 0.05,
+): { from: number; tail: number; points: Vec2[] } | null {
+  if (points.length < 2) return null;
+  const safePitch = pitch > 0 ? pitch : 1;
+  const total = polylineLengthOf(points, closed);
+  if (total < 1e-6) return null;
+  const sections = Math.floor(total / safePitch + 1e-9);
+  const tail = total - sections * safePitch;
+  const deviation = Math.min(tail, Math.max(0, safePitch - tail));
+  if (deviation <= Math.max(0, tolerance)) return null;
+  const start = closed ? modulo(seamOffset + sections * safePitch, total) : sections * safePitch;
+  const sampled: Vec2[] = [];
+  const count = Math.max(2, Math.ceil(tail / Math.max(0.5, step)));
+  for (let index = 0; index <= count; index += 1) {
+    const along = start + (tail * index) / count;
+    const at = closed ? modulo(along, total) : Math.min(total, along);
+    const point = pointOnPolyline(points, at, closed);
+    if (point) sampled.push(point);
+  }
+  if (sampled.length < 2) return null;
+  return { from: closed ? start : sections * safePitch, tail, points: sampled };
+}
+
+function polylineLengthOf(points: Vec2[], closed: boolean): number {
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    total += distance(points[index - 1], points[index]);
+  }
+  if (closed && points.length > 1) total += distance(points[points.length - 1], points[0]);
+  return total;
+}
+
+function pointOnPolyline(points: Vec2[], at: number, closed: boolean): Vec2 | null {
+  if (points.length < 2) return null;
+  let travelled = 0;
+  const count = closed ? points.length : points.length - 1;
+  for (let index = 0; index < count; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    const span = distance(a, b);
+    if (span < 1e-9) continue;
+    if (travelled + span >= at - 1e-9) {
+      const t = Math.max(0, Math.min(1, (at - travelled) / span));
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    travelled += span;
+  }
+  return points[points.length - 1];
+}

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultProject } from '../lib/defaults';
-import { computeOutlineRuns, runStats } from '../geometry/runs';
+import { computeTapeRuns, runStats } from '../geometry/runs';
 import { createBuildRequest } from '../geometry/request';
 import { createPlan } from '../geometry/plan';
+import { areaOfFaces } from '../geometry/clipper';
 import type { ProjectDoc, Subpath } from '../types/project';
 
 const line = (
@@ -45,7 +46,7 @@ function doc(subpaths: Subpath[], size = 10): ProjectDoc {
 
 describe('outline tape runs', () => {
   it('wraps an open path in one loop of the expected length', () => {
-    const runs = computeOutlineRuns(doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]));
+    const runs = computeTapeRuns(doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]));
     expect(runs.runs).toHaveLength(1);
     const [run] = runs.runs;
     expect(run.closed).toBe(true);
@@ -58,7 +59,7 @@ describe('outline tape runs', () => {
   });
 
   it('gives a closed path two nested loops', () => {
-    const runs = computeOutlineRuns(doc([ring('c', 50)]));
+    const runs = computeTapeRuns(doc([ring('c', 50)]));
     expect(runs.runs).toHaveLength(2);
     const lengths = runs.runs.map((run) => run.length).sort((a, b) => a - b);
     expect(lengths[0]).toBeCloseTo(2 * Math.PI * 40, 0);
@@ -68,7 +69,7 @@ describe('outline tape runs', () => {
   });
 
   it('merges touching outlines of the same colour into one run', () => {
-    const runs = computeOutlineRuns(
+    const runs = computeTapeRuns(
       doc([
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
         line('b', { x: 0, y: -50 }, { x: 0, y: 50 }),
@@ -80,7 +81,7 @@ describe('outline tape runs', () => {
   });
 
   it('interrupts a lower tape where a higher one of another colour passes', () => {
-    const runs = computeOutlineRuns(
+    const runs = computeTapeRuns(
       doc([
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
         line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#ff0000' }),
@@ -100,8 +101,22 @@ describe('outline tape runs', () => {
     }
   });
 
+  it('drops the cap fragments of a crossed outline loop', () => {
+    const runs = computeTapeRuns(
+      doc([
+        line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
+        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#4fe3ff' }),
+      ]),
+    );
+    const lower = runs.runs.filter((run) => run.pathId === 'b');
+    // Only the two long sides survive: the short pieces inside the upper loop are gone.
+    expect(lower).toHaveLength(2);
+    expect(lower.every((run) => !run.closed)).toBe(true);
+    expect(runs.holes.filter((hole) => hole.subpathId === 'b')).toHaveLength(4);
+  });
+
   it('keeps the tape of the path that is higher in the list', () => {
-    const swapped = computeOutlineRuns(
+    const swapped = computeTapeRuns(
       doc([
         line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#ff0000' }),
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
@@ -114,10 +129,14 @@ describe('outline tape runs', () => {
     expect(other.every((run) => !run.closed)).toBe(true);
   });
 
-  it('does nothing while the project routes the tape along the centre', () => {
+  it('keeps the plain centre line when the project routes the tape along it', () => {
     const base = doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]);
     const centre: ProjectDoc = { ...base, tape: { ...base.tape, routeMode: 'center' } };
-    expect(computeOutlineRuns(centre).runs).toHaveLength(0);
+    const runs = computeTapeRuns(centre);
+    expect(runs.runs).toHaveLength(1);
+    expect(runs.runs[0].kind).toBe('centre');
+    expect(runs.runs[0].length).toBeCloseTo(100, 1);
+    expect(runs.outlinePathIds).toEqual([]);
   });
 
   it('lets a single path override the project mode and its size', () => {
@@ -127,7 +146,7 @@ describe('outline tape runs', () => {
       subpaths: [line('a', { x: -50, y: 0 }, { x: 50, y: 0 }, { routeMode: 'outline', outlineSize: 5 })],
       tape: { ...base.tape, routeMode: 'center', outlineSize: 20 },
     };
-    const runs = computeOutlineRuns(overridden);
+    const runs = computeTapeRuns(overridden);
     expect(runs.runs).toHaveLength(1);
     expect(runs.runs[0].length).toBeCloseTo(200 + 2 * Math.PI * 5, 0);
     expect(runs.outlinePathIds).toEqual(['a']);
@@ -135,7 +154,7 @@ describe('outline tape runs', () => {
   });
 
   it('builds channel geometry only from the runs and the construction paths', () => {
-    const runs = computeOutlineRuns(
+    const runs = computeTapeRuns(
       doc([
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
         line('c', { x: -80, y: 40 }, { x: 80, y: 40 }, { kind: 'construction' }),
@@ -158,13 +177,96 @@ describe('outline tape runs', () => {
     expect(request.paths.filter((path) => path.kind === 'strip').length).toBe(
       request.paths.filter((path) => path.id.startsWith('run:')).length,
     );
-    // Every open end of an interrupted run gets a wire hole.
-    expect(request.holes.length).toBe(1 + 4 * 2);
+    // The upper tape keeps one piece and one hole; the lower one is cut in two,
+    // and every fresh end gets a wire hole — no fragment survives inside the loop.
+    const upper = computeTapeRuns(project).runs.filter((run) => run.pathId === 'a');
+    const lower = computeTapeRuns(project).runs.filter((run) => run.pathId === 'b');
+    expect(upper).toHaveLength(1);
+    expect(lower).toHaveLength(2);
+    expect(request.holes.length).toBe(1 + lower.length * 2);
 
     const plan = createPlan(project, 1);
     expect(plan.baseFaces.length).toBeGreaterThan(0);
     expect(plan.holes.length).toBe(request.holes.length);
     expect(plan.checks.some((warning) => warning.code === 'notMultiple')).toBe(false);
     expect(plan.checks.some((warning) => warning.code === 'pitchNotApplicable')).toBe(true);
+  });
+
+  it('splits a centre tape crossed by another centre tape, always', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
+        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }),
+      ],
+      tape: { ...base.tape, routeMode: 'center' },
+    };
+    const runs = computeTapeRuns(project);
+    const first = runs.runs.filter((run) => run.pathIds.includes('a'));
+    const second = runs.runs.filter((run) => run.pathIds.includes('b'));
+    expect(first).toHaveLength(1);
+    expect(first[0].closed).toBe(false);
+    expect(second).toHaveLength(2);
+    // Cut ends of the interrupted tape get a wire hole on each side.
+    const holes = runs.holes.filter((hole) => hole.subpathId === 'b');
+    expect(holes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('cuts the centre tape where an outline tape of a higher path crosses it', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('outline', { x: -50, y: 0 }, { x: 50, y: 0 }, { routeMode: 'outline' }),
+        line('centre', { x: 0, y: -60 }, { x: 0, y: 60 }),
+      ],
+      tape: { ...base.tape, routeMode: 'center', outlineSize: 10 },
+    };
+    const runs = computeTapeRuns(project);
+    const outline = runs.runs.filter((run) => run.kind === 'outline');
+    const centre = runs.runs.filter((run) => run.kind === 'centre');
+    expect(outline).toHaveLength(1);
+    expect(outline[0].closed).toBe(true);
+    expect(centre.length).toBeGreaterThanOrEqual(2);
+    expect(centre.every((run) => !run.closed)).toBe(true);
+  });
+
+  it('fills the plate inside the tape loops when asked', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      // A closed tape loop leaves a hole in the middle that the fill must close.
+      subpaths: [ring('c', 50)],
+      tape: { ...base.tape, routeMode: 'center' },
+      base: { ...base.base, method: 'stroke', strokeWidth: 8, fillTapeContour: false },
+    };
+    const without = createPlan(project, 1);
+    const withFill = createPlan({ ...project, base: { ...project.base, fillTapeContour: true } }, 2);
+    // The ring's inside (π·50² ≈ 7854 mm²) becomes solid.
+    expect(areaOfFaces(withFill.baseFaces)).toBeGreaterThan(
+      areaOfFaces(without.baseFaces) + 5000,
+    );
+  });
+
+  it('leaves no tape fragment inside the loop of a higher tape', () => {
+    const base = createDefaultProject();
+    // A wide closed loop crossed by a lower horizontal tape: the crossing piece of
+    // the lower tape must disappear instead of becoming a short isolated segment.
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        ring('loop', 40, { routeMode: 'outline' }),
+        line('tape', { x: -80, y: 0 }, { x: 80, y: 0 }, { color: '#4fe3ff' }),
+      ],
+      tape: { ...base.tape, routeMode: 'outline', outlineSize: 8 },
+    };
+    const runs = computeTapeRuns(project);
+    const lower = runs.runs.filter((run) => run.pathId === 'tape');
+    expect(lower).toHaveLength(2);
+    // Neither piece may reach the middle of the loop.
+    for (const run of lower) {
+      expect(run.points.some((point) => Math.hypot(point.x, point.y) < 30)).toBe(false);
+    }
   });
 });
