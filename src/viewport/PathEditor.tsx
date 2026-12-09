@@ -666,6 +666,17 @@ export function PathEditor() {
 
   const onNodeDown = (event: ThreeEvent<PointerEvent>, subpathId: string, index: number) => {
     if (event.button !== 0) return;
+    const project = useProjectStore.getState();
+    // Clicking the first node of the path being drawn closes it, so that node must
+    // not start a node drag.
+    if (index === 0 && useUIStore.getState().tool === 'pen' && subpathId === penTargetId) {
+      const subpath = project.doc.subpaths.find((sp) => sp.id === subpathId);
+      if (subpath && !subpath.closed && subpath.nodes.length >= 2) {
+        event.stopPropagation();
+        closePenPath(subpath);
+        return;
+      }
+    }
     useUIStore.getState().setSelectedCut(null);
     useProjectStore.getState().selectNode(subpathId, index);
     const nodeId = useProjectStore
@@ -1017,19 +1028,7 @@ export function PathEditor() {
       const first = subpath.nodes[0];
       const tolerance = 11 / zoomLevel();
       if (Math.hypot(snapped.x - first.x, snapped.y - first.y) <= tolerance) {
-        project.toggleClosed(subpath.id);
-        const updated = useProjectStore
-          .getState()
-          .doc.subpaths.find((sp) => sp.id === subpath.id);
-        if (updated && ui.magnet) {
-          project.applyMagnet(
-            subpath.id,
-            updated.nodes.length - 1,
-            current.tape.cutPitch,
-            current.tape.snapTolerance,
-          );
-        }
-        ui.setTool('select');
+        closePenPath(subpath);
         return;
       }
     }
@@ -1042,6 +1041,23 @@ export function PathEditor() {
     project.selectNode(subpath.id, index);
     dragRef.current = { kind: 'pen-new', subpathId: subpath.id, index, moved: false };
     if (controlsRef.current) controlsRef.current.enabled = false;
+  };
+
+  /** Closes the path being drawn and leaves the pen tool. */
+  const closePenPath = (subpath: Subpath) => {
+    const project = useProjectStore.getState();
+    const current = project.doc;
+    project.toggleClosed(subpath.id);
+    const updated = useProjectStore.getState().doc.subpaths.find((sp) => sp.id === subpath.id);
+    if (updated && useUIStore.getState().magnet) {
+      project.applyMagnet(
+        subpath.id,
+        updated.nodes.length - 1,
+        current.tape.cutPitch,
+        current.tape.snapTolerance,
+      );
+    }
+    useUIStore.getState().setTool('select');
   };
 
   const onPlaneDoubleClick = (event: ThreeEvent<MouseEvent>) => {

@@ -233,21 +233,44 @@ describe('outline tape runs', () => {
     expect(centre.every((run) => !run.closed)).toBe(true);
   });
 
-  it('fills the plate inside the tape loops when asked', () => {
+  it('fills the band between the two sides of an outline tape, not the loop', () => {
     const base = createDefaultProject();
     const project: ProjectDoc = {
       ...base,
-      // A closed tape loop leaves a hole in the middle that the fill must close.
       subpaths: [ring('c', 50)],
-      tape: { ...base.tape, routeMode: 'center' },
+      tape: { ...base.tape, routeMode: 'outline', outlineSize: 10 },
       base: { ...base.base, method: 'stroke', strokeWidth: 8, fillTapeContour: false },
     };
+    // The fill covers the outline band of a radius-50 ring: 4π·r·size ≈ 6283 mm².
+    const fill = computeTapeRuns(project).fill;
+    expect(areaOfFaces(fill)).toBeGreaterThan(6000);
+    expect(areaOfFaces(fill)).toBeLessThan(6600);
+    // The counter of the letter stays open: the fill keeps a hole in the middle.
+    expect(fill.some((face) => face.holes.length > 0)).toBe(true);
+
     const without = createPlan(project, 1);
     const withFill = createPlan({ ...project, base: { ...project.base, fillTapeContour: true } }, 2);
-    // The ring's inside (π·50² ≈ 7854 mm²) becomes solid.
-    expect(areaOfFaces(withFill.baseFaces)).toBeGreaterThan(
-      areaOfFaces(without.baseFaces) + 5000,
-    );
+    const gained = areaOfFaces(withFill.baseFaces) - areaOfFaces(without.baseFaces);
+    // A solid block would add π·(50 + 10 + tape width)² ≈ 12000 mm².
+    expect(gained).toBeGreaterThan(2000);
+    expect(gained).toBeLessThan(6000);
+  });
+
+  it('fills the strip between the sides of an open outline tape', () => {
+    const project = doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]);
+    const fill = computeTapeRuns(project).fill;
+    // A 20 mm band around a 100 mm line with round caps: 2000 + π·10² mm².
+    expect(areaOfFaces(fill)).toBeCloseTo(2000 + Math.PI * 100, -1);
+  });
+
+  it('does not fill anything for a path routed along the centre', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [ring('c', 50)],
+      tape: { ...base.tape, routeMode: 'center' },
+    };
+    expect(computeTapeRuns(project).fill).toHaveLength(0);
   });
 
   it('leaves no tape fragment inside the loop of a higher tape', () => {

@@ -2,7 +2,7 @@ import type { BuildHole, ProjectDoc, Subpath, SubpathHoleMode } from '../types/p
 import { flattenSubpath } from '../path/segments';
 import { effectivePathColor } from '../path/colors';
 import { isOutlinePath, pathOutlineSize } from '../path/route';
-import { facesToRings, strokePath } from './clipper';
+import { facesToRings, strokePath, unionRings, type FacePoly } from './clipper';
 import {
   crossDistances,
   densify,
@@ -43,6 +43,8 @@ export interface TapeRuns {
   paths: BuildPath[];
   /** Ids of the paths that are routed as outlines. */
   outlinePathIds: string[];
+  /** Solid region enclosed by the laid tape: the band between the double tape. */
+  fill: FacePoly[];
 }
 
 /** @deprecated kept as an alias while callers migrate. */
@@ -89,8 +91,8 @@ function distance(a: Pt, b: Pt): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Outline contours of one path: the boundary of a band `2 × size` wide around it. */
-function contoursOf(subpath: Subpath, size: number): Pt[][] {
+/** The band `2 × size` wide around a path — the region the outline tape wraps. */
+function bandFacesOf(subpath: Subpath, size: number): FacePoly[] {
   const flat = flattenSubpath(subpath, 0.2);
   let points = flat.points.map((point) => ({ x: point.x, y: point.y }));
   if (subpath.closed && points.length > 1) {
@@ -99,7 +101,12 @@ function contoursOf(subpath: Subpath, size: number): Pt[][] {
     if (distance(first, last) < 1e-6) points = points.slice(0, -1);
   }
   if (points.length < 2) return [];
-  const rings = facesToRings(strokePath(points, size * 2, subpath.closed, 'round'));
+  return strokePath(points, size * 2, subpath.closed, 'round');
+}
+
+/** Outline contours of one path: the boundary of a band `2 × size` wide around it. */
+function contoursOf(subpath: Subpath, size: number): Pt[][] {
+  const rings = facesToRings(bandFacesOf(subpath, size));
   const result: Pt[][] = [];
   for (const ring of rings) {
     const simplified = simplifyPolyline(ring, 0.05, true);
@@ -449,19 +456,21 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
     .filter((path) => path.points.length >= 2);
 
   if (entries.length === 0) {
-    const empty: TapeRuns = { runs: [], holes: [], paths: [], outlinePathIds: [] };
+    const empty: TapeRuns = { runs: [], holes: [], paths: [], outlinePathIds: [], fill: [] };
     cache.set(doc, empty);
     return empty;
   }
 
   const candidates: Chain[] = [];
   const outlinePathIds: string[] = [];
+  const bandFaces: FacePoly[] = [];
   for (const { subpath, index } of entries) {
     const color = effectivePathColor(doc, subpath, index);
     const holeMode = defaultHoleMode(doc, subpath);
     if (isOutlinePath(doc, subpath)) {
       outlinePathIds.push(subpath.id);
       const size = pathOutlineSize(doc, subpath);
+      bandFaces.push(...bandFacesOf(subpath, size));
       for (const points of contoursOf(subpath, size)) {
         candidates.push({
           pathId: subpath.id,
@@ -558,9 +567,12 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
     });
   const holes = merged.flatMap((chain) => holesOf(chain, doc, isCutEnd, hasRoom));
 
+  // The fill is the material between the two sides of the double tape, so a letter
+  // stays hollow in the middle instead of becoming a solid block.
   const result: TapeRuns = {
     runs,
     holes,
+    fill: unionRings(facesToRings(bandFaces)),
     paths: [
       ...runs.map((run) => ({
         id: run.id,

@@ -38,6 +38,8 @@ export interface BuildRequest {
   holes: BuildHole[];
   /** Pre-trimmed LED channel faces when strip auto-split is enabled. */
   channelFaces?: FacePoly[];
+  /** Solid region between the two sides of outline tape, used by the tape fill. */
+  tapeFill?: FacePoly[];
   /** Print-bed splitting plan; omitted when cutting is disabled. */
   cutPlan?: CutPlan | null;
 }

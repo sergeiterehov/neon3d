@@ -43,6 +43,7 @@ export function createBuildRequest(doc: ProjectDoc, tolerance = 0.03): BuildRequ
     frame: doc.frame,
     paths,
     holes,
+    tapeFill: runs.fill,
   };
   if (doc.cut.enabled) {
     const { baseFaces, frameRing } = buildCutFaces(request, doc.frame);

@@ -41,7 +41,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   every region the bands enclose — including loops that neighbouring open paths close together.
   Base and frame each have their own colour for the 3D view; the frame follows the base colour
   until it is overridden. Besides “Fill closed paths” there is “Fill the tape contour”, which
-  fills only the areas inside closed tape loops (outline routing).
+  fills the band between the two sides of a double (outline) tape — a closed letter keeps its
+  counter hollow instead of turning into a solid block.
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
   visual editor (pen, select, nodes, Bézier handles, snapping).
 - **Nodes:** every node is a *corner* (sharp, straight segments), a *fillet* (a tangent arc of a
@@ -159,7 +160,8 @@ All profile dimensions are in millimetres:
 - The base area depends on the method:
   - *rectangle* — a rounded plate;
   - *stroke* — a band of the given width along every subpath; with the fill flag the holes of the
-    whole band network are filled, so a loop closed by several paths becomes a solid plate.
+    whole band network are filled, so a loop closed by several paths becomes a solid plate; the
+    tape fill adds the outline band itself (`TapeRuns.fill`).
 - The channel is subtracted along the path to `channelDepth`; at the base edge it forms an open
   notch.
 - The back groove is a ring between two inner offsets, subtracted to `lapDepth`.

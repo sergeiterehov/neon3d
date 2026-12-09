@@ -255,7 +255,7 @@ export const en = {
     strokeWidth: 'Stroke width',
     fillClosed: 'Fill closed paths',
     fillTape: 'Fill the tape contour',
-    fillTapeHint: 'Fills only the areas inside closed tape loops (outline routing).',
+    fillTapeHint: 'Fills the band between the two sides of the double tape; the counter of a letter stays hollow (outline routing).',
     channelWidth: 'Channel width',
     channelDepth: 'Channel depth',
     channelMode: 'Channel size',

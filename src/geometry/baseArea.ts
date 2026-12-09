@@ -2,7 +2,6 @@ import type { BaseSettings, TapeSettings } from '../types/project';
 import {
   facesToRings,
   orientRings,
-  ringArea,
   roundedRectRing,
   strokePath,
   unionRings,
@@ -10,7 +9,7 @@ import {
 } from './clipper';
 import type { BuildPath, BuildRequest } from './types';
 
-export type BaseAreaInput = Pick<BuildRequest, 'base' | 'workArea' | 'paths'>;
+export type BaseAreaInput = Pick<BuildRequest, 'base' | 'workArea' | 'paths' | 'tapeFill'>;
 
 export function channelWidthFor(base: BaseSettings, tape: TapeSettings): number {
   return base.channelWidthMode === 'auto'
@@ -19,7 +18,7 @@ export function channelWidthFor(base: BaseSettings, tape: TapeSettings): number 
 }
 
 export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
-  const { base, workArea, paths } = request;
+  const { base, workArea, paths, tapeFill } = request;
   if (base.method === 'rect') {
     const width = base.followWorkArea ? workArea.width : base.rectWidth;
     const height = base.followWorkArea ? workArea.height : base.rectHeight;
@@ -45,16 +44,10 @@ export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
     // together, so the holes of the whole stroke network are solid as well.
     faces = unionRings(orientRings(strokeFaces.map((face) => face.outer)));
   }
-  if (base.fillTapeContour) {
-    // Fill only what lies inside the laid tape: the interiors of its closed loops.
-    const loops = paths
-      .filter((path) => path.kind !== 'construction' && path.closed && path.points.length >= 3)
-      .map((path) => path.points.map(([x, y]) => ({ x, y })));
-    if (loops.length > 0) {
-      // Clipper reads a clockwise ring as a hole, so keep the loops counter-clockwise.
-      const rings = loops.map((ring) => (ringArea(ring) >= 0 ? ring : [...ring].reverse()));
-      faces = unionRings([...facesToRings(faces), ...rings]);
-    }
+  if (base.fillTapeContour && tapeFill && tapeFill.length > 0) {
+    // Fill the band between the two sides of the double tape only, so a closed
+    // letter keeps its counter hollow instead of turning into a solid block.
+    faces = unionRings([...facesToRings(faces), ...facesToRings(tapeFill)]);
   }
   return faces;
 }
