@@ -232,14 +232,18 @@ model.
 - **Several fastenings per cut:** a cut may cross several runs of the base — each run gets its
   own fastening with its own position and parameters. The inspector lets you pick the fastening
   (1…N); up to four entries are shown as segments, more as a dropdown.
-- **Frame segment (default):** the frame is not cut at the base seam. Two cuts are placed along
-  the frame profile (±half of the segment length, measured along the contour rather than
-  straight), so a frame segment bridges the seam and ties the halves together. The segment
-  length is configurable (50 mm by default). In this mode the frame is produced as separate arcs
-  (F1…Fn) and is not part of the base pieces; such cuts get no plate. Frame cuts are built on
-  every frame contour and only where the seam really separates plates; overlapping segments (for
-  example on two close or crossing cuts) are merged, so no stray contour cuts appear.
-- **Seam type:** butt or dovetail — independent of the fastening. A dovetail has an offset along
+- **Frame segment (default):** the frame is not cut at the base seam. It is cut once at every
+  crossing with the seam, half of the segment length away from it (50 mm by default, measured
+  along the contour rather than straight), so the frame stays continuous across the seam and ties
+  the halves together — without a loose little segment to lose. The side of the offset is picked
+  by `balanceRingCuts`, which tries both candidates and keeps the one that makes the frame pieces
+  most even. In this mode the frame is produced as separate arcs (F1…Fn) and is not part of the
+  base pieces; such cuts get no plate. Frame cuts are built on every frame contour and only where
+  the seam really separates plates.
+- **Cut gap:** “Cut gap” (0.2 mm by default) is the glue gap of every seam: each piece steps back
+  half of it from the cut plane, so the two pieces never butt together and the seam has room for
+  glue. The dovetail tab root reaches back across the gap, so the tab stays attached to its half.
+- **Seam type:** butt or dovetail (dovetail by default) — independent of the fastening. A dovetail has an offset along
   the cut, width, depth, flank angle and tab side. The tab is added to one half and the matching
   socket is cut from the other half with clearance. The key automatically shifts to the nearest
   spot where it fits (without touching the channel, frame or holes); if there is no such spot a

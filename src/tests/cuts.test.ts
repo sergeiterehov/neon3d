@@ -4,6 +4,7 @@ import { createBuildRequest } from '../geometry/request';
 import { clampIntoSeam, fitDovetail, seamFraction } from '../geometry/cuts';
 import {
   autoCutLines,
+  balanceRingCuts,
   boundsOfFaces,
   buildCutCells,
   extendLine,
@@ -207,13 +208,15 @@ describe('cut plan', () => {
     }
   });
 
-  it('bridges a seam with a pair of frame cuts', () => {
+  it('cuts the frame once at each crossing of a seam', () => {
     const doc = makeDoc();
     doc.frame = { ...doc.frame, enabled: true };
     doc.cut.cuts[0].joint.kind = 'frame-bridge';
     const request = createBuildRequest(doc);
     const plan = request.cutPlan;
-    expect(plan?.frameCuts).toHaveLength(4);
+    // One cut per crossing instead of a pair around a bridge segment: the frame
+    // stays continuous across the seam and is split in two places only.
+    expect(plan?.frameCuts).toHaveLength(2);
     expect(plan?.frameCuts.every((cut) => cut.bridge)).toBe(true);
     for (const cut of plan?.frameCuts ?? []) {
       expect(Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y)).toBeCloseTo(
@@ -221,6 +224,9 @@ describe('cut plan', () => {
         1,
       );
     }
+    // Both cuts sit half a segment length away from the seam (x = 0).
+    const offsets = (plan?.frameCuts ?? []).map((cut) => Math.abs(cut.a.x)).sort((a, b) => a - b);
+    expect(offsets.every((offset) => Math.abs(offset - doc.cut.cuts[0].joint.bridgeLength / 2) < 1.5)).toBe(true);
   });
 
   it('places one fastening per base seam of the cut', () => {
@@ -306,7 +312,7 @@ describe('cut plan', () => {
     expect(plan?.joints.map((joint) => joint.seam)).toEqual([0, 2]);
   });
 
-  it('merges overlapping bridge spans instead of duplicating frame cuts', () => {
+  it('keeps overlapping frame cuts apart and even', () => {
     const doc = makeDoc();
     doc.frame = { ...doc.frame, enabled: true };
     doc.cut.joint.kind = 'frame-bridge';
@@ -329,11 +335,49 @@ describe('cut plan', () => {
     ];
     const request = createBuildRequest(doc);
     const plan = request.cutPlan;
+    // Two seams close together give one cut per crossing (two per seam), never a duplicate.
     expect(plan?.frameCuts).toHaveLength(4);
     const signatures = new Set(
       (plan?.frameCuts ?? []).map((cut) => `${cut.a.x.toFixed(1)}:${cut.a.y.toFixed(1)}`),
     );
     expect(signatures.size).toBe(4);
+  });
+
+  it('picks the frame cut positions that even out the ring segments', () => {
+    // Two seams on a 400 mm ring; each may be cut on either side of itself.
+    expect(balanceRingCuts([], [[10, 30], [100, 180]], 400)).toEqual([10, 180]);
+    // A single seam cannot be balanced, so the first candidate stays.
+    expect(balanceRingCuts([], [[25, 75]], 200)).toEqual([25]);
+    // Seams that are not bridged keep their exact crossing.
+    expect(balanceRingCuts([0, 200], [[100, 120]], 400).sort((a, b) => a - b)).toEqual([0, 100, 200]);
+  });
+
+  it('keeps a frame piece between two bridged seams from collapsing', () => {
+    const doc = makeDoc();
+    doc.frame = { ...doc.frame, enabled: true };
+    doc.cut.joint = { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 };
+    doc.cut.cuts = [
+      { id: 'cut-1', a: { x: 0, y: -300 }, b: { x: 0, y: 300 }, joint: { ...doc.cut.joint }, seam: { ...doc.cut.seam } },
+      { id: 'cut-2', a: { x: 20, y: -300 }, b: { x: 20, y: 300 }, joint: { ...doc.cut.joint }, seam: { ...doc.cut.seam } },
+    ];
+    const plan = createBuildRequest(doc).cutPlan;
+    const top = (plan?.frameCuts ?? [])
+      .filter((cut) => cut.a.y > 0)
+      .map((cut) => cut.a.x)
+      .sort((a, b) => a - b);
+    expect(top).toHaveLength(2);
+    // Both cuts would land 20 mm from each other if each seam kept the same side;
+    // the balancer flips one of them so the piece between them is the wider option.
+    expect(top[1] - top[0]).toBeGreaterThan(40);
+  });
+
+  it('carries the glue gap into the cut plan', () => {
+    const doc = makeDoc();
+    doc.cut.gap = 0.35;
+    expect(createBuildRequest(doc).cutPlan?.gap).toBeCloseTo(0.35, 6);
+    const def = createDefaultProject();
+    expect(def.cut.gap).toBeCloseTo(0.2, 6);
+    expect(def.cut.seam.kind).toBe('dovetail');
   });
 
   it('does not create a cut plan when cutting is disabled', () => {
@@ -860,7 +904,7 @@ describe('frame bridge joint', () => {
     if (!plan) return;
     expect(plan.frameBridge).toBe(true);
     expect(plan.joints).toHaveLength(0);
-    expect(plan.frameCuts).toHaveLength(4);
+    expect(plan.frameCuts).toHaveLength(2);
     for (const segment of plan.frameCuts) {
       expect(segment.bridge).toBe(true);
       const length = Math.hypot(segment.b.x - segment.a.x, segment.b.y - segment.a.y);

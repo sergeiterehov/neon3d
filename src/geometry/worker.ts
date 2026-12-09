@@ -315,6 +315,7 @@ function applyDovetail(
   clearance: number,
   thickness: number,
   warnings: BuildWarning[],
+  gap = 0,
 ): Shape3D {
   const [p0, p1, p2, p3] = polygon;
   if (!p0 || !p1 || !p2 || !p3) return shape;
@@ -328,7 +329,16 @@ function applyDovetail(
   const male = pointInPolygon({ x: root.x - ux * 2, y: root.y - uy * 2 }, cell);
   const female = pointInPolygon({ x: tip.x + ux * 1.5, y: tip.y + uy * 1.5 }, cell);
   if (male) {
-    const tab = cellPrism(polygon, 0, thickness);
+    // The piece steps back from the cut plane by the glue gap, so the tab root has
+    // to reach back across it to stay attached.
+    const back = gap > 0.001 ? gap + 0.5 : 0;
+    const tabPolygon = [
+      { x: p0.x - ux * back, y: p0.y - uy * back },
+      { x: p1.x - ux * back, y: p1.y - uy * back },
+      p2,
+      p3,
+    ];
+    const tab = cellPrism(tabPolygon, 0, thickness);
     if (!tab) return shape;
     try {
       return shape.fuse(tab);
@@ -502,6 +512,21 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   onProgress?.('frame', frameShape ? { frame: meshShape(frameShape, 0.18) } : {}, 0.8);
 
   const cutPlan = request.cutPlan;
+  if (cutPlan && cutPlan.gap > 0.001) {
+    // Glue gap: every piece steps back half of the gap from the cut plane, so the two
+    // pieces of a seam never butt against each other and the joint has room for glue.
+    const slabs = cutPlan.extents
+      .map((extent) => frameCutSlab(extent, cutPlan.gap, -1, base.thickness + 2, warnings))
+      .filter((shape): shape is Shape3D => !!shape);
+    const gapTool = fuseShapes(slabs, warnings);
+    if (gapTool) {
+      baseShape = safeCut(baseShape, gapTool, warnings, 'the cut gap');
+      // A frame kept whole across the seam (frame-bridge) must not be split by it.
+      if (frameShape && !cutPlan.frameBridge) {
+        frameShape = safeCut(frameShape, gapTool, warnings, 'the cut gap in the frame');
+      }
+    }
+  }
   const pieces: PiecePayload[] = [];
   const pieceShapes = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
   const plateShapes: { id: string; cutId: string; shape: Shape3D }[] = [];
@@ -600,6 +625,7 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
             dovetail.clearance,
             base.thickness,
             warnings,
+            cutPlan.gap,
           );
         }
       }

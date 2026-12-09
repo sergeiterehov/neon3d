@@ -245,6 +245,8 @@ export interface CutSettings {
   printer: { bedX: number; bedY: number; bedZ: number; margin: number };
   /** Pieces narrower than this (mm) are merged into the smallest neighbour. */
   minPiece: number;
+  /** Glue gap left between the pieces on both sides of every cut, mm. */
+  gap: number;
   auto: boolean;
   cuts: CutLine[];
   /** Defaults copied into each new cut. */

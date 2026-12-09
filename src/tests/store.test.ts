@@ -424,6 +424,24 @@ describe('selection and grouping', () => {
     expect(doc.cut.cuts[0].joint.kind).toBe('plate-glue');
   });
 
+  it('defaults new cuts to the dovetail while keeping existing seams', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
+    legacy.cut.seam.kind = 'butt';
+    legacy.cut.cuts = [
+      {
+        id: 'legacy-cut',
+        a: { x: 0, y: -100 },
+        b: { x: 0, y: 100 },
+        joint: { ...legacy.cut.joint },
+        seam: { ...legacy.cut.seam },
+      },
+    ];
+    const doc = normalizeProject(legacy);
+    expect(doc.cut.seam.kind).toBe('dovetail');
+    expect(doc.cut.cuts[0].seam.kind).toBe('butt');
+    expect(doc.cut.gap).toBeCloseTo(0.2, 6);
+  });
+
   it('moves legacy seam offsets to the middle of their seam', () => {
     const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as Record<string, unknown>;
     legacy.schemaVersion = 1;
@@ -481,7 +499,7 @@ describe('selection and grouping', () => {
     expect(cut?.seams?.[2].kind).toBe('dovetail');
     expect(cut?.seams?.[2].width).toBe(30);
     expect(cut?.seams?.[1]).toBeUndefined();
-    expect(cut?.seam.kind).toBe('butt');
+    expect(cut?.seam.kind).toBe('dovetail');
 
     store.setCutSeam(id, { width: 20 }, 2);
     cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);

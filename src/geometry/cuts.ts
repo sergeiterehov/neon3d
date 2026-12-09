@@ -106,6 +106,8 @@ export interface CutPlan {
   extents: { cutId: string; a: Vec2; b: Vec2 }[];
   /** Frame ring used by the planner, kept for the seam auto-fit. */
   frameRing: FacePoly[];
+  /** Glue gap left between the pieces on both sides of every cut, mm. */
+  gap: number;
   warnings: string[];
 }
 
@@ -1295,11 +1297,49 @@ function ringCrossings(ring: Vec2[], a: Vec2, b: Vec2): { point: Vec2; distance:
 
 
 /**
- * Frame cuts for the frame-bridge joint: the frame is cut `length` away from the
- * base seam (measured along the frame profile), so a segment of frame spans it.
- * A crossing only splits the frame when the plates on either side of it differ;
- * overlapping bridge spans are merged so a pair of crossing seams cannot emit
- * duplicate cuts.
+ * Picks one position out of every `[left, right]` pair so the gaps between the
+ * sorted cuts of a closed ring are as even as possible: no tiny sliver next to a
+ * huge piece.
+ */
+export function balanceRingCuts(
+  singles: number[],
+  pairs: [number, number][],
+  total: number,
+): number[] {
+  const spread = (positions: number[]): number => {
+    if (positions.length < 2) return 0;
+    const sorted = [...positions].sort((a, b) => a - b);
+    const gaps = sorted.map((position, index) =>
+      index === sorted.length - 1 ? sorted[0] + total - position : sorted[index + 1] - position,
+    );
+    const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
+    return gaps.reduce((sum, gap) => sum + (gap - mean) ** 2, 0);
+  };
+  const chosen = pairs.map(([left]) => left);
+  let best = spread([...singles, ...chosen]);
+  for (let pass = 0; pass < 8; pass += 1) {
+    let improved = false;
+    for (let index = 0; index < pairs.length; index += 1) {
+      const current = chosen[index];
+      chosen[index] = current === pairs[index][0] ? pairs[index][1] : pairs[index][0];
+      const score = spread([...singles, ...chosen]);
+      if (score < best - 1e-6) {
+        best = score;
+        improved = true;
+      } else {
+        chosen[index] = current;
+      }
+    }
+    if (!improved) break;
+  }
+  return [...singles, ...chosen];
+}
+
+/**
+ * Frame cuts for the frame-bridge joint: the frame stays continuous across the base
+ * seam and is cut once at every crossing, `bridgeLength / 2` away from the seam along
+ * its profile — the side is picked so the frame pieces stay even. A crossing only
+ * splits the frame when the plates on either side of it differ.
  */
 export function buildFrameCuts(
   cuts: { id: string; a: Vec2; b: Vec2; joint: CutJointSettings }[],
@@ -1345,12 +1385,13 @@ export function buildFrameCuts(
       return null;
     };
 
-    const spans: { start: number; end: number }[] = [];
+    const singles: number[] = [];
+    const pairs: [number, number][] = [];
     for (const cut of cuts) {
       const hits = ringCrossings(ring, cut.a, cut.b);
       for (const hit of hits) {
         if (cut.joint.kind !== 'frame-bridge') {
-          add(hit.distance, false);
+          singles.push(hit.distance);
           continue;
         }
         const before = ringPointAt(info, hit.distance - 2);
@@ -1359,47 +1400,18 @@ export function buildFrameCuts(
         const labelAfter = after && cells.length ? cellLabelAt(after.point) : null;
         if (labelBefore && labelAfter && labelBefore === labelAfter) continue;
         const half = Math.max(4, cut.joint.bridgeLength / 2);
-        spans.push({ start: hit.distance - half, end: hit.distance + half });
+        pairs.push([hit.distance - half, hit.distance + half]);
       }
     }
 
-    if (spans.length) {
-      const normalized = spans
-        .map((span) => ({
-          start: ((span.start % info.total) + info.total) % info.total,
-          length: span.end - span.start,
-        }))
-        .sort((a, b) => a.start - b.start)
-        .flatMap((span) =>
-          span.start + span.length > info.total
-            ? [
-                { start: span.start, end: info.total },
-                { start: 0, end: span.start + span.length - info.total },
-              ]
-            : [{ start: span.start, end: span.start + span.length }],
-        );
-      const merged: { start: number; end: number }[] = [];
-      for (const span of normalized) {
-        const last = merged[merged.length - 1];
-        if (last && span.start <= last.end + 1) {
-          last.end = Math.max(last.end, span.end);
-        } else {
-          merged.push({ ...span });
-        }
-      }
-      if (merged.length > 1) {
-        const first = merged[0];
-        const last = merged[merged.length - 1];
-        if (last.end >= info.total - 1) {
-          first.start = first.start - (info.total - last.start);
-          merged.pop();
-        }
-      }
-      for (const span of merged) {
-        add(span.start, true);
-        add(span.end, true);
-      }
-    }
+    const wrap = (distance: number) => ((distance % info.total) + info.total) % info.total;
+    const placed = balanceRingCuts(
+      singles.map(wrap),
+      pairs.map(([a, b]) => [wrap(a), wrap(b)]),
+      info.total,
+    );
+    // `balanceRingCuts` returns the single cuts first, then one position per pair.
+    placed.forEach((distance, index) => add(distance, index >= singles.length));
   }
   return result;
 }
@@ -1562,6 +1574,7 @@ export function createCutPlan(
     joints,
     dovetails,
     frameCuts,
+    gap: doc.cut.gap,
     frameBridge,
     inactiveCuts: inactive,
     seams,

@@ -88,6 +88,7 @@ export function createDefaultProject(): ProjectDoc {
       enabled: false,
       printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
       minPiece: 6,
+      gap: 0.2,
       auto: false,
       cuts: [],
       joint: {
@@ -105,7 +106,7 @@ export function createDefaultProject(): ProjectDoc {
         bridgeLength: 50,
       },
       seam: {
-        kind: 'butt',
+        kind: 'dovetail',
         position: 0.5,
         width: 24,
         depth: 8,
@@ -390,6 +391,12 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
   if (jointDefaults.kind === 'plate-glue' && fallback.joint.kind !== 'plate-glue') {
     jointDefaults.kind = fallback.joint.kind;
   }
+  const seamDefaults = normalizeSeam(source.seam, fallback.seam);
+  // Butt was the legacy default, so a template that still says "butt" was never
+  // touched: give freshly created cuts the dovetail. Existing cuts keep their seam.
+  if (seamDefaults.kind === 'butt' && fallback.seam.kind !== 'butt') {
+    seamDefaults.kind = fallback.seam.kind;
+  }
   return {
     enabled: !!source.enabled,
     printer: {
@@ -400,11 +407,10 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
     },
     auto: !!source.auto,
     minPiece: number(source.minPiece, 0, 30, fallback.minPiece),
+    gap: number(source.gap, 0, 3, fallback.gap),
     cuts,
     joint: jointDefaults,
-    seam: legacySeam
-      ? { ...normalizeSeam(source.seam, fallback.seam), position: 0.5 }
-      : normalizeSeam(source.seam, fallback.seam),
+    seam: legacySeam ? { ...seamDefaults, position: 0.5 } : seamDefaults,
   };
 }
 

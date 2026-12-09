@@ -14,6 +14,7 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant }) {
   const setCutEnabled = useProjectStore((state) => state.setCutEnabled);
   const setCutPrinter = useProjectStore((state) => state.setCutPrinter);
   const setCutMinPiece = useProjectStore((state) => state.setCutMinPiece);
+  const setCutGap = useProjectStore((state) => state.setCutGap);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
 
   return (
@@ -88,6 +89,21 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant }) {
           precision={0}
           suffix=" mm"
           onChange={setCutMinPiece}
+        />
+        <NumberField
+          label={
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs">{t('cut.gap')}</Text>
+              <Hint text={t('cut.gapHint')} />
+            </Group>
+          }
+          value={doc.cut.gap}
+          min={0}
+          max={3}
+          step={0.05}
+          precision={2}
+          suffix=" mm"
+          onChange={setCutGap}
         />
       </SectionCard>
       {selectedCutId ? (

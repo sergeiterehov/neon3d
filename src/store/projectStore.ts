@@ -91,6 +91,7 @@ interface ProjectStore {
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
+  setCutGap: (value: number) => void;
   setCutDefaultJoint: (patch: Partial<CutJointSettings>) => void;
   /** Resize the work area; with `scaleModel` the drawing scales with it. */
   setWorkAreaScaleModel: (value: boolean) => void;
@@ -533,6 +534,11 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   setCutMinPiece: (value) => {
     get().commit((draft) => {
       draft.cut.minPiece = Math.max(0, Math.min(30, value));
+    });
+  },
+  setCutGap: (value) => {
+    get().commit((draft) => {
+      draft.cut.gap = Math.max(0, Math.min(3, value));
     });
   },
   setCutDefaultJoint: (patch) => {

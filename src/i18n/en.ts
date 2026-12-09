@@ -172,6 +172,9 @@ export const en = {
     minPiece: 'Smallest piece',
     minPieceHint:
       'Pieces thinner than this are merged into their smallest neighbour, so no unprintable sliver is left.',
+    gap: 'Cut gap',
+    gapHint:
+      'Glue gap: each piece steps back half of this value from the cut plane, so the seam has room for glue.',
     auto: 'Split to fit the printer',
     autoDone: 'Added cuts: {{count}}',
     autoHint: 'Minimum number of straight cuts so every piece fits the bed.',
@@ -203,7 +206,7 @@ export const en = {
     frameBridge: 'Frame segment',
     bridgeLength: 'Segment length',
     bridgeHint:
-      'The frame is not cut at the seam: two cuts are offset along its profile and the frame segment spans the seam.',
+      'The frame is cut once at every crossing with the seam, half of this length away from it. The side is picked so the frame segments come out even.',
     bridgeNoFrame: 'The frame must be enabled — otherwise there is no segment.',
     seam: 'Seam',
     seamIndex: 'Seam {{index}}',
