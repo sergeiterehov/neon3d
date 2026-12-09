@@ -6,6 +6,7 @@ import { facesToRings, strokePath } from './clipper';
 import {
   crossDistances,
   densify,
+  distanceToPolyline,
   pointAlongPolyline,
   pointInRing,
   polylineLength,
@@ -304,7 +305,13 @@ function mergeChains(chains: Chain[]): Chain[] {
   return pool;
 }
 
-function holesOf(run: Chain, doc: ProjectDoc): BuildHole[] {
+function holesOf(
+  run: Chain,
+  doc: ProjectDoc,
+  isCutEnd: (point: Pt, chain: Chain) => boolean,
+  /** True when a hole of the given radius fits here without touching a tape above. */
+  hasRoom: (point: Pt, chain: Chain, holeRadius: number) => boolean,
+): BuildHole[] {
   const holes: BuildHole[] = [];
   const add = (point: Pt, at: number) => {
     holes.push({ subpathId: run.pathId, x: point.x, y: point.y, at });
@@ -333,9 +340,32 @@ function holesOf(run: Chain, doc: ProjectDoc): BuildHole[] {
     }
     return true;
   };
-  if (wants(run.points[0])) add(run.points[0], 0);
+  // A hole on a cut end must sit fully under its own tape, otherwise it would be
+  // drilled through the tape that crosses above: walk it inwards until it fits.
+  const holeRadius = Math.max(0.5, doc.tape.holeDiameter / 2);
+  const place = (at: number) => pointAlongPolyline(run.points, at, false)?.point ?? null;
+  const insetAt = (atEnd: boolean, end: Pt): number => {
+    const limit = length / 2;
+    // A free end keeps its hole at the tip as long as the hole clears other tapes.
+    if (!isCutEnd(end, run) && hasRoom(end, run, holeRadius)) return 0;
+    for (let inset = Math.min(holeRadius + 0.6, limit); inset <= limit + 1e-9; inset += 0.25) {
+      const point = place(atEnd ? length - inset : inset);
+      if (point && hasRoom(point, run, holeRadius)) return inset;
+    }
+    return limit;
+  };
+  const first = run.points[0];
+  if (wants(first)) {
+    const inset = insetAt(false, first);
+    const point = inset > 0 ? place(inset) : first;
+    if (point) add(point, inset);
+  }
   const last = run.points[run.points.length - 1];
-  if (wants(last)) add(last, length);
+  if (wants(last)) {
+    const inset = insetAt(true, last);
+    const point = inset > 0 ? place(length - inset) : last;
+    if (point) add(point, length - inset);
+  }
   return holes;
 }
 
@@ -447,7 +477,34 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
     seamOffset: chain.seamOffset,
   }));
 
-  const holes = merged.flatMap((chain) => holesOf(chain, doc));
+  // A run end that touches a higher tape is a cut end: its wire hole has to be moved
+  // inwards so it does not land under that tape.
+  const isCutEnd = (point: Pt, chain: Chain) =>
+    candidates.some((candidate) => {
+      if (candidate.priority >= chain.priority) return false;
+      if (
+        candidate.kind === 'outline' &&
+        chain.kind === 'outline' &&
+        candidate.color === chain.color
+      ) {
+        return false;
+      }
+      return distanceToPolyline(candidate.points, candidate.closed, point) <= radius + 0.05;
+    });
+  const hasRoom = (point: Pt, chain: Chain, holeRadius: number) =>
+    !candidates.some((candidate) => {
+      if (candidate.priority >= chain.priority) return false;
+      if (
+        candidate.kind === 'outline' &&
+        chain.kind === 'outline' &&
+        candidate.color === chain.color
+      ) {
+        return false;
+      }
+      const reach = doc.tape.width / 2 + holeRadius;
+      return distanceToPolyline(candidate.points, candidate.closed, point) < reach;
+    });
+  const holes = merged.flatMap((chain) => holesOf(chain, doc, isCutEnd, hasRoom));
 
   const result: TapeRuns = {
     runs,

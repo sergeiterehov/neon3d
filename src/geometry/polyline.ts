@@ -345,3 +345,22 @@ export function pointInRing(points: Pt[], point: Pt): boolean {
   }
   return inside;
 }
+
+/** Distance from a point to a polyline (closed rings wrap around). */
+export function distanceToPolyline(points: Pt[], closed: boolean, point: Pt): number {
+  let best = Infinity;
+  const count = closed ? points.length : points.length - 1;
+  for (let i = 0; i < count; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t =
+      lengthSq < 1e-12
+        ? 0
+        : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+    best = Math.min(best, Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t)));
+  }
+  return best;
+}

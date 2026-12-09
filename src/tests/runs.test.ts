@@ -4,6 +4,7 @@ import { computeTapeRuns, runStats } from '../geometry/runs';
 import { createBuildRequest } from '../geometry/request';
 import { createPlan } from '../geometry/plan';
 import { areaOfFaces } from '../geometry/clipper';
+import { distanceToPolyline } from '../geometry/polyline';
 import type { ProjectDoc, Subpath } from '../types/project';
 
 const line = (
@@ -291,5 +292,78 @@ describe('outline tape runs', () => {
     expect(segment!.length).toBeGreaterThan(20);
     // And the tape continues outside the ring.
     expect(tape.some((run) => Math.hypot(run.points[run.points.length - 1].x, run.points[run.points.length - 1].y) > 150)).toBe(true);
+  });
+
+  it('moves a hole at a cut end under its own tape, clear of the crossing one', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('a', { x: -60, y: 0 }, { x: 60, y: 0 }),
+        line('b', { x: 0, y: -60 }, { x: 0, y: 60 }, { color: '#4fe3ff' }),
+      ],
+      tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
+    };
+    const runs = computeTapeRuns(project);
+    const upper = runs.runs.filter((run) => run.pathIds.includes('a'));
+    const lower = runs.runs.filter((run) => run.pathIds.includes('b'));
+    expect(upper).toHaveLength(1);
+    expect(lower).toHaveLength(2);
+    const clearance = base.tape.width / 2 + base.tape.holeDiameter / 2;
+    for (const hole of runs.holes) {
+      for (const run of upper) {
+        if (hole.subpathId === 'a') continue;
+        // The hole must not reach the tape above.
+        expect(distanceToPolyline(run.points, run.closed, hole)).toBeGreaterThanOrEqual(
+          clearance - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('keeps the hole under its own tape when the tapes cross at a shallow angle', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('a', { x: -80, y: -30 }, { x: 80, y: 30 }),
+        // Crosses the first tape at a shallow angle, so the plain inset is not enough.
+        line('b', { x: -80, y: -10 }, { x: 80, y: 10 }, { color: '#4fe3ff' }),
+      ],
+      tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
+    };
+    const runs = computeTapeRuns(project);
+    const upper = runs.runs.filter((run) => run.pathIds.includes('a'));
+    for (const hole of runs.holes) {
+      if (hole.subpathId === 'a') continue;
+      for (const run of upper) {
+        expect(distanceToPolyline(run.points, run.closed, hole)).toBeGreaterThanOrEqual(
+          base.tape.width / 2 + base.tape.holeDiameter / 2 - 1e-6,
+        );
+      }
+    }
+  });
+
+  it('moves the hole of a free end too when it would touch another tape', () => {
+    const base = createDefaultProject();
+    const project: ProjectDoc = {
+      ...base,
+      subpaths: [
+        line('a', { x: -60, y: 0 }, { x: 60, y: 0 }),
+        // A short tape whose free end sits right under the first tape.
+        line('b', { x: 1.5, y: -40 }, { x: 1.5, y: -2 }, { color: '#4fe3ff' }),
+      ],
+      tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
+    };
+    const runs = computeTapeRuns(project);
+    const upper = runs.runs.filter((run) => run.pathIds.includes('a'));
+    for (const hole of runs.holes) {
+      if (hole.subpathId === 'a') continue;
+      for (const run of upper) {
+        expect(distanceToPolyline(run.points, run.closed, hole)).toBeGreaterThanOrEqual(
+          base.tape.width / 2 + base.tape.holeDiameter / 2 - 1e-6,
+        );
+      }
+    }
   });
 });

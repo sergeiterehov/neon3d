@@ -84,7 +84,10 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   dropped instead of becoming an isolated segment, while a tape that starts or ends inside a loop
   keeps its piece and still reaches its own end. Every fresh end gets a wire hole, so a strip may
   become several segments. This applies to centre and outline routing alike, and the pitch cut
-  marks are drawn along the tape runs, never on bare path sections.
+  marks are drawn along the tape runs, never on bare path sections. A wire hole always stays clear
+  of the other tapes: at a cut end (and at a free end that happens to sit under another tape) it
+  is moved inwards along its own tape until the hole fits under it, instead of poking through the
+  crossing tape.
 - **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
   spreads the light over the base, so it reads as a neon tube instead of a flat translucent
   rectangle. Switch it off and the tape is drawn unlit and matte.
