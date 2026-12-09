@@ -242,7 +242,8 @@ model.
   the seam really separates plates.
 - **Cut gap:** “Cut gap” (0.2 mm by default) is the glue gap of every seam: each piece steps back
   half of it from the cut plane, so the two pieces never butt together and the seam has room for
-  glue. The dovetail tab root reaches back across the gap, so the tab stays attached to its half.
+  glue. The same value opens the dovetail socket, so the gap is the only play of the lock and a
+  zero gap leaves it tight; the tab root reaches back across the gap to stay on its half.
 - **Seam type:** butt or dovetail (dovetail by default) — independent of the fastening. A dovetail has an offset along
   the cut, width, depth, flank angle and tab side. The tab is added to one half and the matching
   socket is cut from the other half with clearance. The key automatically shifts to the nearest

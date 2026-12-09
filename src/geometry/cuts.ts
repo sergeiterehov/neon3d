@@ -1526,8 +1526,9 @@ export function createCutPlan(
         {
           ...cut,
           seam: seamSettings,
-          // The glue gap also opens the socket, otherwise a dovetail would stay tight.
-          clearance: (cut.joints?.[index] ?? cut.joint).clearance + doc.cut.gap,
+          // The dovetail play is the glue gap itself: a zero gap leaves the lock tight
+          // instead of keeping the fixed plate clearance inside the socket.
+          clearance: doc.cut.gap,
         },
         runs,
         otherExtents(cutIndex),

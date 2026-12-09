@@ -379,10 +379,10 @@ describe('cut plan', () => {
     const loose = createBuildRequest(doc).cutPlan;
     expect(tight?.dovetails.length).toBeGreaterThan(0);
     expect(loose?.dovetails.length).toBeGreaterThan(0);
-    const joint = doc.cut.cuts[0].joint.clearance;
-    expect(tight?.dovetails[0].clearance).toBeCloseTo(joint, 6);
-    // A dovetail has to open with the gap as well, otherwise the seam stays tight.
-    expect(loose?.dovetails[0].clearance).toBeCloseTo(joint + 0.4, 6);
+    // The socket play is the cut gap itself: a zero gap leaves the lock tight.
+    expect(tight?.dovetails[0].clearance).toBeCloseTo(0, 6);
+    expect(loose?.dovetails[0].clearance).toBeCloseTo(0.4, 6);
+    expect(loose?.dovetails[1]?.clearance ?? 0.4).toBeCloseTo(0.4, 6);
   });
 
   it('carries the glue gap into the cut plan', () => {
