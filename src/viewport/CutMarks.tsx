@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { computeStripMetrics } from '../path/strip';
+import { isOutlinePath } from '../path/route';
 
 function Segments({
   vertices,
@@ -37,7 +38,8 @@ export function CutMarks() {
     const cuts: number[] = [];
     const seams: number[] = [];
     for (const subpath of doc.subpaths) {
-      if (subpath.kind === 'construction') continue;
+      // Outline routing has no pitch: the cut positions come from the run ends.
+      if (subpath.kind === 'construction' || isOutlinePath(doc, subpath)) continue;
       const metrics = computeStripMetrics(
         subpath,
         doc.tape.cutPitch,
@@ -60,7 +62,7 @@ export function CutMarks() {
       }
     }
     return { cuts: new Float32Array(cuts), seams: new Float32Array(seams) };
-  }, [doc.subpaths, doc.tape.cutPitch, doc.tape.cutTolerance, z]);
+  }, [doc, z]);
 
   if (!show) return null;
   return (

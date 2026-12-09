@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { differenceFaces, strokePath, type FacePoly } from '../geometry/clipper';
-import { trimBandsPerPath } from '../geometry/strips';
 import { flattenSubpath } from '../path/segments';
 import { effectivePathColor } from '../path/colors';
 import { stripRemainder } from '../path/remainder';
+import { isOutlinePath } from '../path/route';
+import { computeOutlineRuns } from '../geometry/runs';
 import { extrudedGeometry, shapesGeometry } from './faceGeometry';
 
 /**
@@ -49,28 +50,89 @@ export function LedGlow() {
     if (!tape || mode !== '3d') return [];
     const width = Math.max(doc.tape.width, 0.5);
     const height = Math.max(doc.tape.height, 0.4);
-    const stripsOnly = doc.subpaths.filter((subpath) => subpath.kind !== 'construction');
-    const flat = stripsOnly.map((subpath) => ({
-      subpath,
-      points: flattenSubpath(subpath, 0.2).points.map((point) => ({ x: point.x, y: point.y })),
-    }));
-
-    const bandFaces = (bandWidth: number): FacePoly[][] => {
-      const bands = flat.map(({ subpath, points }) => ({
-        id: subpath.id,
-        faces: strokePath(points, bandWidth, subpath.closed, 'butt'),
-      }));
-      return doc.stripAutoSplit ? trimBandsPerPath(bands) : bands.map((band) => band.faces);
-    };
-
-    const coreFaces = bandFaces(width);
-    const layerFaces = glow ? GLOW_LAYERS.map((layer) => bandFaces(width * layer.grow)) : [];
     const zBottom = doc.base.thickness - doc.base.channelDepth;
     const zTop = zBottom + height;
 
-    return stripsOnly.map((subpath, index) => {
+    /**
+     * One tape strip: a lit body plus nested halos when the glow is on. The
+     * uneven tail glows at half strength instead of being lit like the rest.
+     */
+    const strip = (
+      id: string,
+      color: string,
+      ring: { x: number; y: number }[],
+      closed: boolean,
+      tailRing: { x: number; y: number }[],
+    ): GlowStrip => {
+      const tailOf = (bandWidth: number): FacePoly[] =>
+        tailRing.length >= 2 ? strokePath(tailRing, bandWidth, false, 'butt') : [];
+      const core = strokePath(ring, width, closed, 'butt');
+      const tail = tailOf(width);
+      const strongCore = tail.length > 0 ? differenceFaces(core, tail) : core;
+      return {
+        id,
+        color,
+        body: extrudedGeometry(strongCore, zBottom, height),
+        weakBody: tail.length > 0 ? extrudedGeometry(tail, zBottom, height) : null,
+        layers: glow
+          ? GLOW_LAYERS.map((layer, layerIndex) => {
+              const z = zTop + 0.02 + layerIndex * 0.004;
+              const halo = strokePath(ring, width * layer.grow, closed, 'butt');
+              const tailHalo = tailOf(width * layer.grow);
+              const strong =
+                tailHalo.length > 0 ? differenceFaces(halo, tailHalo) : halo;
+              return {
+                geometry: shapesGeometry(strong, z),
+                weak: tailHalo.length > 0 ? shapesGeometry(tailHalo, z) : null,
+                opacity: layer.opacity,
+              };
+            })
+          : [],
+      };
+    };
+
+    const outline = computeOutlineRuns(doc);
+    if (outline.runs.length > 0) {
+      const stripsOnly = doc.subpaths.filter(
+        (subpath) => subpath.kind !== 'construction' && !isOutlinePath(doc, subpath),
+      );
+      const result: GlowStrip[] = outline.runs.map((run) =>
+        strip(run.id, run.color, run.points, run.closed, []),
+      );
+      // Paths still routed along the centre keep their pitch tail.
+      for (const subpath of stripsOnly) {
+        const remainder = stripRemainder(
+          subpath,
+          doc.tape.cutPitch,
+          subpath.seamOffset,
+          2,
+          doc.tape.cutTolerance,
+        );
+        const ring = flattenSubpath(subpath, 0.2).points.map((point) => ({
+          x: point.x,
+          y: point.y,
+        }));
+        const tail =
+          remainder && remainder.points.length >= 2
+            ? remainder.points.map((point) => ({ x: point.x, y: point.y }))
+            : [];
+        const sourceIndex = doc.subpaths.findIndex((item) => item.id === subpath.id);
+        result.push(
+          strip(
+            subpath.id,
+            effectivePathColor(doc, subpath, sourceIndex),
+            ring,
+            subpath.closed,
+            tail,
+          ),
+        );
+      }
+      return result;
+    }
+
+    const stripsOnly = doc.subpaths.filter((subpath) => subpath.kind !== 'construction');
+    return stripsOnly.map((subpath) => {
       const sourceIndex = doc.subpaths.findIndex((item) => item.id === subpath.id);
-      const color = effectivePathColor(doc, subpath, sourceIndex);
       const remainder = stripRemainder(
         subpath,
         doc.tape.cutPitch,
@@ -78,35 +140,21 @@ export function LedGlow() {
         2,
         doc.tape.cutTolerance,
       );
-      const tailRing =
+      const ring = flattenSubpath(subpath, 0.2).points.map((point) => ({
+        x: point.x,
+        y: point.y,
+      }));
+      const tail =
         remainder && remainder.points.length >= 2
           ? remainder.points.map((point) => ({ x: point.x, y: point.y }))
           : [];
-      const tailOf = (bandWidth: number): FacePoly[] =>
-        tailRing.length >= 2 ? strokePath(tailRing, bandWidth, false, 'butt') : [];
-      const tail = tailOf(width);
-      const core = coreFaces[index] ?? [];
-      // The uneven tail glows at half strength instead of being lit like the rest.
-      const strongCore = tail.length > 0 ? differenceFaces(core, tail) : core;
-
-      return {
-        id: subpath.id,
-        color,
-        body: extrudedGeometry(strongCore, zBottom, height),
-        weakBody: tail.length > 0 ? extrudedGeometry(tail, zBottom, height) : null,
-        layers: layerFaces.map((faces, layerIndex) => {
-          const layer = GLOW_LAYERS[layerIndex];
-          const z = zTop + 0.02 + layerIndex * 0.004;
-          const halo = faces[index] ?? [];
-          const tailHalo = tailOf(width * layer.grow);
-          const strong = tailHalo.length > 0 ? differenceFaces(halo, tailHalo) : halo;
-          return {
-            geometry: shapesGeometry(strong, z),
-            weak: tailHalo.length > 0 ? shapesGeometry(tailHalo, z) : null,
-            opacity: layer.opacity,
-          };
-        }),
-      };
+      return strip(
+        subpath.id,
+        effectivePathColor(doc, subpath, sourceIndex),
+        ring,
+        subpath.closed,
+        tail,
+      );
     });
   }, [doc, glow, mode, tape]);
 

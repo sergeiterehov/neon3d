@@ -150,6 +150,12 @@ export const en = {
     usageEmpty: 'No strip paths yet — nothing to count.',
     cutTolerance: 'Cut tolerance',
     cutToleranceHint: 'A length that misses a whole pitch by no more than this still counts as even.',
+    route: 'Tape routing',
+    routeHint: 'Centre — the tape follows the drawn path. Outline — an outline of the set size is built around the path first and the tape follows its contour; the base wraps the tape. Pitch fitting does not apply to outlines.',
+    routeCenter: 'Centre',
+    routeOutline: 'Outline',
+    outlineSize: 'Outline size',
+    outlineHint: 'Paths routed as outlines: {{count}}. Outlines of the same colour merge into one run; different colours cover each other in object-list order.',
   },
   cut: {
     item: 'Cut {{n}}',
@@ -396,6 +402,12 @@ export const en = {
     fitted: 'Path fitted to the cut pitch',
     cannotFit: 'Cannot fit within the magnet tolerance',
     cutNearBend: 'Cut mark is close to a bend',
+    route: 'Routing',
+    routeInherit: 'Project default',
+    routeHint: '',
+    outlineSize: 'Outline size',
+    segments: 'Segments',
+    outlineNoPitch: 'Outline tape follows the contour, so the cut pitch does not apply.',
   },
   holes: {
     item: 'Hole {{n}}',
@@ -495,6 +507,7 @@ export const en = {
     noPath: 'No path. Add an SVG path or draw one.',
     emptyPath: 'A subpath has no drawable segments.',
     holeTooBig: 'Wire hole is wider than the LED channel.',
+    pitchNotApplicable: 'Outline routing is on: tape follows the path contour, so the cut pitch does not apply.',
   },
   status: {
     mode: 'Mode',
@@ -636,6 +649,7 @@ export const en = {
     buildFailed: 'Build failed',
     emptyPath: 'Empty subpath',
     holeTooBig: 'Hole wider than channel',
+    pitchNotApplicable: 'Pitch not applicable',
   },
 };
 

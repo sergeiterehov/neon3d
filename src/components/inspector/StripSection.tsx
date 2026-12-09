@@ -21,6 +21,10 @@ import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
 import { computeStripMetrics, modulo } from '../../path/strip';
 import { effectivePathIds } from '../../path/groups';
+import { isOutlinePath, pathOutlineSize } from '../../path/route';
+import { computeOutlineRuns, runStats } from '../../geometry/runs';
+import { NumberField } from '../NumberField';
+import type { TapeRouteMode } from '../../types/project';
 
 function signed(value: number): string {
   if (Math.abs(value) < 0.005) return '0.00';
@@ -39,6 +43,8 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
   const fitSubpathToPitch = useProjectStore((state) => state.fitSubpathToPitch);
   const applyMagnet = useProjectStore((state) => state.applyMagnet);
   const setHoleMode = useProjectStore((state) => state.setHoleMode);
+  const setPathRouteMode = useProjectStore((state) => state.setPathRouteMode);
+  const setPathOutlineSize = useProjectStore((state) => state.setPathOutlineSize);
   const magnet = useUIStore((state) => state.magnet);
   const setMagnet = useUIStore((state) => state.setMagnet);
   const seamHistory = useRef(false);
@@ -51,6 +57,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
     () => doc.subpaths.filter((subpath) => selectedSet.has(subpath.id)),
     [doc.subpaths, selectedSet],
   );
+  const outlineRuns = useMemo(() => computeOutlineRuns(doc), [doc]);
   const metrics = useMemo(
     () =>
       new Map(
@@ -135,7 +142,9 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
           const strip = metrics.get(subpath.id);
           if (!strip) return null;
           const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
-          const tone = strip.fits ? 'teal' : 'orange';
+          const outline = isOutlinePath(doc, subpath);
+          const stats = runStats(outlineRuns.runs, subpath.id);
+          const tone = outline || strip.fits ? 'teal' : 'orange';
           const maxSeam = Math.max(strip.length, 1);
           const seamValue = modulo(subpath.seamOffset, maxSeam);
           return (
@@ -165,6 +174,10 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                     <Badge size="xs" variant="light" color="gray">
                       {t('path.construction')}
                     </Badge>
+                  ) : outline ? (
+                    <Badge size="xs" variant="light" color="teal">
+                      {t('tape.routeOutline')}
+                    </Badge>
                   ) : (
                     <Badge size="xs" variant="light" color={tone}>
                       {strip.fits
@@ -179,13 +192,65 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                     {t('strip.length')}
                   </Text>
                   <Text size="xs" className="mono">
-                    {strip.length.toFixed(2)} mm
+                    {(outline ? stats.length : strip.length).toFixed(2)} mm
                   </Text>
                 </Group>
+                {subpath.kind === 'construction' ? null : (
+                  <div onClick={(event) => event.stopPropagation()}>
+                    <Text size="xs" mb={3}>
+                      {t('strip.route')}
+                    </Text>
+                    <SegmentedControl
+                      size="xs"
+                      fullWidth
+                      disabled={!!subpath.cloneOf}
+                      value={subpath.routeMode ?? 'inherit'}
+                      onChange={(value) =>
+                        setPathRouteMode(
+                          subpath.id,
+                          value === 'inherit' ? null : (value as TapeRouteMode),
+                        )
+                      }
+                      data={[
+                        { value: 'inherit', label: t('strip.routeInherit') },
+                        { value: 'center', label: t('tape.routeCenter') },
+                        { value: 'outline', label: t('tape.routeOutline') },
+                      ]}
+                    />
+                    {outline ? (
+                      <div style={{ marginTop: 4 }}>
+                        <NumberField
+                          label={t('strip.outlineSize')}
+                          value={pathOutlineSize(doc, subpath)}
+                          min={0.5}
+                          max={200}
+                          step={0.5}
+                          precision={1}
+                          suffix=" mm"
+                          onChange={(value) => setPathOutlineSize(subpath.id, value)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                )}
                 {subpath.kind === 'construction' ? (
                   <Text size="xs" c="dimmed">
                     {t('path.constructionHint')}
                   </Text>
+                ) : outline ? (
+                  <>
+                    <Group justify="space-between">
+                      <Text size="xs" c="dimmed">
+                        {t('strip.segments')}
+                      </Text>
+                      <Text size="xs" className="mono">
+                        {stats.count}
+                      </Text>
+                    </Group>
+                    <Text size="xs" c="dimmed">
+                      {t('strip.outlineNoPitch')}
+                    </Text>
+                  </>
                 ) : (
                   <>
                 <Group justify="space-between">
@@ -223,7 +288,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                   </Text>
                 ) : (
                   <>
-                {subpath.closed ? (
+                {subpath.closed && !outline ? (
                   <div onClick={(event) => event.stopPropagation()}>
                     <Group justify="space-between">
                       <Text size="xs">{t('strip.seamOffset')}</Text>
@@ -274,6 +339,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                   </div>
                 )}
 
+                {outline ? null : (
                 <Group grow gap={4}>
                   <Button
                     size="compact-xs"
@@ -298,6 +364,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                     {t('strip.fitEnd')}
                   </Button>
                 </Group>
+                )}
                   </>
                 )}
                   </>

@@ -5,6 +5,8 @@ import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { useModelStore } from '../store/modelStore';
 import { computeStripMetrics } from '../path/strip';
+import { isOutlinePath } from '../path/route';
+import { computeOutlineRuns, runStats } from '../geometry/runs';
 import { totalLength } from '../path/segments';
 import { effectivePathIds } from '../path/groups';
 
@@ -36,8 +38,13 @@ export function StatusBar() {
     );
     const subpath = doc.subpaths.find((sp) => sp.id === selectedIds[0]);
     if (!subpath || subpath.kind === 'construction') return null;
+    // Outline routing has no pitch, so there is no Δ to report for it.
+    if (isOutlinePath(doc, subpath)) {
+      const stats = runStats(computeOutlineRuns(doc).runs, subpath.id);
+      return { outline: true, length: stats.length } as const;
+    }
     return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);
-  }, [doc.groups, doc.subpaths, doc.tape.cutPitch, doc.tape.cutTolerance, selectedGroupIds, selectedPathIds]);
+  }, [doc, selectedGroupIds, selectedPathIds]);
 
   const dotColor = error
     ? 'var(--mantine-color-red-5)'
@@ -73,7 +80,7 @@ export function StatusBar() {
       <Text size="xs" c="dimmed" className="mono">
         {t('status.totalLength')}: {length.toFixed(1)} {t('units.mm')}
       </Text>
-      {active ? (
+      {active && !('outline' in active) ? (
         <>
           <span className="sep" />
           <Text size="xs" c={active.fits ? 'teal.4' : 'orange.4'} className="mono">

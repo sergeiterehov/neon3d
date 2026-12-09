@@ -20,6 +20,8 @@ import { flattenSubpath } from '../../path/segments';
 import { descendantPathIds, effectivePathIds } from '../../path/groups';
 import { pathLabel } from '../../path/clones';
 import { computeStripMetrics } from '../../path/strip';
+import { isOutlinePath } from '../../path/route';
+import { computeOutlineRuns, runStats } from '../../geometry/runs';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -49,8 +51,18 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const summary = useMemo(() => {
     if (selectedPaths.length < 2) return null;
     const strips = selectedPaths.filter((subpath) => subpath.kind !== 'construction');
+    const outlineRuns = computeOutlineRuns(doc).runs;
+    let outlinePaths = 0;
     const total = strips.reduce(
       (acc, subpath) => {
+        if (isOutlinePath(doc, subpath)) {
+          // Outline tape has no pitch: count its runs instead of sections.
+          const stats = runStats(outlineRuns, subpath.id);
+          outlinePaths += 1;
+          acc.length += stats.length;
+          acc.cuts += stats.count;
+          return acc;
+        }
         const metrics = computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);
         acc.length += metrics.length;
         acc.sections += metrics.sections;
@@ -67,7 +79,14 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
       colors.set(color, (colors.get(color) ?? 0) + 1);
     }
     const power = (total.length / 1000) * doc.tape.powerPerMeter;
-    return { count: selectedPaths.length, strips: strips.length, ...total, power, colors };
+    return {
+      count: selectedPaths.length,
+      strips: strips.length,
+      ...total,
+      power,
+      colors,
+      outlinePaths,
+    };
   }, [selectedPaths, doc]);
 
   // A group has its own name; do not fall back to its first child path.
@@ -154,14 +173,26 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
               {summary.length.toFixed(1)} mm
             </Text>
           </Group>
-          <Group justify="space-between">
-            <Text size="xs" c="dimmed">
-              {t('path.summarySections')}
-            </Text>
-            <Text size="xs" className="mono">
-              {summary.sections} × {doc.tape.cutPitch.toFixed(2)} mm
-            </Text>
-          </Group>
+          {summary.sections > 0 ? (
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                {t('path.summarySections')}
+              </Text>
+              <Text size="xs" className="mono">
+                {summary.sections} × {doc.tape.cutPitch.toFixed(2)} mm
+              </Text>
+            </Group>
+          ) : null}
+          {summary.outlinePaths > 0 ? (
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                {t('strip.segments')}
+              </Text>
+              <Text size="xs" className="mono">
+                {summary.cuts}
+              </Text>
+            </Group>
+          ) : null}
           <Group justify="space-between">
             <Text size="xs" c="dimmed">
               {t('path.summaryCuts')}

@@ -9,6 +9,9 @@ import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, paletteOf } from '../../path/colors';
 import { stripSegmentCounts } from '../../geometry/strips';
 import { computeStripMetrics } from '../../path/strip';
+import { isOutlinePath } from '../../path/route';
+import { computeOutlineRuns } from '../../geometry/runs';
+import type { TapeRouteMode } from '../../types/project';
 import { PaletteEditor } from '../PaletteEditor';
 
 export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
@@ -17,27 +20,45 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const commit = useProjectStore((state) => state.commit);
   const setPalette = useProjectStore((state) => state.setPalette);
   const setAutoSplit = useProjectStore((state) => state.setAutoSplit);
+  const setTapeRouteMode = useProjectStore((state) => state.setTapeRouteMode);
+  const setTapeOutlineSize = useProjectStore((state) => state.setTapeOutlineSize);
   const tape = doc.tape;
   const channelWidth =
     doc.base.channelWidthMode === 'auto'
       ? tape.width + tape.channelClearance * 2
       : doc.base.channelWidth;
+  const outlineRuns = useMemo(() => computeOutlineRuns(doc), [doc]);
+  const outlineCount = doc.subpaths.filter((subpath) => isOutlinePath(doc, subpath)).length;
   const usage = useMemo(() => {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
     // Cuts are counted per tape piece: one per path, plus the pieces auto-split makes.
     const segments = stripSegmentCounts(
-      doc.subpaths,
+      doc.subpaths.filter((subpath) => !isOutlinePath(doc, subpath)),
       channelWidth,
       doc.stripAutoSplit,
     );
     doc.subpaths.forEach((subpath, index) => {
       if (subpath.kind === 'construction') return;
-      const metrics = computeStripMetrics(subpath, tape.cutPitch, subpath.seamOffset, tape.cutTolerance);
       const color = effectivePathColor(doc, subpath, index);
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
-      row.length += metrics.length;
-      row.waste += metrics.waste;
-      row.cuts += segments.get(subpath.id) ?? 1;
+      if (isOutlinePath(doc, subpath)) {
+        // Outline tape has no pitch: segments come from the resolved runs.
+        for (const run of outlineRuns.runs) {
+          if (run.pathId !== subpath.id) continue;
+          row.length += run.length;
+          row.cuts += 1;
+        }
+      } else {
+        const metrics = computeStripMetrics(
+          subpath,
+          tape.cutPitch,
+          subpath.seamOffset,
+          tape.cutTolerance,
+        );
+        row.length += metrics.length;
+        row.waste += metrics.waste;
+        row.cuts += segments.get(subpath.id) ?? 1;
+      }
       byColor.set(color, row);
     });
     const rows = [...byColor.entries()]
@@ -57,7 +78,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       { length: 0, waste: 0, cuts: 0, power: 0 },
     );
     return { rows, total };
-  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, channelWidth]);
+  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, channelWidth, outlineRuns]);
 
   return (
     <SectionCard variant={variant} title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>
@@ -91,6 +112,41 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
           }
         />
       </Group>
+      <div>
+        <Group gap={6} mb={4} wrap="nowrap">
+          <Text size="xs" fw={500}>
+            {t('tape.route')}
+          </Text>
+          <Hint text={t('tape.routeHint')} />
+        </Group>
+        <SegmentedControl
+          size="xs"
+          fullWidth
+          value={tape.routeMode}
+          onChange={(value) => setTapeRouteMode(value as TapeRouteMode)}
+          data={[
+            { value: 'center', label: t('tape.routeCenter') },
+            { value: 'outline', label: t('tape.routeOutline') },
+          ]}
+        />
+      </div>
+      {tape.routeMode === 'outline' ? (
+        <>
+          <NumberField
+            label={t('tape.outlineSize')}
+            value={tape.outlineSize}
+            min={0.5}
+            max={200}
+            step={0.5}
+            precision={1}
+            suffix=" mm"
+            onChange={setTapeOutlineSize}
+          />
+          <Text size="xs" c="dimmed">
+            {t('tape.outlineHint', { count: outlineCount })}
+          </Text>
+        </>
+      ) : null}
       <Group grow gap="xs">
         <NumberField
           label={t('tape.cutPitch')}

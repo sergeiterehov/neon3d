@@ -9,6 +9,7 @@ import type {
   PathGroup,
   ProjectDoc,
   Subpath,
+  TapeRouteMode,
   Vec2,
 } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
@@ -115,6 +116,12 @@ interface ProjectStore {
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   renameGroup: (id: string, name: string) => void;
+  /** Project-wide tape routing mode. */
+  setTapeRouteMode: (mode: TapeRouteMode) => void;
+  setTapeOutlineSize: (value: number) => void;
+  /** Per-path routing override; `null` inherits the project mode. */
+  setPathRouteMode: (id: string, mode: TapeRouteMode | null) => void;
+  setPathOutlineSize: (id: string, value: number | null) => void;
   /** Drag & drop in the object tree: reorder or move into a group. */
   moveTreeNode: (
     source: { kind: 'path' | 'group'; id: string },
@@ -360,6 +367,52 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     get().commit((draft) => {
       const group = draft.groups.find((item) => item.id === id);
       if (group) group.name = trimmed || i18n.t('path.defaultGroupName');
+    });
+  },
+  setTapeRouteMode: (mode) => {
+    get().commit((draft) => {
+      draft.tape.routeMode = mode;
+    });
+  },
+  setTapeOutlineSize: (value) => {
+    if (!Number.isFinite(value) || value <= 0) return;
+    get().commit((draft) => {
+      draft.tape.outlineSize = Math.min(200, Math.max(0.5, value));
+    });
+  },
+  setPathRouteMode: (id, mode) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === id);
+    if (!subpath || subpath.kind === 'construction') return;
+    get().commit((draft) => {
+      const target = draft.subpaths.find((item) => item.id === id);
+      if (!target) return;
+      if (mode) target.routeMode = mode;
+      else delete target.routeMode;
+      // Clones follow their source, so a mode change there is meaningless.
+      for (const clone of draft.subpaths) {
+        if (clone.cloneOf && rootSourceId(draft.subpaths, clone.id) === id) {
+          delete clone.routeMode;
+          delete clone.outlineSize;
+        }
+      }
+    });
+  },
+  setPathOutlineSize: (id, value) => {
+    const subpath = get().doc.subpaths.find((item) => item.id === id);
+    if (!subpath || subpath.kind === 'construction') return;
+    get().commit((draft) => {
+      const target = draft.subpaths.find((item) => item.id === id);
+      if (!target) return;
+      if (value && Number.isFinite(value) && value > 0) {
+        target.outlineSize = Math.min(200, Math.max(0.5, value));
+      } else {
+        delete target.outlineSize;
+      }
+      for (const clone of draft.subpaths) {
+        if (clone.cloneOf && rootSourceId(draft.subpaths, clone.id) === id) {
+          delete clone.outlineSize;
+        }
+      }
     });
   },
   moveTreeNode: (source, drop) => {

@@ -49,6 +49,12 @@ export type SubpathHoleMode = 'start' | 'end' | 'both';
 /** Strip paths get a channel and holes; construction paths only shape the base. */
 export type SubpathKind = 'strip' | 'construction';
 
+/**
+ * How the tape is laid for a path: along its centre, or along the contour of an
+ * outline of a given size drawn around it.
+ */
+export type TapeRouteMode = 'center' | 'outline';
+
 export interface Subpath {
   id: string;
   /** Optional user-facing name shown in the object tree. */
@@ -65,6 +71,10 @@ export interface Subpath {
   /** Optional display colour (#rrggbb); shown while the path is not selected. */
   color?: string;
   kind?: SubpathKind;
+  /** Per-path ribbon mode; inherits `tape.routeMode` when absent. */
+  routeMode?: TapeRouteMode | null;
+  /** Per-path outline size in mm; inherits `tape.outlineSize` when absent. */
+  outlineSize?: number | null;
   /** Linked clone: id of the source subpath. Clones can only be moved. */
   cloneOf?: string;
   /** Offset from the source used when syncing a linked clone. */
@@ -130,6 +140,10 @@ export interface TapeSettings {
   powerPerMeter: number;
   /** Length difference from a whole pitch still counted as a match, mm. */
   cutTolerance: number;
+  /** Project-wide tape routing mode; single paths can override it. */
+  routeMode: TapeRouteMode;
+  /** Distance from a path to the centre of its outline ribbon, mm. */
+  outlineSize: number;
 }
 
 export interface BaseSettings {

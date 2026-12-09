@@ -11,6 +11,8 @@ import { bandsFromSubpaths, trimBandsPerPath } from '../geometry/strips';
 import { effectivePathColor } from '../path/colors';
 import { stripRemainder } from '../path/remainder';
 import { flattenSubpath } from '../path/segments';
+import { isOutlinePath } from '../path/route';
+import { computeOutlineRuns } from '../geometry/runs';
 import { ringPolylines, ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 interface TapeStripView {
@@ -41,15 +43,16 @@ export function TwoDGeometry() {
   // Each strip keeps its own tape colour, so the 2D fill matches the glow in 3D.
   const strips = useMemo<TapeStripView[]>(() => {
     const width = channelWidthFor(doc.base, doc.tape);
+    const runs = computeOutlineRuns(doc);
     const list = doc.subpaths
       .map((subpath, index) => ({ subpath, index }))
-      .filter(({ subpath }) => subpath.kind !== 'construction');
+      .filter(({ subpath }) => subpath.kind !== 'construction' && !isOutlinePath(doc, subpath));
     const bands = bandsFromSubpaths(
       list.map(({ subpath }) => subpath),
       width,
     );
     const trimmed = doc.stripAutoSplit ? trimBandsPerPath(bands) : null;
-    return list.map(({ subpath, index }, order) => {
+    const centre = list.map(({ subpath, index }, order) => {
         const flat = flattenSubpath(subpath, 0.2);
         const band = trimmed
           ? trimmed[order] ?? []
@@ -78,6 +81,19 @@ export function TwoDGeometry() {
           tailLines: ringPolylines(ringsOf(tail), 0.09),
         };
     });
+    // Outline runs are already resolved into coloured segments: no pitch tail.
+    const outline = runs.runs.map((run) => {
+      const band = strokePath(run.points, width, run.closed, 'butt');
+      return {
+        id: run.id,
+        color: run.color,
+        solidFill: shapesGeometry(band, 0.05),
+        solidLines: ringSegments(ringsOf(band), 0.08),
+        tailFill: null,
+        tailLines: [],
+      };
+    });
+    return [...centre, ...outline];
   }, [doc]);
 
   useEffect(

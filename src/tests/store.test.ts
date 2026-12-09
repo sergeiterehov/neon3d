@@ -170,6 +170,49 @@ describe('selection and grouping', () => {
       .toEqual(['Body.1', 'Body.2']);
   });
 
+  it('sets the project routing mode and per-path overrides', () => {
+    const store = useProjectStore.getState();
+    expect(useProjectStore.getState().doc.tape.routeMode).toBe('center');
+
+    store.setTapeRouteMode('outline');
+    store.setTapeOutlineSize(12);
+    let state = useProjectStore.getState();
+    expect(state.doc.tape.routeMode).toBe('outline');
+    expect(state.doc.tape.outlineSize).toBe(12);
+
+    // A path can go back to the centre, and the override is droppable.
+    state.setPathRouteMode('p1', 'center');
+    state.setPathOutlineSize('p1', 6);
+    state = useProjectStore.getState();
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.routeMode).toBe('center');
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.outlineSize).toBe(6);
+    state.setPathRouteMode('p1', null);
+    state.setPathOutlineSize('p1', null);
+    state = useProjectStore.getState();
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.routeMode).toBeUndefined();
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.outlineSize).toBeUndefined();
+
+    // Clones follow their source instead of keeping their own mode.
+    state.setPathRouteMode('p1', 'outline');
+    state.selectPaths(['p1']);
+    useProjectStore.getState().cloneSelection();
+    const clone = useProjectStore
+      .getState()
+      .doc.subpaths.find((item) => item.cloneOf === 'p1');
+    expect(clone?.routeMode).toBe('outline');
+  });
+
+  it('defaults routing fields of older projects to the centre mode', () => {
+    const legacy = createDefaultProject() as unknown as Record<string, unknown>;
+    const tape = { ...(legacy.tape as Record<string, unknown>) };
+    delete tape.routeMode;
+    delete tape.outlineSize;
+    const normalized = normalizeProject({ ...legacy, tape });
+    expect(normalized.tape.routeMode).toBe('center');
+    expect(normalized.tape.outlineSize).toBe(10);
+    expect(normalized.subpaths.every((subpath) => subpath.routeMode == null)).toBe(true);
+  });
+
   it('drops generated clone names so the label follows the source', () => {
     const project = createDefaultProject();
     project.subpaths = [

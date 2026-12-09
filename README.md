@@ -25,7 +25,19 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
 - **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, channel
   clearance.
-- **Base:** rounded rectangle, or a stroke band along every path. “Fill closed paths” also fills
+- **Tape routing:** two ways to lay the LED tape. *Centre* (default) runs it along the drawn path,
+  so the cut pitch and its magnet apply. *Outline* first builds an outline of the set size around
+  the path and runs the tape along its contour: an open path becomes one loop with round caps, a
+  closed one becomes two nested loops, and the plate wraps the actual tape instead of the paths.
+  The mode is project-wide and every path can override it (“Routing: project default / centre /
+  outline” in the Path tab), so both styles mix in one drawing. With outline routing there is no
+  pitch: cut marks, the magnet and the “length is not a multiple” check are off, and the tape is
+  counted per run.
+- **Outline crossings:** outlines merge or cover each other by object-list order. Touching outlines
+  of the same colour become one continuous run; when the colours differ, the higher path keeps a
+  continuous tape and the lower one is interrupted on both sides of it (with a wire hole at each
+  new end), so no tube has to cross another.
+- **Base:** rounded rectangle, or a stroke band along the tape. “Fill closed paths” also fills
   every region the bands enclose — including loops that neighbouring open paths close together.
   Base and frame each have their own colour for the 3D view; the frame follows the base colour
   until it is overridden.
@@ -312,7 +324,7 @@ Units are millimetres. Export runs in the worker from the last successful build.
 ```
 src/
   path/       path model, SVG parser, arcs, groups, length, cut pitch, holes
-  geometry/   2D Clipper (shared base area), OCCT worker, checks, assembly
+  geometry/   2D Clipper (shared base area), outline tape runs, OCCT worker, checks, assembly
   viewport/   Three.js scene, camera, path editor, cut marks/holes
   components/ panels, inspector, dialogs
   store/      project, UI, model

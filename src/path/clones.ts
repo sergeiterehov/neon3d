@@ -93,6 +93,8 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       seamOffset: source.seamOffset,
       holeMode: source.holeMode,
       kind: source.kind,
+      routeMode: source.kind === 'construction' ? undefined : source.routeMode,
+      outlineSize: source.kind === 'construction' ? undefined : source.outlineSize,
       color: source.kind === 'construction' ? undefined : clone.color,
       arcs: undefined,
     };

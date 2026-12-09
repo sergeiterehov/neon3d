@@ -1,5 +1,7 @@
 import type { BuildHole, BuildWarning, ProjectDoc } from '../types/project';
+import type { StripMetrics } from '../path/strip';
 import { computeStripMetrics } from '../path/strip';
+import { isOutlinePath } from '../path/route';
 import { buildBaseFaces, channelWidthFor } from './baseArea';
 import { buildCutFaces } from './cuts';
 import { collectChecks } from './checks';
@@ -41,10 +43,18 @@ export function createPlan(
   const baseFaces = buildBaseFaces(request);
   const strips = request.paths.filter((path) => path.kind !== 'construction');
   const bands = bandsFromPaths(strips, channelWidthFor(doc.base, doc.tape));
-  const channelFaces = doc.stripAutoSplit ? trimStripBands(bands) : bands.flatMap((band) => band.faces);
-  const overlaps = doc.stripAutoSplit ? [] : findStripOverlaps(bands);
-  const metrics = doc.subpaths.map((subpath) =>
-    computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance),
+  const own = bands.filter((band) => !band.id.startsWith('run:'));
+  const trimmedOwn = doc.stripAutoSplit ? trimStripBands(own) : [];
+  const channelFaces = doc.stripAutoSplit
+    ? [...trimmedOwn, ...bands.filter((band) => band.id.startsWith('run:')).flatMap((band) => band.faces)]
+    : bands.flatMap((band) => band.faces);
+  // Outline runs already resolve their crossings by colour priority.
+  const overlaps = doc.stripAutoSplit ? [] : findStripOverlaps(own);
+  // Pitch metrics make no sense for a path routed as an outline.
+  const metrics: (StripMetrics | null)[] = doc.subpaths.map((subpath) =>
+    isOutlinePath(doc, subpath)
+      ? null
+      : computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance),
   );
   const checks = collectChecks(doc, request.holes, metrics);
   return {

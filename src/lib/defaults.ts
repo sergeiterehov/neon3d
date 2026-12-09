@@ -53,6 +53,8 @@ export function createDefaultProject(): ProjectDoc {
       voltage: 12,
       powerPerMeter: 6,
       cutTolerance: 0.5,
+      routeMode: 'center',
+      outlineSize: 10,
     },
     base: {
       method: 'stroke',
@@ -122,6 +124,12 @@ function normalizeActiveColor(value: unknown, palette: unknown): string {
 function positive(value: unknown, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function clamp(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
 }
 
 function nonNegative(value: unknown, fallback: number): number {
@@ -195,6 +203,13 @@ export function normalizeProject(input: unknown): ProjectDoc {
       voltage: positive(doc.tape?.voltage, base.tape.voltage),
       powerPerMeter: positive(doc.tape?.powerPerMeter, base.tape.powerPerMeter),
       cutTolerance: nonNegative(doc.tape?.cutTolerance, base.tape.cutTolerance),
+      routeMode: doc.tape?.routeMode === 'outline' ? 'outline' : 'center',
+      outlineSize: clamp(
+        doc.tape?.outlineSize,
+        base.tape.outlineSize,
+        0.5,
+        200,
+      ),
     },
     base: normalizeBase(doc.base, base.base),
     frame: {
@@ -241,6 +256,12 @@ export function normalizeProject(input: unknown): ProjectDoc {
                     ? s.color
                     : undefined,
               kind: s.kind === 'construction' ? 'construction' : 'strip',
+              routeMode:
+                s.routeMode === 'outline' || s.routeMode === 'center' ? s.routeMode : null,
+              outlineSize:
+                Number.isFinite(s.outlineSize) && (s.outlineSize as number) > 0
+                  ? Math.min(200, Math.max(0.5, s.outlineSize as number))
+                  : null,
               cloneOf: typeof s.cloneOf === 'string' ? s.cloneOf : undefined,
               cloneOffset:
                 s.cloneOffset &&

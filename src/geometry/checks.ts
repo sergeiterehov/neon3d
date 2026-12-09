@@ -1,7 +1,9 @@
 import type { BuildHole, BuildWarning, ProjectDoc, Subpath, WarningTarget } from '../types/project';
+import { isOutlinePath, pathOutlineSize } from '../path/route';
 import { boundsOfSubpaths, flattenSubpath, nearestOnSubpath } from '../path/segments';
 import type { StripMetrics } from '../path/strip';
 import { bandsFromSubpaths, findStripOverlaps } from './strips';
+import { computeOutlineRuns } from './runs';
 
 function pointInRing(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
   let inside = false;
@@ -27,13 +29,49 @@ function distanceToPaths(subpaths: Subpath[], point: { x: number; y: number }): 
   return best;
 }
 
+function distanceToPolyline(points: { x: number; y: number }[], point: { x: number; y: number }): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t =
+      lengthSq < 1e-12
+        ? 0
+        : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+    best = Math.min(best, Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t)));
+  }
+  return best;
+}
+
+/**
+ * Centre lines that get a material band in the stroke base method: the outline
+ * runs plus every drawn path that is not routed as an outline.
+ */
+function baseStrokeCentres(doc: ProjectDoc): { x: number; y: number }[][] {
+  const centres: { x: number; y: number }[][] = computeOutlineRuns(doc).runs.map(
+    (run) => run.points,
+  );
+  for (const subpath of doc.subpaths) {
+    if (subpath.kind !== 'construction' && isOutlinePath(doc, subpath)) continue;
+    centres.push(flattenSubpath(subpath).points);
+  }
+  return centres;
+}
+
 export interface CheckBundle {
   warnings: BuildWarning[];
   holes: BuildHole[];
-  metrics: StripMetrics[];
+  metrics: (StripMetrics | null)[];
 }
 
-export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: StripMetrics[]): BuildWarning[] {
+export function collectChecks(
+  doc: ProjectDoc,
+  holes: BuildHole[],
+  metrics: (StripMetrics | null)[],
+): BuildWarning[] {
   const warnings: BuildWarning[] = [];
   const add = (
     code: string,
@@ -134,7 +172,15 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
         const edgeDistance = Math.min(width / 2 - Math.abs(hole.x), height / 2 - Math.abs(hole.y));
         inGroove = doc.frame.enabled && edgeDistance < doc.frame.edgeLip + doc.frame.thickness;
       } else if (doc.base.method === 'stroke') {
-        const distance = distanceToPaths(doc.subpaths, hole);
+        // The plate is a band around the tape: an outline hole is measured to the
+        // runs, a centre hole to the drawn paths.
+        const owner = doc.subpaths.find((sp) => sp.id === hole.subpathId);
+        const distance =
+          owner && isOutlinePath(doc, owner)
+            ? Math.min(
+                ...baseStrokeCentres(doc).map((points) => distanceToPolyline(points, hole)),
+              )
+            : distanceToPaths(doc.subpaths, hole);
         outside = distance > doc.base.strokeWidth / 2;
         inGroove =
           doc.frame.enabled &&
@@ -160,9 +206,18 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
     }
   }
 
+  const outlinePaths = doc.subpaths.filter((subpath) => isOutlinePath(doc, subpath));
+  if (outlinePaths.length > 0) {
+    add(
+      'pitchNotApplicable',
+      'info',
+      'Outline routing is on: tape follows the outline of the paths, so the cut pitch does not apply.',
+      { kind: 'settings', tab: 'tape' },
+    );
+  }
   for (let i = 0; i < doc.subpaths.length; i += 1) {
     const subpath = doc.subpaths[i];
-    if (subpath.kind === 'construction') continue;
+    if (subpath.kind === 'construction' || isOutlinePath(doc, subpath)) continue;
     const strip = metrics[i];
     if (!strip || strip.length < 1e-6) continue;
     if (!strip.fits) {
@@ -190,7 +245,13 @@ export function collectChecks(doc: ProjectDoc, holes: BuildHole[], metrics: Stri
 
   const bounds = boundsOfSubpaths(doc.subpaths);
   if (bounds) {
-    const pad = doc.base.method === 'stroke' ? doc.base.strokeWidth / 2 : 0;
+    // An outline tape sits further out than the path that produced it.
+    const outlinePad = outlinePaths.reduce(
+      (best, subpath) => Math.max(best, pathOutlineSize(doc, subpath) + doc.tape.width / 2),
+      0,
+    );
+    const pad =
+      Math.max(doc.base.method === 'stroke' ? doc.base.strokeWidth / 2 : 0, outlinePad);
     const halfW = doc.workArea.width / 2;
     const halfH = doc.workArea.height / 2;
     if (
