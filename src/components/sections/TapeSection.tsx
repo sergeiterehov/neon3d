@@ -123,7 +123,12 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       {tape.routeMode === 'outline' ? (
         <>
           <NumberField
-            label={t('tape.outlineSize')}
+            label={
+              <Group gap={4} wrap="nowrap">
+                <Text size="xs">{t('tape.outlineSize')}</Text>
+                <Hint text={t('tape.outlineHint', { count: outlineCount })} />
+              </Group>
+            }
             value={tape.outlineSize}
             min={0.5}
             max={200}
@@ -132,9 +137,6 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
             suffix=" mm"
             onChange={setTapeOutlineSize}
           />
-          <Text size="xs" c="dimmed">
-            {t('tape.outlineHint', { count: outlineCount })}
-          </Text>
         </>
       ) : null}
       <Group grow gap="xs">

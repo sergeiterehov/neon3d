@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Paper, SegmentedControl, Stack, Text } from '@mantine/core';
+import { Badge, Button, Group, SegmentedControl, Stack, Text } from '@mantine/core';
 import { IconScissors, IconTrash, IconVectorBezier2 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
@@ -26,7 +26,12 @@ export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
   const node = selection && subpath ? subpath.nodes[selection.nodeIndex] : null;
 
   return (
-    <SectionCard variant={variant} title={t('sections.node')} icon={<IconVectorBezier2 size={13} />}>
+    <SectionCard
+      variant={variant}
+      title={t('sections.node')}
+      icon={<IconVectorBezier2 size={13} />}
+      description={t('path.editHint')}
+    >
       {!node || !subpath || !selection ? (
         <Text size="xs" c="dimmed">
           {t('node.noSelection')}
@@ -123,11 +128,6 @@ export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
               {t('path.reverse')}
             </Button>
           </Group>
-          <Paper p={5} radius="sm" style={{ background: 'var(--mantine-color-default-hover)' }}>
-            <Text size="xs" c="dimmed">
-              {t('path.editHint')}
-            </Text>
-          </Paper>
         </Stack>
       )}
     </SectionCard>

@@ -24,6 +24,7 @@ import { effectivePathIds } from '../../path/groups';
 import { isOutlinePath, pathOutlineSize } from '../../path/route';
 import { computeTapeRuns, runStats } from '../../geometry/runs';
 import { NumberField } from '../NumberField';
+import { Hint } from '../Hint';
 import type { TapeRouteMode } from '../../types/project';
 
 function signed(value: number): string {
@@ -165,15 +166,21 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                       {subpath.closed ? t('path.closed') : t('path.open')}
                     </Text>
                     {subpath.cloneOf ? (
-                      <Badge size="xs" variant="light" color="violet">
-                        {t('path.cloneBadge')}
-                      </Badge>
+                      <>
+                        <Badge size="xs" variant="light" color="violet">
+                          {t('path.cloneBadge')}
+                        </Badge>
+                        <Hint text={t('path.cloneHint')} />
+                      </>
                     ) : null}
                   </Group>
                   {subpath.kind === 'construction' ? (
-                    <Badge size="xs" variant="light" color="gray">
-                      {t('path.construction')}
-                    </Badge>
+                    <Group gap={4} wrap="nowrap">
+                      <Badge size="xs" variant="light" color="gray">
+                        {t('path.construction')}
+                      </Badge>
+                      <Hint text={t('path.constructionHint')} />
+                    </Group>
                   ) : outline ? (
                     <Badge size="xs" variant="light" color="teal">
                       {t('tape.routeOutline')}
@@ -233,24 +240,18 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                     ) : null}
                   </div>
                 )}
-                {subpath.kind === 'construction' ? (
-                  <Text size="xs" c="dimmed">
-                    {t('path.constructionHint')}
-                  </Text>
-                ) : outline ? (
-                  <>
-                    <Group justify="space-between">
+                {subpath.kind === 'construction' ? null : outline ? (
+                  <Group justify="space-between">
+                    <Group gap={4} wrap="nowrap">
                       <Text size="xs" c="dimmed">
                         {t('strip.segments')}
                       </Text>
-                      <Text size="xs" className="mono">
-                        {stats.count}
-                      </Text>
+                      <Hint text={t('strip.outlineNoPitch')} />
                     </Group>
-                    <Text size="xs" c="dimmed">
-                      {t('strip.outlineNoPitch')}
+                    <Text size="xs" className="mono">
+                      {stats.count}
                     </Text>
-                  </>
+                  </Group>
                 ) : (
                   <>
                 <Group justify="space-between">
@@ -282,11 +283,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
 
                 <StripRuler metrics={strip} />
 
-                {subpath.cloneOf ? (
-                  <Text size="xs" c="dimmed">
-                    {t('path.cloneHint')}
-                  </Text>
-                ) : (
+                {subpath.cloneOf ? null : (
                   <>
                 {subpath.closed && !outline ? (
                   <div onClick={(event) => event.stopPropagation()}>

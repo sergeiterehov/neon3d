@@ -13,6 +13,7 @@ import {
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { MAX_PALETTE_SIZE, isHexColor } from '../path/colors';
+import { Hint } from './Hint';
 
 function PaletteSwatch({
   color,
@@ -102,9 +103,10 @@ export function PaletteEditor({
 
   return (
     <div>
-      <Text size="xs" mb={4}>
-        {t('tape.palette')}
-      </Text>
+      <Group gap={4} wrap="nowrap" mb={4}>
+        <Text size="xs">{t('tape.palette')}</Text>
+        <Hint text={t('tape.paletteHint')} />
+      </Group>
       <Group gap={6}>
         {palette.map((color, index) => (
           <PaletteSwatch
@@ -127,9 +129,6 @@ export function PaletteEditor({
           </ActionIcon>
         </Tooltip>
       </Group>
-      <Text size="xs" c="dimmed" mt={4}>
-        {t('tape.paletteHint')}
-      </Text>
     </div>
   );
 }
