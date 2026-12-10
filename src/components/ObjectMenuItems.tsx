@@ -9,7 +9,6 @@ import {
   IconLink,
   IconMaximize,
   IconPolygon,
-  IconRoute,
   IconScissors,
   IconTrash,
   IconUnlink,
@@ -45,7 +44,6 @@ export function ObjectMenuItems({ value }: { value: string }) {
   const groupSelection = useProjectStore((state) => state.groupSelection);
   const ungroupSelection = useProjectStore((state) => state.ungroupSelection);
   const joinSelectedPaths = useProjectStore((state) => state.joinSelectedPaths);
-  const mergeSelectedTape = useProjectStore((state) => state.mergeSelectedTape);
   const detachArcs = useProjectStore((state) => state.detachArcs);
   const reverse = useProjectStore((state) => state.reverse);
   const toggleClosed = useProjectStore((state) => state.toggleClosed);
@@ -233,12 +231,6 @@ export function ObjectMenuItems({ value }: { value: string }) {
             }}
           >
             {t('path.join')}
-          </Menu.Item>
-          <Menu.Item
-            leftSection={<IconRoute size={14} />}
-            onClick={() => mergeSelectedTape()}
-          >
-            {t('path.mergeTape')}
           </Menu.Item>
           <Menu.Item
             leftSection={<IconFolderPlus size={14} />}

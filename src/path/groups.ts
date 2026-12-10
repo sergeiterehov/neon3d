@@ -95,26 +95,6 @@ export function effectivePathIds(
   return Array.from(ids);
 }
 
-/**
- * Id of the merged tape a path belongs to: the nearest ancestor group flagged as
- * one tape. Paths sharing it are laid as a single tape, whatever crosses what.
- */
-export function mergedTapeId(
-  groups: PathGroup[],
-  groupId: string | null | undefined,
-): string | null {
-  let current = groupId ?? null;
-  const seen = new Set<string>();
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    const group = groups.find((item) => item.id === current);
-    if (!group) return null;
-    if (group.mergeTape) return group.id;
-    current = group.parentId ?? null;
-  }
-  return null;
-}
-
 /** Groups whose ancestors are not selected as well. */
 export function topLevelGroups(groups: PathGroup[], ids: string[]): string[] {
   const selected = new Set(ids);

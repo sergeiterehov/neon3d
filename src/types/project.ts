@@ -85,8 +85,6 @@ export interface PathGroup {
   id: string;
   name: string;
   parentId: string | null;
-  /** Paths of such a group lay one continuous tape: their crossings never cut it. */
-  mergeTape?: boolean;
 }
 
 export type SceneNodeKind = 'path' | 'group';

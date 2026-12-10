@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Badge, Button, Checkbox, Group, Stack, Text, TextInput } from '@mantine/core';
+import { Badge, Group, Stack, Text, TextInput } from '@mantine/core';
 import {
   IconFolder,
   IconHammer,
@@ -33,8 +33,6 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const renamePath = useProjectStore((state) => state.renamePath);
   const renameGroup = useProjectStore((state) => state.renameGroup);
   const setPathColor = useProjectStore((state) => state.setPathColor);
-  const mergeSelectedTape = useProjectStore((state) => state.mergeSelectedTape);
-  const setGroupMergeTape = useProjectStore((state) => state.setGroupMergeTape);
   const plan = usePlanStore((state) => state.plan);
 
   const active =
@@ -125,12 +123,6 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
           {t('path.groupPaths', { count: groupPaths })}
         </Text>
       </Group>
-      <Checkbox
-        size="xs"
-        label={t('path.mergeTape')}
-        checked={!!group.mergeTape}
-        onChange={(event) => setGroupMergeTape(group.id, event.currentTarget.checked)}
-      />
     </SectionCard>
   ) : null;
 
@@ -228,14 +220,6 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
               {(summary.power / doc.tape.voltage).toFixed(2)} A · {summary.power.toFixed(1)} W
             </Text>
           </Group>
-          <Button
-            size="compact-xs"
-            variant="light"
-            leftSection={<IconRoute size={13} />}
-            onClick={() => mergeSelectedTape()}
-          >
-            {t('path.mergeTape')}
-          </Button>
           <Group gap={6} wrap="nowrap">
             <IconPalette size={13} />
             <Text size="xs" c="dimmed">

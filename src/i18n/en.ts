@@ -315,8 +315,6 @@ export const en = {
     ungroup: 'Ungroup',
     duplicate: 'Duplicate',
     moveHint: 'Drag a path or group to move it · Shift constrains to an axis · arrow keys nudge',
-    mergeTape: 'Merge into one tape',
-    mergedName: 'Merged tape',
     join: 'Join',
     defaultGroupName: 'Group',
     groupNameLabel: 'Group name',
