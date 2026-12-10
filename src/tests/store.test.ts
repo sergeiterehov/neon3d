@@ -129,12 +129,13 @@ describe('splitting a path into tape runs', () => {
     expect(useProjectStore.getState().doc.subpaths).toHaveLength(2);
   });
 
-  it('refuses to split a clone; the caller works on its source instead', () => {
+  it('detaches a clone and splits that, leaving the source alone', () => {
     const base = createDefaultProject();
     useProjectStore.getState().replaceDoc({
       ...base,
       subpaths: [
-        { id: 'top', closed: false, seamOffset: 0, nodes: [{ x: -50, y: 0 }, { x: 50, y: 0 }] },
+        // The upper tape crosses both the source and the clone.
+        { id: 'top', closed: false, seamOffset: 0, nodes: [{ x: -50, y: 0 }, { x: 80, y: 0 }] },
         {
           id: 'bottom',
           closed: false,
@@ -152,10 +153,15 @@ describe('splitting a path into tape runs', () => {
         },
       ],
     });
-    expect(useProjectStore.getState().splitPathRuns('mirror')).toBe(false);
-    expect(useProjectStore.getState().splitPathRuns('bottom')).toBe(true);
-    // Splitting the source removes the clone that followed it.
-    expect(useProjectStore.getState().doc.subpaths.some((item) => item.id === 'mirror')).toBe(false);
+    expect(useProjectStore.getState().splitPathRuns('mirror')).toBe(true);
+
+    const state = useProjectStore.getState();
+    // The source keeps its tape and the clone is gone, replaced by its own runs.
+    expect(state.doc.subpaths.some((item) => item.id === 'bottom')).toBe(true);
+    expect(state.doc.subpaths.some((item) => item.id === 'mirror')).toBe(false);
+    const pieces = state.doc.subpaths.filter((item) => item.cloneOf);
+    expect(pieces).toHaveLength(0);
+    expect(state.selectedPathIds.length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -198,6 +204,41 @@ describe('actions on a clone work through its source', () => {
     useProjectStore.getState().replaceDoc(cloneDoc());
     useProjectStore.getState().duplicateSourceOf('p1');
     expect(useProjectStore.getState().doc.subpaths).toHaveLength(2);
+  });
+
+  it('detaches a clone into a standalone path with the colour it showed', () => {
+    useProjectStore.getState().replaceDoc({
+      ...cloneDoc(),
+      subpaths: [
+        { id: 'p1', closed: false, seamOffset: 0, colorId: 'color-3', nodes: [{ x: 0, y: 0 }, { x: 40, y: 0 }] },
+        {
+          id: 'c1',
+          closed: false,
+          seamOffset: 0,
+          cloneOf: 'p1',
+          cloneOffset: { x: 0, y: 60 },
+          nodes: [{ x: 0, y: 60 }, { x: 40, y: 60 }],
+        },
+      ],
+    });
+    expect(useProjectStore.getState().detachClone('c1')).toBe(true);
+
+    const state = useProjectStore.getState();
+    const detached = state.doc.subpaths.find((item) => item.id === 'c1');
+    expect(detached?.cloneOf).toBeUndefined();
+    expect(detached?.cloneOffset).toBeUndefined();
+    expect(detached?.colorId).toBe('color-3');
+    expect(detached?.nodes[0]).toEqual({ x: 0, y: 60 });
+    // The former source is untouched.
+    expect(state.doc.subpaths.some((item) => item.id === 'p1')).toBe(true);
+    // One undo brings the link back.
+    useProjectStore.getState().undo();
+    expect(useProjectStore.getState().doc.subpaths.find((item) => item.id === 'c1')?.cloneOf).toBe('p1');
+  });
+
+  it('ignores a path that is not a clone when detaching', () => {
+    useProjectStore.getState().replaceDoc(cloneDoc());
+    expect(useProjectStore.getState().detachClone('p1')).toBe(false);
   });
 
   it('clones the source again when a clone is cloned', () => {

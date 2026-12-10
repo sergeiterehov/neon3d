@@ -279,6 +279,8 @@ export const en = {
     groupPaths: 'Paths: {{count}}',
     toSpline: 'Convert to spline',
     clone: 'Clone (linked)',
+    detach: 'Detach link',
+    detachDone: 'Link removed — the path is standalone now',
     cloneHint: 'Linked clone: follows the source, move only',
     cloneReadOnly: 'Linked clone — move only',
     cloneBadge: 'Clone',

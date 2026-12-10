@@ -88,8 +88,10 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
   and holes are not editable; the colour is inherited from the source but can be overridden. Its
   inspector shows the name and colour only, and the selection stroke is violet rather than teal.
-  Its context menu acts on the source: split it into tape runs, duplicate it into a free path
-  (which lands next to the clone), or clone it once more. Deleting the source deletes the clones.
+  **Detach link** turns a clone into a standalone path that keeps the colour it showed. Its
+  context menu also duplicates the source into a free path (landing next to the clone), clones the
+  source once more, and splits the clone into tape runs — that split detaches the clone first, so
+  the source keeps its own tape. Deleting the source deletes the remaining clones.
 - **Strip crossings:** always split — no toggle. Where tapes meet, the one higher in the object
   list stays continuous and the lower one ends right at its edge, as if running underneath, and
   resumes on the other side; a fragment trapped between the two sides of a closed upper loop is
@@ -117,9 +119,9 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   fill switches, so a window stays a window. A short line inside a letter counter is enough —
   the whole counter is affected. The panel shows what the chosen mode does right under the switch.
 - **Split into tape runs:** when crossings cut a path's tape into several segments, the context
-  menu turns it into one path per segment — the source is removed, the new paths keep its colour
-  and group, and the tape is routed along their centre. The item is disabled while the path lays
-  a single segment.
+  menu turns it into one path per segment — the path itself is removed, the new paths keep its
+  colour and group, and the tape is routed along their centre. A clone is detached and split on
+  its own, so its source is left alone. The item is disabled while the path lays a single segment.
 - **Build progress:** the model builds in the worker and reports its percentage by stage
   (base outline, back-wall groove, channel, holes, back wall) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout

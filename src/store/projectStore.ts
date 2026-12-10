@@ -106,6 +106,8 @@ interface ProjectStore {
   joinSelectedPaths: () => boolean;
   /** Replace a path with one path per tape run it lays; needs two runs or more. */
   splitPathRuns: (id: string) => boolean;
+  /** Make a linked clone a standalone path, keeping the colour it shows. */
+  detachClone: (id: string) => boolean;
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
@@ -219,6 +221,29 @@ function replaceSubpath(doc: ProjectDoc, id: string, next: Subpath | null): Proj
       ? doc.subpaths.map((sp) => (sp.id === id ? next : sp))
       : doc.subpaths.filter((sp) => sp.id !== id),
   };
+}
+
+/** Copy of the document with one clone turned into a standalone path. */
+function detachCloneInDoc(doc: ProjectDoc, id: string): ProjectDoc {
+  const clone = doc.subpaths.find((subpath) => subpath.id === id);
+  if (!clone?.cloneOf) return doc;
+  const root = doc.subpaths.find(
+    (subpath) => subpath.id === rootSourceId(doc.subpaths, id),
+  );
+  const rest: Subpath = { ...clone };
+  delete rest.cloneOf;
+  delete rest.cloneOffset;
+  const detached: Subpath = {
+    ...rest,
+    nodes: rest.nodes.map((node) => ({ ...node })),
+    arcs: rest.arcs?.map((arc) => ({ ...arc })),
+    // Keep the colour the clone was showing: its own entry or the source's.
+    colorId:
+      rest.kind === 'construction' ? undefined : rest.colorId ?? root?.colorId,
+    routeMode: rest.routeMode ?? root?.routeMode ?? null,
+    outlineSize: rest.outlineSize ?? root?.outlineSize ?? null,
+  };
+  return replaceSubpath(doc, id, detached);
 }
 
 /**
@@ -1048,9 +1073,13 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   },
   splitPathRuns: (id) => {
     const { doc } = get();
-    const source = doc.subpaths.find((subpath) => subpath.id === id);
-    if (!source || source.cloneOf || source.kind === 'construction') return false;
-    const runs = computeTapeRuns(doc).runs.filter((run) => run.pathIds.includes(id));
+    const path = doc.subpaths.find((subpath) => subpath.id === id);
+    if (!path || path.kind === 'construction') return false;
+    // A clone is detached first and split on its own, so the source keeps its tape.
+    const work = path.cloneOf ? detachCloneInDoc(doc, id) : doc;
+    const target = work.subpaths.find((subpath) => subpath.id === id);
+    if (!target) return false;
+    const runs = computeTapeRuns(work).runs.filter((run) => run.pathIds.includes(id));
     if (runs.length < 2) return false;
     const created = runs
       .filter((run) => run.points.length >= 2)
@@ -1058,8 +1087,8 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         id: makeId('path'),
         closed: run.closed,
         seamOffset: run.seamOffset,
-        groupId: source.groupId ?? null,
-        colorId: source.colorId,
+        groupId: target.groupId ?? null,
+        colorId: target.colorId,
         kind: 'strip' as const,
         // Run geometry is already the tape centreline, outline routing included.
         routeMode: 'center' as const,
@@ -1067,23 +1096,41 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       }));
     if (created.length < 2) return false;
     get().commit((draft) => {
-      const removed = new Set(cascadingCloneIds(draft.subpaths, [id]));
+      // Only the split path goes away; other clones still follow the source.
       const next: Subpath[] = [];
       for (const subpath of draft.subpaths) {
         if (subpath.id === id) {
-          next.push(...created.map((path) => structuredClone(path)));
+          next.push(...created.map((item) => structuredClone(item)));
           continue;
         }
-        if (removed.has(subpath.id)) continue;
         next.push(subpath);
       }
       draft.subpaths = next;
     });
     set({
-      selectedPathIds: created.map((path) => path.id),
+      selectedPathIds: created.map((item) => item.id),
       selectedGroupIds: [],
       selection: null,
       activeSubpathId: created[0]?.id ?? null,
+    });
+    return true;
+  },
+  detachClone: (id) => {
+    const { doc } = get();
+    const path = doc.subpaths.find((subpath) => subpath.id === id);
+    if (!path?.cloneOf) return false;
+    get().commit((draft) => {
+      const index = draft.subpaths.findIndex((subpath) => subpath.id === id);
+      if (index < 0) return;
+      draft.subpaths[index] = structuredClone(
+        detachCloneInDoc(doc, id).subpaths.find((subpath) => subpath.id === id),
+      ) as Subpath;
+    });
+    set({
+      selectedPathIds: [id],
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: id,
     });
     return true;
   },
