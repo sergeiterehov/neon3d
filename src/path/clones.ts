@@ -71,6 +71,24 @@ export function makeClone(
   };
 }
 
+function samePoint(a: Vec2 | undefined, b: Vec2 | undefined): boolean {
+  if (!a || !b) return !a && !b;
+  return a.x === b.x && a.y === b.y;
+}
+
+function sameNodes(a: PathNode[], b: PathNode[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left.x !== right.x || left.y !== right.y) return false;
+    if (!samePoint(left.in, right.in) || !samePoint(left.out, right.out)) return false;
+    if (left.kind !== right.kind || left.fillet !== right.fillet) return false;
+    if (!!left.smooth !== !!right.smooth) return false;
+  }
+  return true;
+}
+
 /**
  * Rebuild every linked clone from its source plus the stored offset. Clones are
  * read-only mirrors: closed state, seam phase and hole mode follow the source.
@@ -85,8 +103,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
     const source = sourceId ? byId.get(sourceId) : undefined;
     if (!source || source.id === clone.id || source.cloneOf) return clone;
     const offset = clone.cloneOffset ?? { x: 0, y: 0 };
-    changed = true;
-    return {
+    const next: Subpath = {
       ...clone,
       nodes: cloneNodes(source, offset),
       closed: source.closed,
@@ -98,6 +115,22 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       color: source.kind === 'construction' ? undefined : clone.color,
       arcs: undefined,
     };
+    // Keep the clone's identity when nothing moved: the worker and the renderer
+    // treat an unchanged subpath list as "no geometry change".
+    if (
+      sameNodes(next.nodes, clone.nodes) &&
+      next.closed === clone.closed &&
+      next.seamOffset === clone.seamOffset &&
+      next.holeMode === clone.holeMode &&
+      next.kind === clone.kind &&
+      next.routeMode === clone.routeMode &&
+      next.outlineSize === clone.outlineSize &&
+      next.color === clone.color
+    ) {
+      return clone;
+    }
+    changed = true;
+    return next;
   });
   return changed ? { ...doc, subpaths } : doc;
 }
