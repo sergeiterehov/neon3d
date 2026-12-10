@@ -109,7 +109,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Cameras:** 2D and 3D keep their own pose. 3D opens in a slight three-quarter view from the
   upper right and remembers where it was left, 2D always faces the drawing plane.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
-  (stroke/contour) — handy for tying separate elements together.
+  (stroke/contour) — handy for tying separate elements together. Its **Modifier** picks how the
+  line acts: **Base** widens the plate with a band the width of the base, **Fill** turns every
+  void under the line (never the space outside it) solid, and **Keep empty** carves the area under
+  the line back out after the closed-contour and tape-contour fill switches, so a window stays a
+  window. The panel shows what the chosen mode does right under the switch.
 - **Build progress:** the model builds in the worker and reports its percentage by stage
   (base outline, back-wall groove, channel, holes, back wall) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout

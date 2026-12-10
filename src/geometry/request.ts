@@ -24,6 +24,7 @@ function drawnPaths(doc: ProjectDoc, tolerance: number): BuildPath[] {
         kind: (subpath.kind === 'construction' ? 'construction' : 'strip') as
           | 'strip'
           | 'construction',
+        constructionMode: subpath.constructionMode,
       };
     })
     .filter((path) => path.points.length >= 2);

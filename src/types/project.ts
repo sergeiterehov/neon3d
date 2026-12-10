@@ -49,7 +49,12 @@ export type HoleMode = 'none' | 'both' | 'start';
 export type SubpathKind = 'strip' | 'construction';
 
 /**
- * How the tape is laid for a path: along its centre, or along the contour of an
+ * How a construction path shapes the base: widen it with a band (`base`), fill the
+ * area under it (`fill`), or keep that area hollow against the fill switches (`none`).
+ */
+export type ConstructionMode = 'base' | 'fill' | 'none';
+
+/** How the tape is laid for a path: along its centre, or along the contour of an
  * outline of a given size drawn around it.
  */
 export type TapeRouteMode = 'center' | 'outline';
@@ -68,6 +73,8 @@ export interface Subpath {
   /** Palette entry that colours the path; absent means the active entry. */
   colorId?: string;
   kind?: SubpathKind;
+  /** Construction only: how the line shapes the base; absent means `base`. */
+  constructionMode?: ConstructionMode;
   /** Per-path ribbon mode; inherits `tape.routeMode` when absent. */
   routeMode?: TapeRouteMode | null;
   /** Per-path outline size in mm; inherits `tape.outlineSize` when absent. */

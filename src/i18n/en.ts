@@ -287,6 +287,15 @@ export const en = {
     resetColor: 'Default colour',
     construction: 'Construction',
     constructionHint: 'Construction path: shapes the base, no LED channel or cut marks',
+    constructionMode: 'Modifier',
+    constructionModeBase: 'Base',
+    constructionModeBaseHint: 'The line widens the base with a band the width of the base.',
+    constructionModeFill: 'Fill',
+    constructionModeFillHint:
+      'Every void under the line, except the space outside it, is filled with base material.',
+    constructionModeNone: 'Keep empty',
+    constructionModeNoneHint:
+      'The area under the line stays empty even when the closed-contour and tape-contour fills are on.',
     makeConstruction: 'Make construction path',
     makeStrip: 'Make LED strip',
     title: 'Path',

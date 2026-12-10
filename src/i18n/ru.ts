@@ -290,6 +290,15 @@ export const ru: Translation = {
     resetColor: 'Цвет по умолчанию',
     construction: 'Конструкция',
     constructionHint: 'Конструкционный путь: формирует основание без канавки и рисок',
+    constructionMode: 'Модификатор',
+    constructionModeBase: 'Основание',
+    constructionModeBaseHint: 'Линия расширяет основание полосой ширины основания — как обычный контур.',
+    constructionModeFill: 'Залить',
+    constructionModeFillHint:
+      'Все пустоты под линией, кроме внешнего пространства, заливаются основанием.',
+    constructionModeNone: 'Не заливать',
+    constructionModeNoneHint:
+      'Область под линией остаётся пустой, даже если включены заливки замкнутых контуров и контура ленты.',
     makeConstruction: 'Сделать конструкционным',
     makeStrip: 'Сделать лентой',
     title: 'Путь',

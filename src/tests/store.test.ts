@@ -398,6 +398,48 @@ describe('selection and grouping', () => {
     expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('strip');
   });
 
+  it('sets the construction modifier and drops it when the path becomes a strip', () => {
+    const store = useProjectStore.getState();
+    store.setPathKind('p1', 'construction');
+    // The default band mode is stored as "no override".
+    expect(useProjectStore.getState().doc.subpaths[0].constructionMode).toBeUndefined();
+
+    store.setPathsConstructionMode(['p1', 'p2'], 'fill');
+    expect(useProjectStore.getState().doc.subpaths[0].constructionMode).toBe('fill');
+    // A strip path in the same call is left alone.
+    expect(useProjectStore.getState().doc.subpaths[1].constructionMode).toBeUndefined();
+
+    useProjectStore.getState().setPathsConstructionMode(['p1'], 'none');
+    expect(useProjectStore.getState().doc.subpaths[0].constructionMode).toBe('none');
+
+    useProjectStore.getState().setPathsConstructionMode(['p1'], 'base');
+    expect(useProjectStore.getState().doc.subpaths[0].constructionMode).toBeUndefined();
+
+    useProjectStore.getState().setPathsConstructionMode(['p1'], 'fill');
+    useProjectStore.getState().setPathKind('p1', 'strip');
+    expect(useProjectStore.getState().doc.subpaths[0].constructionMode).toBeUndefined();
+  });
+
+  it('normalizes the construction modifier of older and foreign projects', () => {
+    const base = createDefaultProject();
+    const path = { ...base.subpaths[0], id: 'c1', kind: 'construction' as const };
+    const fill = normalizeProject({
+      ...base,
+      subpaths: [{ ...path, constructionMode: 'fill' }],
+    });
+    expect(fill.subpaths[0].constructionMode).toBe('fill');
+    const unknown = normalizeProject({
+      ...base,
+      subpaths: [{ ...path, constructionMode: 'bogus' }],
+    });
+    expect(unknown.subpaths[0].constructionMode).toBeUndefined();
+    const strip = normalizeProject({
+      ...base,
+      subpaths: [{ ...path, kind: 'strip' as const, constructionMode: 'none' }],
+    });
+    expect(strip.subpaths[0].constructionMode).toBeUndefined();
+  });
+
   it('keeps paths on a palette entry when the entry is recoloured', () => {
     const store = useProjectStore.getState();
     const entry = paletteOf(useProjectStore.getState().doc)[0].id;

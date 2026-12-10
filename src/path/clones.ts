@@ -108,6 +108,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       closed: source.closed,
       seamOffset: source.seamOffset,
       kind: source.kind,
+      constructionMode: source.constructionMode,
       routeMode: source.kind === 'construction' ? undefined : source.routeMode,
       outlineSize: source.kind === 'construction' ? undefined : source.outlineSize,
       colorId: source.kind === 'construction' ? undefined : clone.colorId,
@@ -120,6 +121,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       next.closed === clone.closed &&
       next.seamOffset === clone.seamOffset &&
       next.kind === clone.kind &&
+      next.constructionMode === clone.constructionMode &&
       next.routeMode === clone.routeMode &&
       next.outlineSize === clone.outlineSize &&
       next.colorId === clone.colorId

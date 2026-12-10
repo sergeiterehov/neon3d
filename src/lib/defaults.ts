@@ -362,6 +362,11 @@ export function normalizeProject(input: unknown): ProjectDoc {
                       ? colorIdForValue(legacyPathColor(s) as string)
                       : undefined,
               kind: s.kind === 'construction' ? 'construction' : 'strip',
+              constructionMode:
+                s.kind === 'construction' &&
+                (s.constructionMode === 'fill' || s.constructionMode === 'none')
+                  ? s.constructionMode
+                  : undefined,
               routeMode:
                 s.routeMode === 'outline' || s.routeMode === 'center' ? s.routeMode : null,
               outlineSize:

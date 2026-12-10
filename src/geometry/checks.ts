@@ -47,6 +47,8 @@ function baseStrokeCentres(doc: ProjectDoc): { x: number; y: number }[][] {
   );
   for (const subpath of doc.subpaths) {
     if (subpath.kind !== 'construction') continue;
+    // A line that fills or hollows an area adds no band of its own.
+    if ((subpath.constructionMode ?? 'base') !== 'base') continue;
     centres.push(flattenSubpath(subpath).points);
   }
   return centres;
@@ -159,6 +161,15 @@ export function collectChecks(
         outside =
           closed.length > 0 &&
           !closed.some((sp) => pointInRing(flattenSubpath(sp).points, hole));
+      }
+      for (const subpath of doc.subpaths) {
+        if (subpath.kind !== 'construction') continue;
+        const mode = subpath.constructionMode ?? 'base';
+        if (mode === 'base') continue;
+        const ring = flattenSubpath(subpath).points;
+        if (ring.length < 3 || !pointInRing(ring, hole)) continue;
+        // A filled line makes the area solid; a hollow one keeps the void under it.
+        outside = mode === 'none';
       }
       const holeTarget: WarningTarget = { kind: 'path', id: hole.subpathId };
       if (outside) {

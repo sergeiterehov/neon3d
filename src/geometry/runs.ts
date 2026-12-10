@@ -448,6 +448,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
         closed: subpath.closed,
         points: flat.points.map((point) => [point.x, point.y] as [number, number]),
         kind: 'construction' as const,
+        constructionMode: subpath.constructionMode,
       };
     })
     .filter((path) => path.points.length >= 2);

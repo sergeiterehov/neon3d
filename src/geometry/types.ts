@@ -6,6 +6,7 @@ import type {
   BaseSettings,
   BuildHole,
   BuildWarning,
+  ConstructionMode,
   FrameSettings,
   MeshData,
   ModelStats,
@@ -27,6 +28,8 @@ export interface BuildPath {
   closed: boolean;
   points: [number, number][];
   kind?: 'strip' | 'construction';
+  /** Construction paths: widen the base, fill under the line, or keep it hollow. */
+  constructionMode?: ConstructionMode;
 }
 
 export interface BuildRequest {

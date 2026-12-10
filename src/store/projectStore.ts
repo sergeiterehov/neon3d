@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
 import type {
+  ConstructionMode,
   CutLine,
   CutSeamOverride,
   CutSeamSettings,
@@ -138,6 +139,8 @@ interface ProjectStore {
   setPathsColor: (ids: string[], colorId: string | null) => void;
   setPathsRouteMode: (ids: string[], mode: TapeRouteMode | null) => void;
   setPathsOutlineSize: (ids: string[], value: number | null) => void;
+  /** Construction lines only: how they shape the base, in one history entry. */
+  setPathsConstructionMode: (ids: string[], mode: ConstructionMode) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   renameGroup: (id: string, name: string) => void;
@@ -463,6 +466,16 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       }
     });
   },
+  setPathsConstructionMode: (ids, mode) => {
+    get().commit((draft) => {
+      for (const id of ids) {
+        const target = draft.subpaths.find((item) => item.id === id);
+        if (!target || target.kind !== 'construction') continue;
+        if (mode === 'base') delete target.constructionMode;
+        else target.constructionMode = mode;
+      }
+    });
+  },
   renamePath: (id, name) => {
     get().commit((draft) => {
       const subpath = draft.subpaths.find((item) => item.id === id);
@@ -608,6 +621,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (target) {
         target.kind = kind;
         if (kind === 'construction') delete target.colorId;
+        else delete target.constructionMode;
       }
     });
   },

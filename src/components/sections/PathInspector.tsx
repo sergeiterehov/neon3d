@@ -10,7 +10,7 @@ import { pathLabel } from '../../path/clones';
 import { isOutlinePath } from '../../path/route';
 import { NumberField } from '../NumberField';
 import { FieldLabel } from '../Hint';
-import type { Subpath, TapeRouteMode } from '../../types/project';
+import type { ConstructionMode, Subpath, TapeRouteMode } from '../../types/project';
 
 const MIXED_COLOR = 'var(--mantine-color-dark-4)';
 
@@ -38,6 +38,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const setPathsColor = useProjectStore((state) => state.setPathsColor);
   const setPathsRouteMode = useProjectStore((state) => state.setPathsRouteMode);
   const setPathsOutlineSize = useProjectStore((state) => state.setPathsOutlineSize);
+  const setPathsConstructionMode = useProjectStore((state) => state.setPathsConstructionMode);
   const selection = useProjectStore((state) => state.selection);
   const palette = paletteOf(doc);
 
@@ -68,6 +69,20 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
     .map((subpath) => subpath.outlineSize ?? doc.tape.outlineSize);
   const editableOutlineMixed =
     editableOutlineSizes.length > 0 && new Set(editableOutlineSizes).size > 1;
+  // A construction line chooses how it shapes the base; clones mirror their source.
+  const constructionPaths = paths.filter(
+    (subpath) => subpath.kind === 'construction' && !subpath.cloneOf,
+  );
+  const constructionModes = constructionPaths.map(
+    (subpath) => subpath.constructionMode ?? 'base',
+  );
+  const constructionMode = common(constructionModes);
+  const constructionIds = constructionPaths.map((subpath) => subpath.id);
+  const constructionModeHint: Record<ConstructionMode, string> = {
+    base: t('path.constructionModeBaseHint'),
+    fill: t('path.constructionModeFillHint'),
+    none: t('path.constructionModeNoneHint'),
+  };
   const colorIds = stripPaths.map((subpath) => subpath.colorId ?? null);
   const colorsMixed = new Set(colorIds).size > 1;
   const colorId = colorsMixed ? undefined : colorIds[0] ?? undefined;
@@ -154,6 +169,29 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
             onChange={(value) => setPathsOutlineSize(editableIds, value)}
             onClear={() => setPathsOutlineSize(editableIds, null)}
           />
+        ) : null}
+        {constructionPaths.length > 0 ? (
+          <div>
+            <FieldLabel mb={4}>{t('path.constructionMode')}</FieldLabel>
+            <SegmentedControl
+              size="xs"
+              fullWidth
+              value={constructionMode ?? ''}
+              onChange={(value) =>
+                setPathsConstructionMode(constructionIds, value as ConstructionMode)
+              }
+              data={[
+                { value: 'base', label: t('path.constructionModeBase') },
+                { value: 'fill', label: t('path.constructionModeFill') },
+                { value: 'none', label: t('path.constructionModeNone') },
+              ]}
+            />
+            <Text size="xs" c="dimmed" mt={6}>
+              {constructionMode
+                ? constructionModeHint[constructionMode]
+                : t('path.constructionModeBaseHint')}
+            </Text>
+          </div>
         ) : null}
       </SectionCard>
       {single && !single.cloneOf && selection?.subpathId === single.id ? (
