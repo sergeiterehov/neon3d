@@ -96,6 +96,8 @@ interface ProjectStore {
   clearSelection: () => void;
   setActiveSubpath: (id: string | null) => void;
   duplicateSelection: () => void;
+  /** Copy the source of a linked clone into an independent path next to the clone. */
+  duplicateSourceOf: (cloneId: string) => void;
   cloneSelection: () => void;
   deleteSelection: () => void;
   groupSelection: () => void;
@@ -402,6 +404,33 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       selectedGroupIds: [],
       selection: null,
       activeSubpathId: clones[0]?.id ?? null,
+    });
+  },
+  duplicateSourceOf: (cloneId) => {
+    const { doc } = get();
+    const clone = doc.subpaths.find((subpath) => subpath.id === cloneId);
+    if (!clone?.cloneOf) return;
+    const rootId = rootSourceId(doc.subpaths, clone.id);
+    const root = doc.subpaths.find((subpath) => subpath.id === rootId);
+    if (!root) return;
+    // A duplicate of a clone is a free path: it copies the source geometry and
+    // lands next to the clone the user is looking at.
+    const offset = clone.cloneOffset ?? { x: 0, y: 0 };
+    const copy = offsetClone(
+      root,
+      offset.x + MOVE_STEP,
+      offset.y - MOVE_STEP,
+      clone.groupId ?? null,
+    );
+    get().commit((draft) => {
+      const index = draft.subpaths.findIndex((subpath) => subpath.id === cloneId);
+      draft.subpaths.splice(index < 0 ? draft.subpaths.length : index + 1, 0, copy);
+    });
+    set({
+      selectedPathIds: [copy.id],
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: copy.id,
     });
   },
   updateView: (patch) => {

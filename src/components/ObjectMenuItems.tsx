@@ -20,6 +20,7 @@ import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { descendantGroupIds } from '../path/groups';
+import { rootSourceId } from '../path/clones';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { computeTapeRuns } from '../geometry/runs';
 
@@ -55,6 +56,7 @@ export function ObjectMenuItems({ value }: { value: string }) {
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const deleteRuler = useProjectStore((state) => state.deleteRuler);
   const splitPathRuns = useProjectStore((state) => state.splitPathRuns);
+  const duplicateSourceOf = useProjectStore((state) => state.duplicateSourceOf);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const setTool = useUIStore((state) => state.setTool);
@@ -266,9 +268,41 @@ export function ObjectMenuItems({ value }: { value: string }) {
       );
     }
     if (subpath.cloneOf) {
+      // A clone is read-only, so every action here works on its source.
+      const rootId = rootSourceId(doc.subpaths, id);
+      const sourceRuns = rootId
+        ? computeTapeRuns(doc).runs.filter((run) => run.pathIds.includes(rootId)).length
+        : 0;
       return (
         <>
           <Menu.Item disabled>{t('path.cloneReadOnly')}</Menu.Item>
+          <Menu.Divider />
+          <Menu.Item
+            leftSection={<IconCut size={14} />}
+            disabled={sourceRuns < 2}
+            onClick={() => {
+              if (rootId && splitPathRuns(rootId)) {
+                notifications.show({
+                  message: t('path.splitRunsDone', { count: sourceRuns }),
+                  color: 'teal',
+                });
+              }
+            }}
+          >
+            {t('path.splitRuns')}
+          </Menu.Item>
+          <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplicateSourceOf(id)}>
+            {t('path.duplicate')}
+          </Menu.Item>
+          <Menu.Item
+            leftSection={<IconLink size={14} />}
+            onClick={() => {
+              selectPath(id);
+              cloneSelection();
+            }}
+          >
+            {t('path.clone')}
+          </Menu.Item>
           <Menu.Divider />
           <Menu.Item
             color="red"

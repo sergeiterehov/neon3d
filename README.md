@@ -88,7 +88,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
   and holes are not editable; the colour is inherited from the source but can be overridden. Its
   inspector shows the name and colour only, and the selection stroke is violet rather than teal.
-  Deleting the source deletes the clones.
+  Its context menu acts on the source: split it into tape runs, duplicate it into a free path
+  (which lands next to the clone), or clone it once more. Deleting the source deletes the clones.
 - **Strip crossings:** always split — no toggle. Where tapes meet, the one higher in the object
   list stays continuous and the lower one ends right at its edge, as if running underneath, and
   resumes on the other side; a fragment trapped between the two sides of a closed upper loop is
