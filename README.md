@@ -15,9 +15,10 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 
 ## Features
 
-- **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; the image scale
-  field carries a one-click “fit the work area to the image ratio” button next to it, and its
-  opacity sits with the other display settings.
+- **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; clicking the
+  preview replaces the picture and the trash appears on it on hover. The image scale field
+  carries a one-click “fit the work area to the image ratio” button next to it, and its opacity
+  sits with the other display settings.
 - **Work area:** dimensions in mm with the aspect lock as a toggle button beside them, the grid
   and the remaining options (grid step, “scale the model”, “scale the reference”) behind the gear
   icon in the section header, plus Photoshop-style guides, axes and dimension labels. “Scale the

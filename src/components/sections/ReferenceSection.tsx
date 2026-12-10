@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import {
   ActionIcon,
   Box,
-  FileButton,
   Group,
   Image,
   Progress,
@@ -69,55 +68,41 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
       title={t('sections.reference')}
       icon={<IconPhoto size={13} />}
       description={t('reference.hint')}
-      actions={
-        ref.dataUrl ? (
-          <Group gap={2} wrap="nowrap">
-            <FileButton
-              onChange={(file) => void loadFile(file)}
-              accept="image/png,image/jpeg,image/webp"
-            >
-              {(props) => (
-                <ActionIcon {...props} variant="subtle" size="sm" aria-label={t('reference.replace')}>
-                  <IconUpload size={14} />
-                </ActionIcon>
-              )}
-            </FileButton>
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              color="red"
-              aria-label={t('reference.remove')}
-              onClick={() =>
-                commit((draft) => {
-                  draft.reference = {
-                    ...draft.reference,
-                    dataUrl: undefined,
-                    fileName: undefined,
-                    naturalWidth: 0,
-                    naturalHeight: 0,
-                  };
-                })
-              }
-            >
-              <IconTrash size={14} />
-            </ActionIcon>
-          </Group>
-        ) : null
-      }
     >
       {ref.dataUrl ? (
         <>
-          <Box
-            style={{
-              borderRadius: 8,
-              overflow: 'hidden',
-              background: 'rgba(0,0,0,0.25)',
-              display: 'flex',
-              justifyContent: 'center',
-            }}
-          >
-            <Image src={ref.dataUrl} alt={ref.fileName ?? ''} h={92} fit="contain" />
-          </Box>
+          <Tooltip label={t('reference.replace')} withArrow openDelay={400} position="bottom">
+            <Box
+              className="reference-thumb"
+              aria-label={t('reference.replace')}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Image src={ref.dataUrl} alt={ref.fileName ?? ''} h={92} fit="contain" />
+              <Tooltip label={t('reference.remove')} withArrow openDelay={250}>
+                <ActionIcon
+                  className="reference-thumb-action"
+                  size="sm"
+                  variant="default"
+                  color="red"
+                  aria-label={t('reference.remove')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    commit((draft) => {
+                      draft.reference = {
+                        ...draft.reference,
+                        dataUrl: undefined,
+                        fileName: undefined,
+                        naturalWidth: 0,
+                        naturalHeight: 0,
+                      };
+                    });
+                  }}
+                >
+                  <IconTrash size={14} />
+                </ActionIcon>
+              </Tooltip>
+            </Box>
+          </Tooltip>
           <Text size="xs" c="dimmed">
             {t('reference.dimensions')}: {ref.naturalWidth} × {ref.naturalHeight} px
           </Text>
@@ -141,7 +126,8 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
             <Tooltip label={t('reference.lockAreaToImage')} withArrow openDelay={250}>
               <ActionIcon
                 size={30}
-                variant="subtle"
+                variant="default"
+                className="flat-action"
                 aria-label={t('reference.lockAreaToImage')}
                 onClick={fitAreaToImage}
               >

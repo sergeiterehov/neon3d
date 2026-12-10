@@ -114,8 +114,8 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
         <Tooltip label={lockLabel} withArrow openDelay={250}>
           <ActionIcon
             size={30}
-            variant={area.lockAspect ? 'light' : 'subtle'}
-            color="gray"
+            variant="default"
+            className="flat-action"
             aria-label={lockLabel}
             aria-pressed={area.lockAspect}
             onClick={() =>
