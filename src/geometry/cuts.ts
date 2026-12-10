@@ -885,6 +885,7 @@ export function dovetailPolygonAt(
   ux: number,
   uy: number,
   seam: CutSeamSettings,
+  chamfer = 0,
 ): Vec2[] | null {
   const nx = -uy;
   const ny = ux;
@@ -897,7 +898,22 @@ export function dovetailPolygonAt(
     x: center.x + ux * u + nx * v,
     y: center.y + uy * u + ny * v,
   });
-  return [at(-neck, 0), at(neck, 0), at(tip, seam.depth * s), at(-tip, seam.depth * s)];
+  const far = seam.depth * s;
+  // The two corners of the tip are chamfered so the tab matches the chamfer of the
+  // socket corner instead of poking a sharp spike into it.
+  const flank = Math.hypot(tip - neck, seam.depth) || 1;
+  const cut = Math.min(Math.max(0, chamfer), tip * 0.4, flank * 0.3);
+  if (cut < 0.01) return [at(-neck, 0), at(neck, 0), at(tip, far), at(-tip, far)];
+  const along = (from: number, du: number, dv: number, by: number) =>
+    at(from + (du / flank) * by, far + (dv / flank) * by);
+  return [
+    at(-neck, 0),
+    at(neck, 0),
+    along(tip, neck - tip, -seam.depth, cut),
+    at(tip - cut, far),
+    at(-tip + cut, far),
+    along(-tip, tip - neck, -seam.depth, cut),
+  ];
 }
 
 /** Tab polygon of a dovetail seam placed at a fraction of the cut; null when the flanks are impossible. */
@@ -1128,7 +1144,13 @@ function placeDovetail(
             ...settings,
             position: span > 1e-6 ? (along - run.start) / span : requested,
           };
-          const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, seam);
+          const polygon = dovetailPolygonAt(
+            center,
+            runs.extendedUx,
+            runs.extendedUy,
+            seam,
+            cut.clearance,
+          );
           if (!polygon) continue;
           if (
             !tabFits(

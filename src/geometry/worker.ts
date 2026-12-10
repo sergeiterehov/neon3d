@@ -317,7 +317,12 @@ function applyDovetail(
   warnings: BuildWarning[],
   gap = 0,
 ): Shape3D {
-  const [p0, p1, p2, p3] = polygon;
+  const p0 = polygon[0];
+  const p1 = polygon[1];
+  // A chamfered tab is a hexagon: the tip edge is the pair just after the first flank.
+  const tipIndex = polygon.length >= 6 ? 3 : 2;
+  const p2 = polygon[tipIndex];
+  const p3 = polygon[tipIndex + 1];
   if (!p0 || !p1 || !p2 || !p3) return shape;
   const root = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
   const tip = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
@@ -329,14 +334,21 @@ function applyDovetail(
   const male = pointInPolygon({ x: root.x - ux * 2, y: root.y - uy * 2 }, cell);
   const female = pointInPolygon({ x: tip.x + ux * 1.5, y: tip.y + uy * 1.5 }, cell);
   if (male) {
-    // The piece steps back from the cut plane by the glue gap, so the tab root has
-    // to reach back across it to stay attached.
-    const back = gap > 0.001 ? gap + 0.5 : 0;
+    // The piece steps back from the cut plane by the glue gap, so the tab root has to
+    // reach back across it to stay attached. The root flares out at 45° on both sides:
+    // a straight extension would leave a knife-thin wedge where the flank leaves the
+    // kerf face.
+    const back = gap + 0.5;
+    const ex = p1.x - p0.x;
+    const ey = p1.y - p0.y;
+    const edge = Math.hypot(ex, ey) || 1;
+    const fx = (ex / edge) * back;
+    const fy = (ey / edge) * back;
     const tabPolygon = [
-      { x: p0.x - ux * back, y: p0.y - uy * back },
-      { x: p1.x - ux * back, y: p1.y - uy * back },
-      p2,
-      p3,
+      p0,
+      { x: p0.x - ux * back - fx, y: p0.y - uy * back - fy },
+      { x: p1.x - ux * back + fx, y: p1.y - uy * back + fy },
+      ...polygon.slice(1),
     ];
     const tab = cellPrism(tabPolygon, 0, thickness);
     if (!tab) return shape;

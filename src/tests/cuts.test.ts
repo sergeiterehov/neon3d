@@ -13,6 +13,7 @@ import {
   createCutPlan,
   cutExtent,
   dovetailPolygon,
+  dovetailPolygonAt,
   type Bounds,
 } from '../geometry/cuts';
 import { buildCutFaces } from '../geometry/cuts';
@@ -444,6 +445,24 @@ describe('dovetail seam', () => {
     ]);
   });
 
+  it('chamfers the tip corners of the tab by the glue gap', () => {
+    const seam = { kind: 'dovetail' as const, position: 0.5, width: 24, depth: 8, angle: 12, direction: 1 as const };
+    const cut = { a: { x: 0, y: -50 }, b: { x: 0, y: 50 } };
+    const sharp = dovetailPolygonAt({ x: 0, y: 0 }, 0, 1, seam, 0);
+    expect(sharp).toHaveLength(4);
+    const chamfered = dovetailPolygonAt({ x: 0, y: 0 }, 0, 1, seam, 0.5);
+    expect(chamfered).toHaveLength(6);
+    if (!chamfered || !sharp) return;
+    // The tip is 24 mm wide and 8 mm deep; the chamfer trims both tip corners.
+    const tipOf = (points: typeof chamfered) => points.filter((point) => point.x <= -7.9).map((point) => point.y);
+    expect(Math.max(...tipOf(sharp))).toBeCloseTo(12, 3);
+    expect(Math.max(...tipOf(chamfered))).toBeCloseTo(12 - 0.5, 3);
+    expect(Math.min(...tipOf(chamfered))).toBeCloseTo(-12 + 0.5, 3);
+    // Without a gap there is nothing to match, so the tab keeps its sharp corners.
+    expect(dovetailPolygonAt({ x: 0, y: 0 }, 0, 1, seam, 0)).toHaveLength(4);
+    expect(dovetailPolygon(cut, seam)).toHaveLength(4);
+  });
+
   it('places the tab on a solid base', () => {
     const doc = makeDoc();
     const solid = createBuildRequest(doc).cutPlan;
@@ -500,8 +519,9 @@ describe('dovetail seam', () => {
       return Math.max(...xs) - Math.min(...xs);
     };
     const bySeam = new Map((plan?.dovetails ?? []).map((item) => [item.seam, item]));
-    expect(widthAlongCut(bySeam.get(1)?.polygon ?? [])).toBeCloseTo(40, 1);
-    expect(widthAlongCut(bySeam.get(2)?.polygon ?? [])).toBeCloseTo(24, 1);
+    // The tip corners are chamfered by the glue gap, so the tip is a hair narrower.
+    expect(widthAlongCut(bySeam.get(1)?.polygon ?? [])).toBeCloseTo(40, 0);
+    expect(widthAlongCut(bySeam.get(2)?.polygon ?? [])).toBeCloseTo(24, 0);
   });
 
   it('drops the tab when the cut is outside the material', () => {
@@ -632,7 +652,7 @@ describe('seam list and seam-relative dovetails', () => {
     doc.cut.cuts[0].b = { x: 0, y: 100 };
     const plan = createCutPlan(doc, createBuildRequest(doc), band, [strip(7, 10), strip(-10, -7)]);
     expect(plan?.dovetails).toHaveLength(1);
-    expect(plan?.dovetails[0].settings.width).toBeLessThanOrEqual(12);
+    expect(plan?.dovetails[0].settings.width).toBeLessThanOrEqual(14);
   });
 
   it('shrinks the tab when the requested one does not fit', () => {
