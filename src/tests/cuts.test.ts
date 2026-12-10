@@ -416,6 +416,28 @@ describe('cut plan', () => {
     expect(inTight(-0.001, -25)).toBe(1);
   });
 
+  it('keeps the tab of either direction inside a piece', () => {
+    const doc = makeDoc();
+    doc.cut.cuts = [1, -1].map((direction, index) => ({
+      id: `cut-${index + 1}`,
+      a: { x: index === 0 ? -20 : 20, y: -100 },
+      b: { x: index === 0 ? -20 : 20, y: 100 },
+      joint: { ...doc.cut.joint },
+      seam: { ...doc.cut.seam, direction: direction as 1 | -1 },
+    }));
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.dovetails).toHaveLength(2);
+    const cells = plan?.cells ?? [];
+    for (const tab of plan?.dovetails ?? []) {
+      const centre = {
+        x: tab.polygon.reduce((sum, point) => sum + point.x, 0) / tab.polygon.length,
+        y: tab.polygon.reduce((sum, point) => sum + point.y, 0) / tab.polygon.length,
+      };
+      // A tab that winds the wrong way used to be cut out of both pieces as a hole.
+      expect(cells.filter((cell) => pointInPolygon(centre, cell.polygon))).toHaveLength(1);
+    }
+  });
+
   it('carries the glue gap into the cut plan', () => {
     const doc = makeDoc();
     doc.cut.gap = 0.35;

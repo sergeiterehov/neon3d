@@ -15,6 +15,7 @@ import {
   intersectFaces,
   offsetRings,
   orientRings,
+  ringArea,
   unionRings,
   type FacePoly,
 } from './clipper';
@@ -1473,18 +1474,22 @@ export function pieceCells(
     // The tab root lies exactly on the cut plane, so a plain union would only touch the
     // male cell along a line: push the root into that half to make the union solid.
     const back = 0.6;
-    const ring = [
+    const ring: Vec2[] = [
       { x: p0.x - ux * back, y: p0.y - uy * back },
       { x: p1.x - ux * back, y: p1.y - uy * back },
       p2,
       p3,
     ];
+    // Clipper reads a clockwise ring as a hole, so the tab has to wind the same way
+    // as the outline it is merged into or cut out of.
+    const woundLike = (like: Vec2[] | undefined) =>
+      like && ringArea(ring) * ringArea(like) < 0 ? [...ring].reverse() : ring;
     if (male >= 0) {
-      const face = biggestFace(unionRings([outlines[male], ring]));
+      const face = biggestFace(unionRings([outlines[male], woundLike(outlines[male])]));
       if (face) outlines[male] = face;
     }
     if (female >= 0 && female !== male) {
-      const face = biggestFace(differenceRings([outlines[female]], [ring]));
+      const face = biggestFace(differenceRings([outlines[female]], [woundLike(outlines[female])]));
       if (face) outlines[female] = face;
     }
   }
