@@ -162,15 +162,6 @@ export function collectChecks(
           closed.length > 0 &&
           !closed.some((sp) => pointInRing(flattenSubpath(sp).points, hole));
       }
-      for (const subpath of doc.subpaths) {
-        if (subpath.kind !== 'construction') continue;
-        const mode = subpath.constructionMode ?? 'base';
-        if (mode === 'base') continue;
-        const ring = flattenSubpath(subpath).points;
-        if (ring.length < 3 || !pointInRing(ring, hole)) continue;
-        // A filled line makes the area solid; a hollow one keeps the void under it.
-        outside = mode === 'none';
-      }
       const holeTarget: WarningTarget = { kind: 'path', id: hole.subpathId };
       if (outside) {
         add(

@@ -24,19 +24,25 @@ const strokeBase = (fillClosed: boolean): BaseSettings => ({
 });
 
 describe('construction path modifiers', () => {
-  const construction = (mode?: 'base' | 'fill' | 'none'): BuildPath => ({
-    ...square,
-    id: 'build',
-    closed: true,
+  /** A straight line lying inside the 80 x 80 counter of `square`. */
+  const inside: BuildPath = {
+    id: 'inside',
+    closed: false,
     points: [
-      [10, 10],
-      [90, 10],
-      [90, 90],
-      [10, 90],
+      [20, 50],
+      [80, 50],
     ],
     kind: 'construction',
-    constructionMode: mode,
-  });
+  };
+  const away: BuildPath = {
+    id: 'away',
+    closed: false,
+    points: [
+      [300, 300],
+      [360, 300],
+    ],
+    kind: 'construction',
+  };
 
   const facesFor = (paths: BuildPath[], fillClosed: boolean) =>
     buildBaseFaces({
@@ -47,49 +53,53 @@ describe('construction path modifiers', () => {
 
   it('widens the base with a band in the base mode', () => {
     const plain = areaOfFaces(facesFor([], false));
-    const withBand = areaOfFaces(facesFor([construction()], false));
+    const withBand = areaOfFaces(facesFor([square, { ...inside }], false));
     expect(withBand).toBeGreaterThan(plain);
-    // A 80 mm square band 10 mm wide is a thin ring, not a solid plate.
+    // The band runs inside the empty counter, so it stays a thin line.
     expect(withBand - plain).toBeLessThan(80 * 80);
   });
 
-  it('fills the whole area under the line in the fill mode', () => {
-    const faces = facesFor([construction('fill')], false);
-    // The enclosed 80 x 80 square plus the strip band around it.
-    expect(areaOfFaces(faces)).toBeGreaterThanOrEqual(80 * 80);
-    expect(faces.some((face) => face.holes.length > 0)).toBe(false);
+  it('pours base into the void under the line in the fill mode', () => {
+    const plain = facesFor([square], false);
+    const filled = facesFor([square, { ...inside, constructionMode: 'fill' }], false);
+    // The 90 x 90 counter of the 10 mm band is poured solid.
+    expect(areaOfFaces(filled)).toBeCloseTo(areaOfFaces(plain) + 90 * 90, -2);
+    expect(filled.some((face) => face.holes.length > 0)).toBe(false);
+    expect(plain.some((face) => face.holes.length > 0)).toBe(true);
   });
 
-  it('keeps the void under the line when the fill switches are on', () => {
-    const filled = areaOfFaces(facesFor([square], true));
-    const hollow = facesFor([square, construction('none')], true);
-    expect(areaOfFaces(hollow)).toBeCloseTo(filled - 80 * 80, 0);
-    // The hole is a plain counter again, not a filled plate.
-    expect(hollow.some((face) => face.holes.length > 0)).toBe(true);
+  it('keeps the void under the line when the closed fill is on', () => {
+    const filled = facesFor([square], true);
+    const kept = facesFor([square, { ...inside, constructionMode: 'none' }], true);
+    expect(areaOfFaces(kept)).toBeCloseTo(areaOfFaces(filled) - 90 * 90, -2);
+    expect(kept.some((face) => face.holes.length > 0)).toBe(true);
   });
 
-  it('fills and hollows on a rectangular plate as well', () => {
+  it('leaves the base alone when the line misses every void', () => {
+    for (const mode of ['fill', 'none'] as const) {
+      const faces = facesFor([square, { ...away, constructionMode: mode }], true);
+      expect(areaOfFaces(faces)).toBeCloseTo(
+        areaOfFaces(facesFor([square], true)),
+        -2,
+      );
+    }
+  });
+
+  it('has nothing to fill or keep on a rectangular plate', () => {
     const rect = { ...strokeBase(false), method: 'rect' as const };
     const plate = buildBaseFaces({
       base: rect,
       workArea: createDefaultProject().workArea,
       paths: [],
     });
-    const solid = buildBaseFaces({
-      base: rect,
-      workArea: createDefaultProject().workArea,
-      paths: [construction('fill')],
-    });
-    // Filling inside the plate adds nothing and leaves no hole behind.
-    expect(areaOfFaces(solid)).toBeCloseTo(areaOfFaces(plate), 0);
-    expect(solid.some((face) => face.holes.length > 0)).toBe(false);
-
-    const punched = buildBaseFaces({
-      base: rect,
-      workArea: createDefaultProject().workArea,
-      paths: [construction('none')],
-    });
-    expect(areaOfFaces(punched)).toBeCloseTo(areaOfFaces(plate) - 80 * 80, 0);
+    for (const mode of ['fill', 'none'] as const) {
+      const faces = buildBaseFaces({
+        base: rect,
+        workArea: createDefaultProject().workArea,
+        paths: [{ ...inside, constructionMode: mode }],
+      });
+      expect(areaOfFaces(faces)).toBeCloseTo(areaOfFaces(plate), -2);
+    }
   });
 });
 
