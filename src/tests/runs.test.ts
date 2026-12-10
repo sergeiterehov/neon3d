@@ -36,12 +36,25 @@ const ring = (id: string, r: number, extra: Partial<Subpath> = {}): Subpath => {
   };
 };
 
+/** Palette the tests paint paths from, so paths only carry palette ids. */
+const TEST_PALETTE = [
+  { id: 'c-orange', value: '#ff7a1a' },
+  { id: 'c-red', value: '#ff0000' },
+  { id: 'c-cyan', value: '#4fe3ff' },
+];
+
 function doc(subpaths: Subpath[], size = 10): ProjectDoc {
   const base = createDefaultProject();
   return {
     ...base,
     subpaths,
-    tape: { ...base.tape, routeMode: 'outline', outlineSize: size },
+    tape: {
+      ...base.tape,
+      routeMode: 'outline',
+      outlineSize: size,
+      palette: TEST_PALETTE,
+      activeColorId: 'c-orange',
+    },
   };
 }
 
@@ -85,7 +98,7 @@ describe('outline tape runs', () => {
     const runs = computeTapeRuns(
       doc([
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
-        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#ff0000' }),
+        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { colorId: 'c-red' }),
       ]),
     );
     const top = runs.runs.filter((run) => run.pathId === 'a');
@@ -106,7 +119,7 @@ describe('outline tape runs', () => {
     const runs = computeTapeRuns(
       doc([
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
-        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#4fe3ff' }),
+        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { colorId: 'c-cyan' }),
       ]),
     );
     const lower = runs.runs.filter((run) => run.pathId === 'b');
@@ -119,7 +132,7 @@ describe('outline tape runs', () => {
   it('keeps the tape of the path that is higher in the list', () => {
     const swapped = computeTapeRuns(
       doc([
-        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#ff0000' }),
+        line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { colorId: 'c-red' }),
         line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
       ]),
     );
@@ -169,7 +182,7 @@ describe('outline tape runs', () => {
   it('feeds the builder with the runs and drops pitch checks', () => {
     const project = doc([
       line('a', { x: -50, y: 0 }, { x: 50, y: 0 }),
-      line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#4fe3ff' }),
+      line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { colorId: 'c-cyan' }),
     ]);
     const request = createBuildRequest(project);
     // Channel follows the runs only; the drawn paths are gone from the payload.
@@ -288,7 +301,7 @@ describe('outline tape runs', () => {
       ...base,
       subpaths: [
         ring('loop', 40, { routeMode: 'outline' }),
-        line('tape', { x: -80, y: 0 }, { x: 80, y: 0 }, { routeMode: 'center', color: '#4fe3ff' }),
+        line('tape', { x: -80, y: 0 }, { x: 80, y: 0 }, { routeMode: 'center', colorId: 'c-cyan' }),
       ],
       tape: { ...base.tape, routeMode: 'outline', outlineSize: 8 },
     };
@@ -330,7 +343,7 @@ describe('outline tape runs', () => {
       ...base,
       subpaths: [
         line('a', { x: -60, y: 0 }, { x: 60, y: 0 }),
-        line('b', { x: 0, y: -60 }, { x: 0, y: 60 }, { color: '#4fe3ff' }),
+        line('b', { x: 0, y: -60 }, { x: 0, y: 60 }, { colorId: 'c-cyan' }),
       ],
       tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
     };
@@ -358,7 +371,7 @@ describe('outline tape runs', () => {
       subpaths: [
         line('a', { x: -80, y: -30 }, { x: 80, y: 30 }),
         // Crosses the first tape at a shallow angle, so the plain inset is not enough.
-        line('b', { x: -80, y: -10 }, { x: 80, y: 10 }, { color: '#4fe3ff' }),
+        line('b', { x: -80, y: -10 }, { x: 80, y: 10 }, { colorId: 'c-cyan' }),
       ],
       tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
     };
@@ -381,7 +394,7 @@ describe('outline tape runs', () => {
       subpaths: [
         line('a', { x: -60, y: 0 }, { x: 60, y: 0 }),
         // A short tape whose free end sits right under the first tape.
-        line('b', { x: 1.5, y: -40 }, { x: 1.5, y: -2 }, { color: '#4fe3ff' }),
+        line('b', { x: 1.5, y: -40 }, { x: 1.5, y: -2 }, { colorId: 'c-cyan' }),
       ],
       tape: { ...base.tape, routeMode: 'center', width: 4, holeDiameter: 4 },
     };
@@ -406,7 +419,7 @@ describe('outline tape runs', () => {
       ...base,
       subpaths: [
         line('a', { x: -120, y: -40 }, { x: 120, y: 40 }),
-        line('b', { x: -120, y: -12 }, { x: 120, y: 12 }, { color: '#4fe3ff' }),
+        line('b', { x: -120, y: -12 }, { x: 120, y: 12 }, { colorId: 'c-cyan' }),
       ],
       tape: { ...base.tape, routeMode: 'center', width, holeDiameter: 4 },
     };

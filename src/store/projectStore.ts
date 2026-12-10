@@ -44,7 +44,13 @@ import {
 } from '../path/arc';
 import { joinSubpaths } from '../path/join';
 import { cascadingCloneIds, makeClone, rootSourceId, syncClones } from '../path/clones';
-import { normalizePalette } from '../path/colors';
+import {
+  MAX_PALETTE_SIZE,
+  activeColorId,
+  isHexColor,
+  paletteEntry,
+  paletteOf,
+} from '../path/colors';
 import { makeId } from '../lib/id';
 import { fittedImageSize } from '../lib/image';
 
@@ -119,7 +125,7 @@ interface ProjectStore {
   setLayer: (key: keyof ViewLayers, value: boolean) => void;
   toggleLayer: (key: keyof ViewLayers) => void;
   setReferenceOpacity: (value: number, history?: boolean) => void;
-  setPathColor: (id: string, color: string | null) => void;
+  setPathColor: (id: string, colorId: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   renameGroup: (id: string, name: string) => void;
@@ -134,9 +140,14 @@ interface ProjectStore {
     source: { kind: 'path' | 'group'; id: string },
     drop: TreeNodeDrop,
   ) => void;
-  setPalette: (colors: string[]) => void;
-  /** Set the current colour and paint the selection with it. */
-  setActiveColor: (color: string) => void;
+  /** Recolour one palette entry; every path that references it follows. */
+  setPaletteColor: (colorId: string, value: string) => void;
+  /** Append an entry and return its id; null when the palette is full. */
+  addPaletteColor: (value: string) => string | null;
+  /** Drop an entry, moving its paths to another one; the last entry stays. */
+  removePaletteColor: (colorId: string, replacementId: string) => boolean;
+  /** Set the current palette entry and paint the selection with it. */
+  setActiveColor: (colorId: string) => void;
   addArc: (
     center: Vec2,
     start: Vec2,
@@ -373,14 +384,14 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       draft.reference.opacity = Math.min(1, Math.max(0.05, value));
     }, history);
   },
-  setPathColor: (id, color) => {
+  setPathColor: (id, colorId) => {
     const subpath = get().doc.subpaths.find((item) => item.id === id);
     if (!subpath || subpath.kind === 'construction') return;
     get().commit((draft) => {
       const target = draft.subpaths.find((item) => item.id === id);
       if (!target) return;
-      if (color) target.color = color;
-      else delete target.color;
+      if (colorId) target.colorId = colorId;
+      else delete target.colorId;
     });
   },
   renamePath: (id, name) => {
@@ -527,26 +538,58 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const target = draft.subpaths.find((item) => item.id === id);
       if (target) {
         target.kind = kind;
-        if (kind === 'construction') delete target.color;
+        if (kind === 'construction') delete target.colorId;
       }
     });
   },
-  setActiveColor: (color) => {
+  setActiveColor: (colorId) => {
     get().mutate((draft) => {
-      draft.tape.activeColor = color;
+      draft.tape.activeColorId = colorId;
       const ids = new Set(
         effectivePathIds(draft.groups, draft.subpaths, get().selectedGroupIds, get().selectedPathIds),
       );
       for (const subpath of draft.subpaths) {
         if (!ids.has(subpath.id) || subpath.kind === 'construction') continue;
-        subpath.color = color;
+        subpath.colorId = colorId;
       }
     });
   },
-  setPalette: (colors) => {
+  setPaletteColor: (colorId, value) => {
+    if (!isHexColor(value)) return;
     get().commit((draft) => {
-      draft.tape.palette = normalizePalette(colors);
+      draft.tape.palette = paletteOf(draft).map((entry) =>
+        entry.id === colorId ? { ...entry, value: value.toLowerCase() } : entry,
+      );
     });
+  },
+  addPaletteColor: (value) => {
+    const palette = paletteOf(get().doc);
+    if (!isHexColor(value)) return null;
+    // An equal colour already in the palette is reused instead of duplicated.
+    const known = palette.find((item) => item.value === value.toLowerCase());
+    if (known) return known.id;
+    if (palette.length >= MAX_PALETTE_SIZE) return null;
+    const entry = paletteEntry(value);
+    get().commit((draft) => {
+      draft.tape.palette = [...paletteOf(draft), entry];
+    });
+    return entry.id;
+  },
+  removePaletteColor: (colorId, replacementId) => {
+    const palette = paletteOf(get().doc);
+    if (palette.length <= 1) return false;
+    if (!palette.some((entry) => entry.id === colorId)) return false;
+    if (colorId === replacementId || !palette.some((entry) => entry.id === replacementId)) {
+      return false;
+    }
+    get().commit((draft) => {
+      draft.tape.palette = paletteOf(draft).filter((entry) => entry.id !== colorId);
+      if (draft.tape.activeColorId === colorId) draft.tape.activeColorId = replacementId;
+      for (const subpath of draft.subpaths) {
+        if (subpath.colorId === colorId) subpath.colorId = replacementId;
+      }
+    });
+    return true;
   },
   setCutEnabled: (value) => {
     get().commit((draft) => {
@@ -964,7 +1007,7 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         closed: false,
         seamOffset: 0,
         groupId,
-        color: draft.tape.activeColor,
+        colorId: activeColorId(draft),
         arcs: [arc],
       });
     });

@@ -131,6 +131,7 @@ export const en = {
     hint: 'Cut pitch is the distance between marked cut points on the LED strip.',
     palette: 'Palette',
     paletteAdd: 'Add colour',
+    paletteReplaceWith: 'Remove and replace with',
     paletteRemove: 'Remove',
     voltage: 'Voltage',
     powerPerMeter: 'Power',

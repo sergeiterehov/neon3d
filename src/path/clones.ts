@@ -112,7 +112,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       kind: source.kind,
       routeMode: source.kind === 'construction' ? undefined : source.routeMode,
       outlineSize: source.kind === 'construction' ? undefined : source.outlineSize,
-      color: source.kind === 'construction' ? undefined : clone.color,
+      colorId: source.kind === 'construction' ? undefined : clone.colorId,
       arcs: undefined,
     };
     // Keep the clone's identity when nothing moved: the worker and the renderer
@@ -125,7 +125,7 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       next.kind === clone.kind &&
       next.routeMode === clone.routeMode &&
       next.outlineSize === clone.outlineSize &&
-      next.color === clone.color
+      next.colorId === clone.colorId
     ) {
       return clone;
     }

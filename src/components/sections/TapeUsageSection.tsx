@@ -18,9 +18,9 @@ export function TapeUsageSection({ variant }: { variant?: SectionVariant } = {})
 
   const usage = useMemo(() => {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
-    doc.subpaths.forEach((subpath, index) => {
+    doc.subpaths.forEach((subpath) => {
       if (subpath.kind === 'construction') return;
-      const color = effectivePathColor(doc, subpath, index);
+      const color = effectivePathColor(doc, subpath);
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
       // Tape length and the number of pieces come from the resolved runs: the
       // tape is cut wherever a higher one crosses it.

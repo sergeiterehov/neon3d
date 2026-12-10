@@ -134,6 +134,7 @@ export const ru: Translation = {
     hint: 'Шаг разреза — расстояние между метками разреза на ленте.',
     palette: 'Палитра',
     paletteAdd: 'Добавить цвет',
+    paletteReplaceWith: 'Удалить, заменив на',
     paletteRemove: 'Удалить',
     voltage: 'Напряжение',
     powerPerMeter: 'Мощность',

@@ -3,7 +3,7 @@ import { useProjectStore } from '../store/projectStore';
 import { pathLabel } from '../path/clones';
 import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import type { ProjectDoc, Subpath } from '../types/project';
-import { effectivePathColor, inheritedPathColor } from '../path/colors';
+import { effectivePathColor, inheritedPathColor, paletteOf } from '../path/colors';
 import { usePlanStore } from '../store/planStore';
 import { docRevision, seedRevision } from '../geometry/plan';
 
@@ -327,70 +327,88 @@ describe('selection and grouping', () => {
     expect(useProjectStore.getState().selectedPathIds).toEqual(['p1']);
   });
 
-  it('stores per-path display colour; construction paths lose their colour', () => {
+  it('stores a palette reference per path; construction paths lose theirs', () => {
     const store = useProjectStore.getState();
-    store.setPathColor('p1', '#ff3366');
-    expect(useProjectStore.getState().doc.subpaths[0].color).toBe('#ff3366');
+    const entry = paletteOf(useProjectStore.getState().doc)[1].id;
+    store.setPathColor('p1', entry);
+    expect(useProjectStore.getState().doc.subpaths[0].colorId).toBe(entry);
     store.setPathColor('p1', null);
-    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
-    store.setPathColor('p1', '#ff3366');
+    expect(useProjectStore.getState().doc.subpaths[0].colorId).toBeUndefined();
+    store.setPathColor('p1', entry);
     store.setPathKind('p1', 'construction');
     expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('construction');
-    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
-    store.setPathColor('p1', '#00ff00');
-    expect(useProjectStore.getState().doc.subpaths[0].color).toBeUndefined();
+    expect(useProjectStore.getState().doc.subpaths[0].colorId).toBeUndefined();
+    store.setPathColor('p1', entry);
+    expect(useProjectStore.getState().doc.subpaths[0].colorId).toBeUndefined();
     store.setPathKind('p1', 'strip');
     expect(useProjectStore.getState().doc.subpaths[0].kind).toBe('strip');
   });
 
-  it('stores a normalized strip palette', () => {
+  it('keeps paths on a palette entry when the entry is recoloured', () => {
     const store = useProjectStore.getState();
-    store.setPalette(['#123456', 'bad', '#ABCDEF']);
-    expect(useProjectStore.getState().doc.tape.palette).toEqual(['#123456', '#ABCDEF']);
-    store.setPalette(['bad']);
-    expect(useProjectStore.getState().doc.tape.palette).toEqual([
-      '#ff4fd8',
-      '#4fe3ff',
-      '#ffe14f',
-      '#8cff4f',
-      '#ff8a4f',
-      '#b18cff',
-    ]);
+    const entry = paletteOf(useProjectStore.getState().doc)[0].id;
+    store.setPathColor('p1', entry);
+    store.setPaletteColor(entry, '#123456');
+    const doc = useProjectStore.getState().doc;
+    expect(paletteOf(doc)[0].value).toBe('#123456');
+    expect(effectivePathColor(doc, doc.subpaths[0])).toBe('#123456');
+  });
+
+  it('appends palette entries and refuses to drop the last one', () => {
+    const store = useProjectStore.getState();
+    const added = store.addPaletteColor('#abcdef');
+    expect(added).toBeTruthy();
+    expect(paletteOf(useProjectStore.getState().doc)).toHaveLength(7);
+
+    // Removing an entry moves its paths to the replacement.
+    store.setPathColor('p1', added as string);
+    const fallback = paletteOf(useProjectStore.getState().doc)[0].id;
+    expect(store.removePaletteColor(added as string, fallback)).toBe(true);
+    const after = useProjectStore.getState().doc;
+    expect(paletteOf(after)).toHaveLength(6);
+    expect(after.subpaths[0].colorId).toBe(fallback);
+
+    for (const entry of paletteOf(after).slice(1)) {
+      useProjectStore.getState().removePaletteColor(entry.id, fallback);
+    }
+    const last = paletteOf(useProjectStore.getState().doc);
+    expect(last).toHaveLength(1);
+    expect(useProjectStore.getState().removePaletteColor(last[0].id, fallback)).toBe(false);
+    expect(paletteOf(useProjectStore.getState().doc)).toHaveLength(1);
   });
 
   it('inherits a clone colour from its source and allows an override', () => {
     const store = useProjectStore.getState();
-    store.setPathColor('p1', '#ff3366');
+    const [first, second] = paletteOf(useProjectStore.getState().doc);
+    store.setPathColor('p1', first.id);
     store.selectPath('p1');
     store.cloneSelection();
     const state = useProjectStore.getState();
     const clone = state.doc.subpaths.find((subpath) => subpath.cloneOf === 'p1');
     expect(clone).toBeDefined();
-    const cloneIndex = state.doc.subpaths.findIndex((subpath) => subpath.id === clone?.id);
     if (!clone) return;
-    expect(inheritedPathColor(state.doc, clone)).toBe('#ff3366');
-    expect(effectivePathColor(state.doc, clone, cloneIndex)).toBe('#ff3366');
-    store.setPathColor(clone.id, '#00ff00');
+    expect(inheritedPathColor(state.doc, clone)).toBe(first.value);
+    expect(effectivePathColor(state.doc, clone)).toBe(first.value);
+    store.setPathColor(clone.id, second.id);
     const overridden = useProjectStore
       .getState()
       .doc.subpaths.find((subpath) => subpath.id === clone.id);
-    expect(overridden?.color).toBe('#00ff00');
-    expect(
-      effectivePathColor(useProjectStore.getState().doc, overridden ?? clone, cloneIndex),
-    ).toBe('#00ff00');
+    expect(overridden?.colorId).toBe(second.id);
+    expect(effectivePathColor(useProjectStore.getState().doc, overridden ?? clone)).toBe(
+      second.value,
+    );
     store.setPathColor(clone.id, null);
     const reset = useProjectStore
       .getState()
       .doc.subpaths.find((subpath) => subpath.id === clone.id);
-    expect(reset?.color).toBeUndefined();
-    expect(effectivePathColor(useProjectStore.getState().doc, reset ?? clone, cloneIndex)).toBe(
-      '#ff3366',
-    );
+    expect(reset?.colorId).toBeUndefined();
+    expect(effectivePathColor(useProjectStore.getState().doc, reset ?? clone)).toBe(first.value);
   });
 
   it('clears clone colours when the source becomes construction', () => {
     const store = useProjectStore.getState();
-    store.setPathColor('p1', '#ff3366');
+    const [first, second] = paletteOf(useProjectStore.getState().doc);
+    store.setPathColor('p1', first.id);
     store.selectPath('p1');
     store.cloneSelection();
     const clone = useProjectStore
@@ -398,15 +416,15 @@ describe('selection and grouping', () => {
       .doc.subpaths.find((subpath) => subpath.cloneOf === 'p1');
     expect(clone).toBeDefined();
     if (!clone) return;
-    store.setPathColor(clone.id, '#00ff00');
+    store.setPathColor(clone.id, second.id);
     store.setPathKind('p1', 'construction');
     const state = useProjectStore.getState();
     const source = state.doc.subpaths.find((subpath) => subpath.id === 'p1');
     const updated = state.doc.subpaths.find((subpath) => subpath.id === clone.id);
     expect(source?.kind).toBe('construction');
-    expect(source?.color).toBeUndefined();
+    expect(source?.colorId).toBeUndefined();
     expect(updated?.kind).toBe('construction');
-    expect(updated?.color).toBeUndefined();
+    expect(updated?.colorId).toBeUndefined();
   });
 
   it('keeps per-cut joints while defaulting new cuts to the frame bridge', () => {

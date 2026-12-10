@@ -16,7 +16,7 @@ import { StripSection } from '../inspector/StripSection';
 import { NodeSection } from '../inspector/NodeSection';
 import { useProjectStore } from '../../store/projectStore';
 import { usePlanStore } from '../../store/planStore';
-import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
+import { effectivePathColor, paletteOf } from '../../path/colors';
 import { flattenSubpath } from '../../path/segments';
 import { descendantPathIds, effectivePathIds } from '../../path/groups';
 import { pathLabel } from '../../path/clones';
@@ -38,8 +38,6 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const active =
     doc.subpaths.find((subpath) => subpath.id === activeSubpathId) ??
     doc.subpaths.find((subpath) => selectedPathIds.includes(subpath.id));
-  const index = active ? doc.subpaths.findIndex((subpath) => subpath.id === active.id) : -1;
-
   const palette = useMemo(() => paletteOf(doc), [doc]);
 
   const selectedIds = useMemo(
@@ -75,8 +73,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
     );
     const colors = new Map<string, number>();
     for (const subpath of strips) {
-      const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
-      const color = effectivePathColor(doc, subpath, index);
+      const color = effectivePathColor(doc, subpath);
       colors.set(color, (colors.get(color) ?? 0) + 1);
     }
     const power = (total.length / 1000) * doc.tape.powerPerMeter;
@@ -275,12 +272,11 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
           </Group>
           {active.kind === 'construction' ? null : (
             <PaletteColorControl
-              color={active.color}
-              inherited={inheritedPathColor(doc, active)}
-              effective={effectivePathColor(doc, active, index)}
+              colorId={active.colorId}
+              effective={effectivePathColor(doc, active)}
               palette={palette}
               clone={!!active.cloneOf}
-              onChange={(color) => setPathColor(active.id, color)}
+              onChange={(colorId) => setPathColor(active.id, colorId)}
             />
           )}
         </Group>

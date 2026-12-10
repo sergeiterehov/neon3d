@@ -18,7 +18,7 @@ import {
 } from '../path/arc';
 import { descendantGroupIds, effectivePathIds } from '../path/groups';
 import { rootSourceId } from '../path/clones';
-import { effectivePathColor } from '../path/colors';
+import { activeColorId, effectivePathColor } from '../path/colors';
 import { isOutlinePath } from '../path/route';
 import { trimCutToNetwork, workAreaRing } from '../geometry/cuts';
 import { makeId } from '../lib/id';
@@ -200,7 +200,7 @@ export function PathEditor() {
 
   const paths = useMemo(
     () =>
-      doc.subpaths.map((subpath, index) => {
+      doc.subpaths.map((subpath) => {
         const flat = flattenSubpath(subpath, 0.04);
         const construction = subpath.kind === 'construction';
         // In outline routing the path is only a shape guide, so its own pitch tail
@@ -222,7 +222,7 @@ export function PathEditor() {
           line.map((point) => [point.x, point.y, zLine]);
         return {
           id: subpath.id,
-          color: effectivePathColor(doc, subpath, index),
+          color: effectivePathColor(doc, subpath),
           construction,
           solid: split.solid.map(toLine),
           dashed: split.dashed.map(toLine),
@@ -1061,7 +1061,7 @@ export function PathEditor() {
           closed: false,
           seamOffset: 0,
           groupId,
-          color: draft.tape.activeColor,
+          colorId: activeColorId(draft),
         });
       });
       project.setActiveSubpath(id);

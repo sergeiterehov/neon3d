@@ -68,8 +68,8 @@ export interface Subpath {
   /** Optional group membership; groups can be nested. */
   groupId?: string | null;
   arcs?: PathArc[];
-  /** Optional display colour (#rrggbb); shown while the path is not selected. */
-  color?: string;
+  /** Palette entry that colours the path; absent means the active entry. */
+  colorId?: string;
   kind?: SubpathKind;
   /** Per-path ribbon mode; inherits `tape.routeMode` when absent. */
   routeMode?: TapeRouteMode | null;
@@ -151,6 +151,12 @@ export interface ReferenceSettings {
   scale: number;
 }
 
+/** One palette entry: a stable id that paths reference, plus its colour. */
+export interface PaletteColor {
+  id: string;
+  value: string;
+}
+
 export interface TapeSettings {
   width: number;
   height: number;
@@ -161,9 +167,9 @@ export interface TapeSettings {
   defaultHoleMode: HoleMode;
   snapTolerance: number;
   /** Colours offered when assigning a display colour to a strip path. */
-  palette?: string[];
-  /** Colour applied to new paths and to the current selection. */
-  activeColor?: string;
+  palette?: PaletteColor[];
+  /** Palette entry applied to new paths and to the current selection. */
+  activeColorId?: string;
   /** Supply voltage of the tape, V. */
   voltage: number;
   /** Rated power of the tape per metre of length, W/m. */

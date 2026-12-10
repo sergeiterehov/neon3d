@@ -232,7 +232,7 @@ export function splitSubpathAtNode(subpath: Subpath, index: number): Subpath[] {
         seamOffset: 0,
         cloneOf: undefined,
         cloneOffset: undefined,
-        color: subpath.color,
+        colorId: subpath.colorId,
         arcs: arcsWithin(subpath.arcs, tail),
       },
     ];

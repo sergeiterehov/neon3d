@@ -7,7 +7,6 @@ const source: Subpath = {
   id: 'source',
   closed: false,
   seamOffset: 0,
-  color: '#ff7a1a',
   nodes: [
     { x: 0, y: 0 },
     { x: 40, y: 0 },

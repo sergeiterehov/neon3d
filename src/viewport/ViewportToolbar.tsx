@@ -30,7 +30,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
-import { normalizePalette } from '../path/colors';
+import { activeColorId, paletteOf, paletteValue } from '../path/colors';
 import { ModelSection } from '../components/inspector/ModelSection';
 
 export function ViewportToolbar() {
@@ -52,9 +52,10 @@ export function ViewportToolbar() {
   const referenceOpacity = useProjectStore((state) => state.doc.reference.opacity);
   const hasReference = useProjectStore((state) => !!state.doc.reference.dataUrl);
   const setReferenceOpacity = useProjectStore((state) => state.setReferenceOpacity);
-  const storedPalette = useProjectStore((state) => state.doc.tape.palette);
-  const palette = useMemo(() => normalizePalette(storedPalette), [storedPalette]);
-  const activeColor = useProjectStore((state) => state.doc.tape.activeColor);
+  const doc = useProjectStore((state) => state.doc);
+  const palette = useMemo(() => paletteOf(doc), [doc]);
+  const currentColorId = activeColorId(doc);
+  const activeColor = paletteValue(doc, currentColorId) ?? '#ffffff';
   const setActiveColor = useProjectStore((state) => state.setActiveColor);
 
   const toolButton = (
@@ -134,19 +135,19 @@ export function ViewportToolbar() {
             </Popover.Target>
             <Popover.Dropdown>
               <Group gap={6}>
-                {palette.map((color) => (
+                {palette.map((entry) => (
                   <button
-                    key={color}
+                    key={entry.id}
                     type="button"
-                    aria-label={color}
-                    onClick={() => setActiveColor(color)}
+                    aria-label={entry.value}
+                    onClick={() => setActiveColor(entry.id)}
                     style={{
                       width: 22,
                       height: 22,
                       borderRadius: 999,
                       cursor: 'pointer',
-                      background: color,
-                      border: color === activeColor ? '2px solid white' : 'none',
+                      background: entry.value,
+                      border: entry.id === currentColorId ? '2px solid white' : 'none',
                     }}
                   />
                 ))}

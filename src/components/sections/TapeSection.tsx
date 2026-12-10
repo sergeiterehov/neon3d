@@ -5,7 +5,6 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
-import { paletteOf } from '../../path/colors';
 import { PaletteEditor } from '../PaletteEditor';
 
 /** Tape itself: palette, size, cut grid and the electrical numbers. */
@@ -13,12 +12,11 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const commit = useProjectStore((state) => state.commit);
-  const setPalette = useProjectStore((state) => state.setPalette);
   const tape = doc.tape;
 
   return (
     <SectionCard variant={variant} title={t('sections.tape')} icon={<IconBulb size={13} />}>
-      <PaletteEditor palette={paletteOf(doc)} onChange={setPalette} />
+      <PaletteEditor />
       <Group grow gap="xs">
         <NumberField
           label={t('tape.width')}

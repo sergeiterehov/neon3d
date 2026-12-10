@@ -465,7 +465,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   const outlinePathIds: string[] = [];
   const bandFaces: FacePoly[] = [];
   for (const { subpath, index } of entries) {
-    const color = effectivePathColor(doc, subpath, index);
+    const color = effectivePathColor(doc, subpath);
     const holeMode = defaultHoleMode(doc, subpath);
     if (isOutlinePath(doc, subpath)) {
       outlinePathIds.push(subpath.id);

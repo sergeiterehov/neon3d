@@ -338,13 +338,10 @@ export function LeftPanel() {
               : undefined;
             const fit = piece ? pieceBedFit(piece, doc.cut.printer) : null;
             const oversized = !!fit && !fit.fits;
-            const index = subpath
-              ? doc.subpaths.findIndex((item) => item.id === subpath.id)
-              : -1;
             const tint = value.startsWith('piece:') && oversized
               ? '#ff4d4d'
               : subpath
-                ? effectivePathColor(doc, subpath, index)
+                ? effectivePathColor(doc, subpath)
                 : value.startsWith('hole:')
                   ? HOLE_COLOR
                   : value.startsWith('cut:')

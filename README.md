@@ -77,8 +77,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   descendants, and the other tree sections (holes, cuts, rulers, parts) are not drop targets. Selection is shared by the tree, the viewport and the inspector; strip
   parameters are shown only for selected paths.
 - **Palette and path colour:** path colours come from a palette configured in the “Strip” tab;
-  the colour is visible while the path is not selected and drives the 3D glow. Construction
-  paths have no colour.
+  paths store a reference to a palette entry rather than a colour value, so editing an entry
+  recolours every path that uses it. Deleting an entry asks which remaining entry replaces it
+  (all users of the deleted colour are repainted), and the last entry cannot be deleted; palette
+  edits are saved with the project. The colour is visible while the path is not selected and
+  drives the 3D glow. Construction paths have no colour.
 - **Clones:** “Clone” creates a linked copy of a path. The clone follows the source geometry and
   colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
   and holes are not editable; the colour is inherited from the source but can be overridden.

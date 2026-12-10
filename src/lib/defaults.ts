@@ -10,11 +10,12 @@ import type {
   PathArc,
   ProjectDoc,
   ReferenceSettings,
+  Subpath,
   ViewLayers,
   ViewSettings,
 } from '../types/project';
 import { syncClones } from '../path/clones';
-import { DEFAULT_PALETTE, isHexColor, normalizePalette } from '../path/colors';
+import { defaultPalette, isHexColor, normalizePaletteColors, paletteEntry } from '../path/colors';
 import { createSampleSubpath } from '../path/shapes';
 
 export const STORAGE_KEY = 'neon3d.project.v1';
@@ -77,8 +78,8 @@ export function createDefaultProject(): ProjectDoc {
       channelClearance: 0.2,
       defaultHoleMode: 'both',
       snapTolerance: 2,
-      palette: [DEFAULT_PALETTE[0]],
-      activeColor: DEFAULT_PALETTE[0],
+      palette: defaultPalette(),
+      activeColorId: 'color-1',
       voltage: 12,
       powerPerMeter: 6,
       cutTolerance: 0.5,
@@ -147,11 +148,6 @@ export function createDefaultProject(): ProjectDoc {
   };
 }
 
-function normalizeActiveColor(value: unknown, palette: unknown): string {
-  if (isHexColor(value)) return value;
-  return normalizePalette(palette)[0];
-}
-
 function positive(value: unknown, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -193,6 +189,11 @@ function normalizeRulers(input: unknown): RulerLine[] {
 }
 
 /** Keep only the fields the reference actually has; older files carried offsets. */
+/** Colour stored inline by older projects, before the palette had ids. */
+function legacyPathColor(subpath: Subpath): unknown {
+  return (subpath as unknown as { color?: unknown }).color;
+}
+
 function normalizeReference(
   input: unknown,
   fallback: ReferenceSettings,
@@ -259,6 +260,16 @@ export function normalizeProject(input: unknown): ProjectDoc {
   const base = createDefaultProject();
   if (!input || typeof input !== 'object') return base;
   const doc = input as Partial<ProjectDoc>;
+  // Palette first: paths reference its entries, and legacy files stored plain hex.
+  const palette = normalizePaletteColors(doc.tape?.palette);
+  const legacyActiveColor = (doc.tape as { activeColor?: unknown } | undefined)?.activeColor;
+  const colorIdForValue = (value: string): string => {
+    const known = palette.find((entry) => entry.value === value.toLowerCase());
+    if (known) return known.id;
+    const entry = paletteEntry(value);
+    palette.push(entry);
+    return entry.id;
+  };
   const result: ProjectDoc = {
     ...base,
     ...doc,
@@ -276,8 +287,14 @@ export function normalizeProject(input: unknown): ProjectDoc {
     tape: {
       ...base.tape,
       ...(doc.tape ?? {}),
-      palette: normalizePalette(doc.tape?.palette),
-      activeColor: normalizeActiveColor(doc.tape?.activeColor, doc.tape?.palette),
+      palette,
+      activeColorId:
+        typeof doc.tape?.activeColorId === 'string' &&
+        palette.some((entry) => entry.id === doc.tape?.activeColorId)
+          ? doc.tape.activeColorId
+          : isHexColor(legacyActiveColor)
+            ? colorIdForValue(legacyActiveColor)
+            : palette[0].id,
       voltage: positive(doc.tape?.voltage, base.tape.voltage),
       powerPerMeter: positive(doc.tape?.powerPerMeter, base.tape.powerPerMeter),
       cutTolerance: nonNegative(doc.tape?.cutTolerance, base.tape.cutTolerance),
@@ -327,12 +344,15 @@ export function normalizeProject(input: unknown): ProjectDoc {
               seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
               holeMode: s.holeMode,
               groupId: typeof s.groupId === 'string' ? s.groupId : null,
-              color:
+              colorId:
                 s.kind === 'construction'
                   ? undefined
-                  : typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)
-                    ? s.color
-                    : undefined,
+                  : typeof s.colorId === 'string' &&
+                      palette.some((entry) => entry.id === s.colorId)
+                    ? s.colorId
+                    : isHexColor(legacyPathColor(s))
+                      ? colorIdForValue(legacyPathColor(s) as string)
+                      : undefined,
               kind: s.kind === 'construction' ? 'construction' : 'strip',
               routeMode:
                 s.routeMode === 'outline' || s.routeMode === 'center' ? s.routeMode : null,
