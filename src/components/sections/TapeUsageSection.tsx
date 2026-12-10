@@ -58,12 +58,7 @@ export function TapeUsageSection({ variant }: { variant?: SectionVariant } = {})
   }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, pathStats]);
 
   return (
-    <SectionCard
-      variant={variant}
-      title={t('tape.usage')}
-      icon={<IconRulerMeasure size={13} />}
-      description={t('tape.usageHint')}
-    >
+    <SectionCard variant={variant} title={t('tape.usage')} icon={<IconRulerMeasure size={13} />}>
       {usage.rows.length === 0 ? (
         <Text size="xs" c="dimmed">
           {t('tape.usageEmpty')}
