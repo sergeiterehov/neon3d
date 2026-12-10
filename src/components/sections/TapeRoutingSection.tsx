@@ -6,7 +6,7 @@ import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import { isOutlinePath } from '../../path/route';
-import type { TapeRouteMode } from '../../types/project';
+import type { HoleMode, TapeRouteMode } from '../../types/project';
 
 /** How the tape reaches the plate: routing, channel fit, wire holes. */
 export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {}) {
@@ -16,19 +16,10 @@ export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {
   const setTapeRouteMode = useProjectStore((state) => state.setTapeRouteMode);
   const setTapeOutlineSize = useProjectStore((state) => state.setTapeOutlineSize);
   const tape = doc.tape;
-  const channelWidth =
-    doc.base.channelWidthMode === 'auto'
-      ? tape.width + tape.channelClearance * 2
-      : doc.base.channelWidth;
   const outlineCount = doc.subpaths.filter((subpath) => isOutlinePath(doc, subpath)).length;
 
   return (
-    <SectionCard
-      variant={variant}
-      title={t('tape.route')}
-      icon={<IconRoute size={13} />}
-      description={t('tape.routeHint')}
-    >
+    <SectionCard variant={variant} title={t('tape.route')} icon={<IconRoute size={13} />}>
       <SegmentedControl
         size="xs"
         fullWidth
@@ -58,16 +49,16 @@ export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {
       ) : null}
       <Group grow gap="xs">
         <NumberField
-          label={t('tape.holeDiameter')}
-          value={tape.holeDiameter}
-          min={0}
-          max={30}
-          step={0.5}
+          label={t('base.channelDepth')}
+          value={doc.base.channelDepth}
+          min={0.2}
+          max={40}
+          step={0.1}
           precision={2}
           suffix=" mm"
           onChange={(value) =>
             commit((draft) => {
-              draft.tape.holeDiameter = value;
+              draft.base.channelDepth = value;
             })
           }
         />
@@ -86,9 +77,6 @@ export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {
           }
         />
       </Group>
-      <Text size="xs" c="dimmed" className="mono">
-        {t('base.channelWidth')}: {channelWidth.toFixed(2)} mm
-      </Text>
       <div>
         <Text size="xs" mb={4}>
           {t('tape.defaultHoleMode')}
@@ -99,15 +87,30 @@ export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {
           value={tape.defaultHoleMode}
           onChange={(value) =>
             commit((draft) => {
-              draft.tape.defaultHoleMode = value as 'both' | 'start';
+              draft.tape.defaultHoleMode = value as HoleMode;
             })
           }
           data={[
-            { value: 'both', label: t('tape.holeBoth') },
+            { value: 'none', label: t('tape.holeNone') },
             { value: 'start', label: t('tape.holeStart') },
+            { value: 'both', label: t('tape.holeBoth') },
           ]}
         />
       </div>
+      <NumberField
+        label={t('tape.holeDiameter')}
+        value={tape.holeDiameter}
+        min={0}
+        max={30}
+        step={0.5}
+        precision={2}
+        suffix=" mm"
+        onChange={(value) =>
+          commit((draft) => {
+            draft.tape.holeDiameter = value;
+          })
+        }
+      />
     </SectionCard>
   );
 }

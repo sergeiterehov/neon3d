@@ -3,6 +3,7 @@ import { isOutlinePath, pathOutlineSize } from '../path/route';
 import { boundsOfSubpaths, flattenSubpath } from '../path/segments';
 import type { StripMetrics } from '../path/strip';
 import { computeTapeRuns } from './runs';
+import { channelWidthFor } from './baseArea';
 
 function pointInRing(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
   let inside = false;
@@ -71,10 +72,7 @@ export function collectChecks(
   ) => {
     warnings.push({ code, severity, message, target });
   };
-  const channelWidth =
-    doc.base.channelWidthMode === 'auto'
-      ? doc.tape.width + doc.tape.channelClearance * 2
-      : doc.base.channelWidth;
+  const channelWidth = channelWidthFor(doc.tape);
 
   if (doc.subpaths.length === 0) {
     add('noPath', 'warning', 'No path. Add an SVG path or draw one.');
@@ -141,8 +139,8 @@ export function collectChecks(
       let outside = false;
       let inGroove = false;
       if (doc.base.method === 'rect') {
-        const width = doc.base.followWorkArea ? doc.workArea.width : doc.base.rectWidth;
-        const height = doc.base.followWorkArea ? doc.workArea.height : doc.base.rectHeight;
+        const width = doc.workArea.width;
+        const height = doc.workArea.height;
         outside = Math.abs(hole.x) > width / 2 || Math.abs(hole.y) > height / 2;
         const edgeDistance = Math.min(width / 2 - Math.abs(hole.x), height / 2 - Math.abs(hole.y));
         inGroove = doc.frame.enabled && edgeDistance < doc.frame.edgeLip + doc.frame.thickness;

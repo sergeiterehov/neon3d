@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../store/projectStore';
+import { channelWidthFor } from '../../geometry/baseArea';
 
 export function ProfileDiagram() {
   const { t } = useTranslation();
   const doc = useProjectStore((state) => state.doc);
   const { base, frame, tape } = doc;
-  const channelWidth =
-    base.channelWidthMode === 'auto' ? tape.width + tape.channelClearance * 2 : base.channelWidth;
+  const channelWidth = channelWidthFor(tape);
   const width =
     base.method === 'stroke'
       ? Math.max(base.strokeWidth, 30)

@@ -1546,7 +1546,7 @@ export function createCutPlan(
       (extent, other) =>
         other !== index && extent !== null && !inactive.includes(doc.cut.cuts[other].id),
     ) as { a: Vec2; b: Vec2 }[];
-  const channelFaces = request.channelFaces ?? buildChannelFaces(request.paths, channelWidthFor(request.base, request.tape));
+  const channelFaces = request.channelFaces ?? buildChannelFaces(request.paths, channelWidthFor(request.tape));
   const joints: JointPlacement[] = [];
   const dovetails: DovetailPlacement[] = [];
   const holeRadius = request.tape.holeDiameter / 2;

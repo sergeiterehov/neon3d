@@ -32,7 +32,6 @@ import {
   differenceFaces,
   facesToRings,
   insetFaces,
-  ringPointAt,
   unionRings,
   type FacePoly,
 } from './clipper';
@@ -368,7 +367,7 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   }
   onProgress?.('frame-groove', {}, 0.25);
 
-  const channelWidth = channelWidthFor(base, tape);
+  const channelWidth = channelWidthFor(tape);
   const channelFaces = request.channelFaces ?? buildChannelFaces(paths, channelWidth);
   let channelTool: Shape3D | null = null;
   if (channelFaces.length > 0) {
@@ -416,35 +415,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
       if (frameShape) {
         frameShape = safeCut(frameShape, channelTool, warnings, 'the channel notch in the frame');
         frameShape = safeCut(frameShape, holeTool, warnings, 'the wire holes in the frame');
-        if (frame.cableHoleEnabled && frame.cableHoleDiameter > 0) {
-          const outerRings = baseFaces
-            .map((f) => f.outer)
-            .filter((ring) => ring.length > 2)
-            .sort((a, b) => Math.abs(areaOfFaces([{ outer: a, holes: [] }])) - Math.abs(areaOfFaces([{ outer: b, holes: [] }])));
-          const largest = outerRings[outerRings.length - 1];
-          if (largest) {
-            try {
-              const at = ringPointAt(largest, frame.cableHolePosition * perimeter(largest));
-              const start = {
-                x: at.point.x + at.inward.x * (frame.edgeLip + frame.glueGap - 0.2),
-                y: at.point.y + at.inward.y * (frame.edgeLip + frame.glueGap - 0.2),
-              };
-              const cable = makeCylinder(
-                frame.cableHoleDiameter / 2,
-                frame.thickness + 0.6,
-                [start.x, start.y, -frame.depth / 2],
-                [at.inward.x, at.inward.y, 0],
-              );
-              frameShape = safeCut(frameShape, cable, warnings, 'the cable entry');
-            } catch (error) {
-              warnings.push({
-                code: 'buildFailed',
-                severity: 'warning',
-                message: `Could not add the cable entry: ${error instanceof Error ? error.message : String(error)}`,
-              });
-            }
-          }
-        }
       }
     } else {
       warnings.push({
@@ -620,16 +590,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     pieceShapes,
     plateShapes,
   };
-}
-
-function perimeter(ring: { x: number; y: number }[]): number {
-  let total = 0;
-  for (let i = 0; i < ring.length; i += 1) {
-    const a = ring[i];
-    const b = ring[(i + 1) % ring.length];
-    total += Math.hypot(b.x - a.x, b.y - a.y);
-  }
-  return total;
 }
 
 let planCache: { revision: number; request: BuildRequest; plan: PlanPayload } | null = null;

@@ -75,8 +75,7 @@ interface Chain {
 const cache = new WeakMap<ProjectDoc, TapeRuns>();
 
 function defaultHoleMode(doc: ProjectDoc, subpath: Subpath): SubpathHoleMode {
-  if (subpath.holeMode) return subpath.holeMode;
-  return doc.tape.defaultHoleMode === 'both' ? 'both' : 'start';
+  return subpath.holeMode ?? doc.tape.defaultHoleMode;
 }
 
 function tangentFrom(points: Pt[], atStart: boolean): Pt {
@@ -375,6 +374,7 @@ function holesOf(
   const add = (point: Pt, at: number) => {
     holes.push({ subpathId: run.pathId, x: point.x, y: point.y, at });
   };
+  if (run.holeMode === 'none') return holes;
   const length = polylineLength(run.points, run.closed);
   if (run.closed) {
     const seam = run.kind === 'outline' ? 0 : ((run.seamOffset % length) + length) % length;

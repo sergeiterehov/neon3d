@@ -44,8 +44,8 @@ export interface PathArc {
   radius?: number;
 }
 
-export type HoleMode = 'both' | 'start';
-export type SubpathHoleMode = 'start' | 'end' | 'both';
+export type HoleMode = 'none' | 'both' | 'start';
+export type SubpathHoleMode = 'none' | 'start' | 'end' | 'both';
 /** Strip paths get a channel and holes; construction paths only shape the base. */
 export type SubpathKind = 'strip' | 'construction';
 
@@ -185,9 +185,6 @@ export interface TapeSettings {
 export interface BaseSettings {
   method: BaseMethod;
   thickness: number;
-  followWorkArea: boolean;
-  rectWidth: number;
-  rectHeight: number;
   rectRadius: number;
   strokeWidth: number;
   /** Fill closed paths with the base material (open ones stay bands). */
@@ -196,8 +193,6 @@ export interface BaseSettings {
   fillTapeContour: boolean;
   /** @deprecated legacy contour offset, ignored. */
   contourOffset?: number;
-  channelWidthMode: 'auto' | 'manual';
-  channelWidth: number;
   channelDepth: number;
   /** 3D colour of the base; the built-in shade is used when absent. */
   color?: string;
@@ -213,10 +208,6 @@ export interface FrameSettings {
   /** Depth of the glue groove / frame tongue, mm. */
   lapDepth: number;
   glueGap: number;
-  cableHoleEnabled: boolean;
-  cableHoleDiameter: number;
-  /** Position along the outer boundary, 0..1. */
-  cableHolePosition: number;
   /** 3D colour of the frame; follows the base colour when absent. */
   color?: string;
 }

@@ -120,25 +120,25 @@ export function RightPanel() {
         <Tabs.Panel value="workArea" p="sm">
           <WorkAreaSection variant="panel" />
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
-            <ReferenceSection variant="panel" />
+            <ReferenceSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="tape" p="sm">
           <TapeSection variant="panel" />
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
-            <TapeUsageSection variant="panel" />
+            <TapeUsageSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="model" p="sm">
           <BaseSection variant="panel" />
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <TapeRoutingSection variant="sub" />
+          </div>
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
             <FrameSection variant="sub" />
           </div>
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
             <ProfileSection variant="sub" />
-          </div>
-          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
-            <TapeRoutingSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="cut" p="sm">

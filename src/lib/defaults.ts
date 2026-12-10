@@ -7,6 +7,7 @@ import type {
   CutSeamSettings,
   CutSettings,
   DisplayMode,
+  FrameSettings,
   PathArc,
   ProjectDoc,
   ReferenceSettings,
@@ -89,15 +90,10 @@ export function createDefaultProject(): ProjectDoc {
     base: {
       method: 'stroke',
       thickness: 6,
-      followWorkArea: true,
-      rectWidth: 600,
-      rectHeight: 400,
       rectRadius: 20,
       strokeWidth: 30,
       fillClosed: false,
       fillTapeContour: true,
-      channelWidthMode: 'auto',
-      channelWidth: 12.4,
       channelDepth: 4.5,
     },
     frame: {
@@ -107,9 +103,6 @@ export function createDefaultProject(): ProjectDoc {
       edgeLip: 2,
       lapDepth: 1.5,
       glueGap: 0.15,
-      cableHoleEnabled: false,
-      cableHoleDiameter: 8,
-      cableHolePosition: 0.25,
     },
     subpaths: [createSampleSubpath()],
     groups: [],
@@ -238,8 +231,23 @@ function normalizeView(input: unknown, fallback: ViewSettings): ViewSettings {
   };
 }
 
+/** Drop keys a document may still carry from retired features. */
+function withoutKeys(source: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const copy = { ...source };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
 function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
-  const source = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  // The rectangle is always the work area and the channel always follows the strip.
+  const source = withoutKeys(raw, [
+    'followWorkArea',
+    'rectWidth',
+    'rectHeight',
+    'channelWidthMode',
+    'channelWidth',
+  ]);
   // Legacy "contour" base filled closed paths; it became the stroke fill flag.
   const legacyContour = source.method === 'contour';
   const method: BaseSettings['method'] =
@@ -309,7 +317,12 @@ export function normalizeProject(input: unknown): ProjectDoc {
     base: normalizeBase(doc.base, base.base),
     frame: {
       ...base.frame,
-      ...(doc.frame ?? {}),
+      ...(withoutKeys(
+        doc.frame && typeof doc.frame === 'object'
+          ? (doc.frame as unknown as Record<string, unknown>)
+          : {},
+        ['cableHoleEnabled', 'cableHoleDiameter', 'cableHolePosition'],
+      ) as Partial<FrameSettings>),
       color: isHexColor(doc.frame?.color) ? doc.frame.color : undefined,
     },
     subpaths: Array.isArray(doc.subpaths)

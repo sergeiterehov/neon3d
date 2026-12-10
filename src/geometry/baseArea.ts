@@ -1,4 +1,4 @@
-import type { BaseSettings, TapeSettings } from '../types/project';
+import type { TapeSettings } from '../types/project';
 import {
   facesToRings,
   orientRings,
@@ -11,18 +11,15 @@ import type { BuildPath, BuildRequest } from './types';
 
 export type BaseAreaInput = Pick<BuildRequest, 'base' | 'workArea' | 'paths' | 'tapeFill'>;
 
-export function channelWidthFor(base: BaseSettings, tape: TapeSettings): number {
-  return base.channelWidthMode === 'auto'
-    ? tape.width + tape.channelClearance * 2
-    : base.channelWidth;
+/** The channel always follows the strip plus its clearance on both sides. */
+export function channelWidthFor(tape: TapeSettings): number {
+  return tape.width + tape.channelClearance * 2;
 }
 
 export function buildBaseFaces(request: BaseAreaInput): FacePoly[] {
   const { base, workArea, paths, tapeFill } = request;
   if (base.method === 'rect') {
-    const width = base.followWorkArea ? workArea.width : base.rectWidth;
-    const height = base.followWorkArea ? workArea.height : base.rectHeight;
-    return unionRings([roundedRectRing(width, height, base.rectRadius)]);
+    return unionRings([roundedRectRing(workArea.width, workArea.height, base.rectRadius)]);
   }
   // stroke: a band along every path, optionally filled inside the loops
   const bands: FacePoly[] = [];

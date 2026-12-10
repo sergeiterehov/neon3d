@@ -153,6 +153,28 @@ describe('outline tape runs', () => {
     expect(runs.outlinePathIds).toEqual([]);
   });
 
+  it('drops wire holes when the hole mode is none', () => {
+    const base = doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]);
+    const none: ProjectDoc = {
+      ...base,
+      tape: { ...base.tape, routeMode: 'center', defaultHoleMode: 'none' },
+    };
+    expect(computeTapeRuns(none).holes).toHaveLength(0);
+    // A closed outline loop is the seam end of its tape: it loses its hole too.
+    const loopNone: ProjectDoc = {
+      ...base,
+      subpaths: [ring('c', 50)],
+      tape: { ...base.tape, defaultHoleMode: 'none' },
+    };
+    expect(computeTapeRuns(loopNone).holes).toHaveLength(0);
+    // A per-path override still wins over the project default.
+    const overridden: ProjectDoc = {
+      ...none,
+      subpaths: [line('a', { x: -50, y: 0 }, { x: 50, y: 0 }, { holeMode: 'both' })],
+    };
+    expect(computeTapeRuns(overridden).holes).toHaveLength(2);
+  });
+
   it('lets a single path override the project mode and its size', () => {
     const base = createDefaultProject();
     const overridden: ProjectDoc = {

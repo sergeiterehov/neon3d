@@ -129,6 +129,17 @@ describe('holes', () => {
     doc.subpaths[0].holeMode = 'end';
     expect(computeHoles(doc)).toHaveLength(1);
   });
+
+  it('skips holes when the mode is none', () => {
+    const doc = createDefaultProject();
+    doc.subpaths = parsePathData('M 0 0 L 100 0 Z').subpaths;
+    doc.tape.holeDiameter = 4;
+    doc.tape.defaultHoleMode = 'none';
+    expect(computeHoles(doc)).toHaveLength(0);
+    // A per-path override still wins over the global "no holes".
+    doc.subpaths[0].holeMode = 'start';
+    expect(computeHoles(doc)).toHaveLength(1);
+  });
 });
 
 describe('fitting and snapping', () => {

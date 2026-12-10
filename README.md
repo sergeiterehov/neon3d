@@ -27,8 +27,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Rulers:** measuring segments drawn over the 2D view with their length on the label; drag the
   ruler or either end, listed in the tree under **Rulers**. “Calibrate size” takes the real
   length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
-- **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, channel
-  clearance.
+- **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, and the width
+  tolerance of the channel; wire holes can be off, at the start or at both ends of a path.
 - **Tape routing:** two ways to lay the LED tape. *Centre* (default) runs it along the drawn path,
   so the cut pitch and its magnet apply. *Outline* first builds an outline of the set size around
   the path and runs the tape along its contour: an open path becomes one loop with round caps, a
@@ -41,10 +41,11 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   of the same colour become one continuous run; when the colours differ, the higher path keeps a
   continuous tape and the lower one is interrupted on both sides of it (with a wire hole at each
   new end), so no tube has to cross another.
-- **Base:** rounded rectangle, or a stroke band along the tape. “Fill closed paths” also fills
-  every region the bands enclose — including loops that neighbouring open paths close together.
-  Base and frame each have their own colour for the 3D view; the frame follows the base colour
-  until it is overridden. Besides “Fill closed paths” there is “Fill the tape contour”, which
+- **Base:** rounded rectangle over the work area (corner radius is the only size), or a stroke band
+  along the tape. “Fill closed paths” also fills every region the bands enclose — including loops
+  that neighbouring open paths close together. The LED channel is always the strip plus its width
+  tolerance on both sides. Base and back wall each have their own colour for the 3D view; the wall
+  follows the base colour until it is overridden. Besides “Fill closed paths” there is “Fill the tape contour”, which
   fills the band between the two sides of a double (outline) tape — a closed letter keeps its
   counter hollow instead of turning into a solid block.
 - **Path:** paste an SVG `d` or a whole `<svg>` (groups/transforms included), scale/fit, plus a
@@ -108,15 +109,16 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
 - **Build progress:** the model builds in the worker and reports its percentage by stage
-  (base outline, frame groove, channel, holes, frame) while partial meshes are shown.
+  (base outline, back-wall groove, channel, holes, back wall) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
   for a 240×240 mm bed (configurable) plus manual lines; back plates glued or screwed (M3×8),
   bed/hole/collision checks, exploded 3D view and a per-piece ZIP export. Pieces that do not fit
   the usable bed are flagged in red in 3D and in the tree, with the overshoot in millimetres.
 - **Cut pitch:** length, section count, Δ remainder, cut marks, a flattened “strip unwrap”,
   snapping while dragging and one-click fitting.
-- **Wire holes:** start/end for open strips, the seam for closed ones, per-path modes.
-- **Profile:** LED channel, through holes, a glue groove for the frame and a **separate frame
+- **Wire holes:** start/end for open strips, the seam for closed ones, per-path modes, or none at
+  all.
+- **Profile:** LED channel, through holes, a glue groove for the back wall and a **separate back wall
   part** with a tongue and a cavity for wiring/driver. Live profile diagram in the panel.
 - **Export:** STEP/STL (all cut pieces in one file, solid bodies, per-piece ZIP) and a JSON
   project.
@@ -145,11 +147,11 @@ npm run lint      # ESLint
 
 1. **Base** — a plate/band with the LED channel and wire holes. The back side carries a shallow
    **groove** along the outline (a tongue-and-groove joint for gluing).
-2. **Frame** — the side walls of the rear part, a separate part. Its front edge is a tongue that
-   fits the groove of the base. The frame forms a cavity for wiring and the power supply.
+2. **Back wall** — the side walls of the rear part, a separate part. Its front edge is a tongue that
+   fits the groove of the base. The wall forms a cavity for wiring and the power supply.
 
 This split lets the base print with a minimum of supports (channel up, flat back on the bed)
-while the frame prints as a flat ring.
+while the back wall prints as a flat ring.
 
 ### Profile
 
@@ -158,19 +160,19 @@ All profile dimensions are in millimetres:
 | Parameter | Default | Meaning |
 |---|---:|---|
 | Base thickness | 6 | Plate under the channel |
-| Channel width / depth | 12.4 / 4.5 | Auto from a 12×6 strip + 0.2 clearance |
+| Channel depth | 4.5 | Depth of the LED channel; the width is always strip + 2 × tolerance |
 | Hole diameter | 4 | Through hole for the wire |
 | Edge lip | 2 | Material from the outer edge to the groove |
 | Lap depth | 1.5 | Depth of the groove/tongue |
 | Glue gap | 0.15 | Clearance inside the groove |
-| Frame thickness / depth | 4 / 20 | Wall and cavity for the driver |
+| Back wall thickness / height | 4 / 20 | Wall and cavity for the driver |
 
 ### Geometry (short)
 
 - 2D contours are built in **Clipper** (offsets, strokes, booleans) and then extruded in
   **OCCT/Replicad**.
 - The base area depends on the method:
-  - *rectangle* — a rounded plate;
+  - *rectangle* — a rounded plate the size of the work area;
   - *stroke* — a band of the given width along every subpath; with the fill flag the holes of the
     whole band network are filled, so a loop closed by several paths becomes a solid plate; the
     tape fill adds the outline band itself (`TapeRuns.fill`).
@@ -332,8 +334,8 @@ Units are millimetres. Export runs in the worker from the last successful build.
   4 mm wide and needs no support either.
 - The frame prints as a flat ring (tongue/face on the bed); the tongue is then glued into the
   base groove (CA/epoxy). The 0.15 mm clearance can be tuned to your printer.
-- The frame cavity holds wiring and the power supply; enable the cable entry if needed and check
-  the inner volume in the “Model” panel.
+- The back wall cavity holds wiring and the power supply; check its inner volume in the “Model”
+  panel.
 - **Split bases:** pieces meet at vertical seams; the plate goes on the back side inside the frame
   cavity. For the CA variant clean/degrease the faces and the plate, insert the pins and clamp;
   for screws assemble over the plate and drive the M3×8 screws. The seam in the channel is closed
@@ -400,11 +402,12 @@ src/
   highlight. SVG import lives in the “File” menu.
 - The fastening settings in the cut inspector are a plain subsection, without a card.
 - The right panel is a set of icon tabs: **Work area** (reference as a subsection), **LED strip**
-  (palette, size, cut pitch and tolerance, voltage and power, then the **Tape usage** section),
-  **Model** (base, frame, profile and the tape routing with its wire holes and channel fit),
+  (palette, size, cut pitch and tolerance, voltage and power, then the **Tape usage** subsection),
+  **Model** (base, then the **Tape routing**, **Back wall** and **Profile** subsections),
   **Print cut**, **Checks** with a count badge (orange for warnings, red for errors) and the
   contextual **Path** tab with the “Strip and cut pitch” and “Selected node” subsections.
-  Subsections use a subtitle, without a card and without side padding.
+  Every tab uses the same subtitle style for its subsections, without a card and without side
+  padding.
 - Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
   2D geometry opacity, statistics and the “Build” button) live in the window behind the
   **Display** button in the viewport. They are stored in the project, so a reopened file keeps the

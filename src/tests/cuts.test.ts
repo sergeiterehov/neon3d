@@ -92,7 +92,7 @@ describe('cut plan', () => {
     const doc = createDefaultProject();
     return {
       ...doc,
-      base: { ...doc.base, method: 'rect', followWorkArea: true },
+      base: { ...doc.base, method: 'rect' },
       frame: { ...doc.frame, enabled: false },
       cut: {
         ...doc.cut,
@@ -459,7 +459,7 @@ describe('dovetail seam', () => {
     const doc = createDefaultProject();
     return {
       ...doc,
-      base: { ...doc.base, method: 'rect', followWorkArea: true },
+      base: { ...doc.base, method: 'rect' },
       frame: { ...doc.frame, enabled: false },
       cut: {
         ...doc.cut,
@@ -959,7 +959,7 @@ describe('frame bridge joint', () => {
     const doc = createDefaultProject();
     return {
       ...doc,
-      base: { ...doc.base, method: 'rect', followWorkArea: true },
+      base: { ...doc.base, method: 'rect' },
       frame: { ...doc.frame, enabled: true },
       cut: {
         ...doc.cut,

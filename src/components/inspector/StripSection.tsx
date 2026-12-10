@@ -23,7 +23,7 @@ import { isOutlinePath, pathOutlineSize } from '../../path/route';
 import { pathTapeStats } from '../../geometry/plan';
 import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
-import type { TapeRouteMode } from '../../types/project';
+import type { SubpathHoleMode, TapeRouteMode } from '../../types/project';
 
 function signed(value: number): string {
   if (Math.abs(value) < 0.005) return '0.00';
@@ -305,11 +305,10 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                     <SegmentedControl
                       size="xs"
                       fullWidth
-                      value={subpath.holeMode ?? (doc.tape.defaultHoleMode === 'both' ? 'both' : 'start')}
-                      onChange={(value) =>
-                        setHoleMode(subpath.id, value as 'start' | 'end' | 'both')
-                      }
+                      value={subpath.holeMode ?? doc.tape.defaultHoleMode}
+                      onChange={(value) => setHoleMode(subpath.id, value as SubpathHoleMode)}
                       data={[
+                        { value: 'none', label: t('strip.holeNone') },
                         { value: 'start', label: t('strip.holeStart') },
                         { value: 'end', label: t('strip.holeEnd') },
                         { value: 'both', label: t('strip.holeBoth') },

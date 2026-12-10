@@ -77,7 +77,7 @@ export function createPlan(
   // The request already carries resolved tape runs, so the channel is a plain
   // stroke of them: crossings are cut by object order, never overlapping.
   const strips = request.paths.filter((path) => path.kind !== 'construction');
-  const channelFaces = bandsFromPaths(strips, channelWidthFor(doc.base, doc.tape)).flatMap(
+  const channelFaces = bandsFromPaths(strips, channelWidthFor(doc.tape)).flatMap(
     (band) => band.faces,
   );
   // Pitch metrics make no sense for a path routed as an outline.
@@ -126,7 +126,7 @@ export function pathTapeStats(
 
 /** Band and dashed tail of every run, built where the planner already runs. */
 function runPreviews(runs: TapeRun[], doc: ProjectDoc): PlanRun[] {
-  const width = channelWidthFor(doc.base, doc.tape);
+  const width = channelWidthFor(doc.tape);
   return runs.map((run) => {
     const band = strokePath(run.points, width, run.closed, 'butt');
     const remainder = runRemainder(
