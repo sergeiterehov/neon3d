@@ -39,10 +39,6 @@ export function ViewportToolbar() {
   const setTool = useUIStore((state) => state.setTool);
   const mode = useUIStore((state) => state.mode);
   const setMode = useUIStore((state) => state.setMode);
-  const snapGrid = useUIStore((state) => state.snapGrid);
-  const magnet = useUIStore((state) => state.magnet);
-  const setSnapGrid = useUIStore((state) => state.setSnapGrid);
-  const setMagnet = useUIStore((state) => state.setMagnet);
   const view = useUIStore((state) => state.view);
   const setView = useUIStore((state) => state.setView);
   const openModal = useUIStore((state) => state.openModal);
@@ -53,6 +49,9 @@ export function ViewportToolbar() {
   const hasReference = useProjectStore((state) => !!state.doc.reference.dataUrl);
   const setReferenceOpacity = useProjectStore((state) => state.setReferenceOpacity);
   const doc = useProjectStore((state) => state.doc);
+  const setSnapping = useProjectStore((state) => state.setSnapping);
+  const snapGrid = doc.snapping.grid;
+  const magnet = doc.snapping.magnet;
   const palette = useMemo(() => paletteOf(doc), [doc]);
   const currentColorId = activeColorId(doc);
   const activeColor = paletteValue(doc, currentColorId) ?? '#ffffff';
@@ -156,10 +155,10 @@ export function ViewportToolbar() {
           </Popover>
           <Divider orientation="vertical" mx={2} />
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
-            setSnapGrid(!snapGrid),
+            setSnapping({ grid: !snapGrid }),
           )}
           {snapButton(magnet, t('viewport.magnet'), <IconMagnet size={17} />, () =>
-            setMagnet(!magnet),
+            setSnapping({ magnet: !magnet }),
           )}
         </Paper>
       </div>

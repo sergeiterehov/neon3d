@@ -50,6 +50,17 @@ export function snapPoint(point: Vec2, options: SnapOptions): Vec2 {
   return { x, y };
 }
 
+export function pointerMovedBeyond(start: Vec2, current: Vec2, threshold = 3): boolean {
+  return Math.hypot(current.x - start.x, current.y - start.y) >= threshold;
+}
+
+export function translateFromGrab(origin: Vec2, grab: Vec2, pointer: Vec2): Vec2 {
+  return {
+    x: origin.x + pointer.x - grab.x,
+    y: origin.y + pointer.y - grab.y,
+  };
+}
+
 export function anchorForNode(nodes: Vec2[], index: number, closed: boolean): Vec2 | undefined {
   const n = nodes.length;
   if (n < 2) return undefined;

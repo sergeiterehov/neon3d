@@ -37,7 +37,6 @@ interface UIStore {
   view: CameraView;
   viewRequest: number;
   ortho: boolean;
-  snapGrid: boolean;
   /** Lightweight marker while dragging a joint slider (no rebuild yet). */
   cutPreview: { cutId: string; position: number } | null;
   /** True while a pointer drag is moving geometry, so the model build waits. */
@@ -46,7 +45,6 @@ interface UIStore {
   selectedJoint: number;
   /** Part highlighted in the 3D view. */
   selectedPiece: string | null;
-  magnet: boolean;
   modal: 'import' | 'export' | 'help' | 'calibrate' | null;
   cursor: { x: number; y: number } | null;
   savedAt: number | null;
@@ -64,10 +62,8 @@ interface UIStore {
   resetArc: () => void;
   setView: (view: CameraView) => void;
   setOrtho: (ortho: boolean) => void;
-  setSnapGrid: (value: boolean) => void;
   setCutPreview: (preview: { cutId: string; position: number } | null) => void;
   setDragging: (dragging: boolean) => void;
-  setMagnet: (value: boolean) => void;
   openModal: (modal: 'import' | 'export' | 'help' | 'calibrate') => void;
   closeModal: () => void;
   setCursor: (cursor: { x: number; y: number } | null) => void;
@@ -94,12 +90,10 @@ export const useUIStore = create<UIStore>()((set) => ({
   view: 'iso',
   viewRequest: 0,
   ortho: true,
-  snapGrid: true,
   cutPreview: null,
   dragging: false,
   selectedJoint: 0,
   selectedPiece: null,
-  magnet: true,
   modal: null,
   cursor: null,
   penTargetId: null,
@@ -123,12 +117,10 @@ export const useUIStore = create<UIStore>()((set) => ({
   resetArc: () => set({ arc: emptyArc() }),
   setView: (view) => set((state) => ({ view, viewRequest: state.viewRequest + 1 })),
   setOrtho: (ortho) => set({ ortho }),
-  setSnapGrid: (snapGrid) => set({ snapGrid }),
   setCutPreview: (cutPreview) => set({ cutPreview }),
   setDragging: (dragging) => set({ dragging }),
   setSelectedJoint: (selectedJoint) => set({ selectedJoint }),
   setSelectedPiece: (selectedPiece) => set({ selectedPiece }),
-  setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),
   closeModal: () => set({ modal: null, calibrateRulerId: null }),
   setCursor: (cursor) => set({ cursor }),

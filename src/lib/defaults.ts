@@ -66,6 +66,10 @@ export function createDefaultProject(): ProjectDoc {
       scaleModel: false,
       scaleReference: true,
     },
+    snapping: {
+      grid: false,
+      magnet: false,
+    },
     reference: {
       naturalWidth: 0,
       naturalHeight: 0,
@@ -278,6 +282,10 @@ export function normalizeProject(input: unknown): ProjectDoc {
       // Older projects let the reference follow the area, so keep that by default.
       scaleReference:
         !!doc.workArea?.scaleModel || doc.workArea?.scaleReference !== false,
+    },
+    snapping: {
+      grid: doc.snapping?.grid === true,
+      magnet: doc.snapping?.magnet === true,
     },
     reference: normalizeReference(doc.reference, base.reference),
     tape: {

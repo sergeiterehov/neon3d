@@ -26,10 +26,25 @@ import type { Subpath, Vec2 } from '../types/project';
 import { penContinuation } from '../path/pen';
 import { rectOf, subpathInBox } from '../path/select';
 import { RulerMarks } from './RulerMarks';
-import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
+import {
+  anchorForNode,
+  pointerMovedBeyond,
+  pointerToWorld,
+  snapPoint,
+  translateFromGrab,
+} from './helpers';
 
 type DragState =
-  | { kind: 'node'; subpathId: string; index: number; nodeId?: string }
+  | {
+      kind: 'node';
+      subpathId: string;
+      index: number;
+      nodeId?: string;
+      grab: Vec2;
+      origin: Vec2;
+      pointerStart: Vec2;
+      started: boolean;
+    }
   | { kind: 'handle'; subpathId: string; index: number; which: 'in' | 'out' }
   | { kind: 'fillet'; subpathId: string; index: number; ratio: number }
   | { kind: 'pen-new'; subpathId: string; index: number; moved: boolean }
@@ -147,7 +162,7 @@ export function PathEditor() {
   const mode = useUIStore((state) => state.mode);
   const showPath = useProjectStore((state) => state.doc.view.layers.path);
   const rawCursor = useUIStore((state) => state.cursor);
-  const snapGrid = useUIStore((state) => state.snapGrid);
+  const snapGrid = doc.snapping.grid;
   const penTargetId = useUIStore((state) => state.penTargetId);
   const zoom = useUIStore((state) => state.zoom);
   const setPenTargetId = useUIStore((state) => state.setPenTargetId);
@@ -224,6 +239,7 @@ export function PathEditor() {
           id: subpath.id,
           color: effectivePathColor(doc, subpath),
           construction,
+          clone: !!subpath.cloneOf,
           solid: split.solid.map(toLine),
           dashed: split.dashed.map(toLine),
         };
@@ -332,7 +348,6 @@ export function PathEditor() {
       const world = getWorld(event.clientX, event.clientY);
       if (!world) return;
       const project = useProjectStore.getState();
-      const ui = useUIStore.getState();
       if (drag.kind === 'cut') {
         setCutDraft({ a: drag.a, b: world });
         return;
@@ -349,7 +364,7 @@ export function PathEditor() {
         let dx = world.x - drag.grab.x;
         let dy = world.y - drag.grab.y;
         const step = project.doc.workArea.gridStep;
-        if (ui.snapGrid && step > 0) {
+        if (project.doc.snapping.grid && step > 0) {
           dx = Math.round(dx / step) * step;
           dy = Math.round(dy / step) * step;
         }
@@ -367,7 +382,7 @@ export function PathEditor() {
         let dx = world.x - drag.grab.x;
         let dy = world.y - drag.grab.y;
         const step = project.doc.workArea.gridStep;
-        if (ui.snapGrid && step > 0) {
+        if (project.doc.snapping.grid && step > 0) {
           dx = Math.round(dx / step) * step;
           dy = Math.round(dy / step) * step;
         }
@@ -400,7 +415,7 @@ export function PathEditor() {
           else dx = 0;
         }
         const step = project.doc.workArea.gridStep;
-        if (ui.snapGrid && step > 0) {
+        if (project.doc.snapping.grid && step > 0) {
           dx = Math.round(dx / step) * step;
           dy = Math.round(dy / step) * step;
         }
@@ -432,6 +447,22 @@ export function PathEditor() {
       const current = project.doc;
       const subpath = current.subpaths.find((sp) => sp.id === drag.subpathId);
       if (!subpath) return;
+      let nodePointer = world;
+      if (drag.kind === 'node') {
+        if (!drag.started) {
+          if (
+            !pointerMovedBeyond(drag.pointerStart, {
+              x: event.clientX,
+              y: event.clientY,
+            })
+          ) {
+            return;
+          }
+          drag.started = true;
+          project.beginHistory();
+        }
+        nodePointer = translateFromGrab(drag.origin, drag.grab, world);
+      }
       if (drag.kind === 'arc-radius') {
         const subpath = project.doc.subpaths.find((item) => item.id === drag.subpathId);
         const arcItem = subpath?.arcs?.find((item) => item.id === drag.arcId);
@@ -443,7 +474,7 @@ export function PathEditor() {
       if (drag.kind === 'arc-center') {
         const snappedCenter = snapPoint(world, {
           gridStep: project.doc.workArea.gridStep,
-          snapGrid: ui.snapGrid,
+          snapGrid: current.snapping.grid,
           shift: false,
         });
         project.moveArcCenter(drag.subpathId, drag.arcId, snappedCenter.x, snappedCenter.y);
@@ -482,7 +513,10 @@ export function PathEditor() {
             ? Math.hypot(firstNode.x - arcEndpoint.center.x, firstNode.y - arcEndpoint.center.y)
             : 0);
         if (radius < 1e-6) return;
-        const angle = Math.atan2(world.y - arcEndpoint.center.y, world.x - arcEndpoint.center.x);
+        const angle = Math.atan2(
+          nodePointer.y - arcEndpoint.center.y,
+          nodePointer.x - arcEndpoint.center.x,
+        );
         project.setNodePosition(
           drag.subpathId,
           drag.index,
@@ -500,21 +534,21 @@ export function PathEditor() {
       if (tangent) {
         // Shift slides the node along its own tangent, so the profile keeps its
         // shape and the Bézier handles travel with the node.
-        const dx = world.x - node.x;
-        const dy = world.y - node.y;
+        const dx = nodePointer.x - node.x;
+        const dy = nodePointer.y - node.y;
         const along = dx * tangent.x + dy * tangent.y;
         const moved = { x: node.x + tangent.x * along, y: node.y + tangent.y * along };
         const snapped = snapPoint(moved, {
           gridStep: current.workArea.gridStep,
-          snapGrid: ui.snapGrid,
+          snapGrid: current.snapping.grid,
           shift: false,
         });
         project.setNodePosition(drag.subpathId, drag.index, snapped.x, snapped.y, false);
         return;
       }
-      const snapped = snapPoint(world, {
+      const snapped = snapPoint(nodePointer, {
         gridStep: current.workArea.gridStep,
-        snapGrid: ui.snapGrid,
+        snapGrid: current.snapping.grid,
         shift: false,
         anchor: anchorForNode(subpath.nodes, drag.index, subpath.closed),
       });
@@ -659,8 +693,8 @@ export function PathEditor() {
         return;
       }
       if (!drag || drag.kind !== 'node') return;
-      const ui = useUIStore.getState();
-      if (!ui.magnet) return;
+      if (!drag.started) return;
+      if (!useProjectStore.getState().doc.snapping.magnet) return;
       const project = useProjectStore.getState();
       const current = project.doc;
       const fitted = project.applyMagnet(
@@ -691,10 +725,14 @@ export function PathEditor() {
     };
   }, [t]);
 
-  const beginDrag = (event: ThreeEvent<PointerEvent>, state: DragState) => {
+  const beginDrag = (
+    event: ThreeEvent<PointerEvent>,
+    state: DragState,
+    recordHistory = true,
+  ) => {
     if (event.button !== 0) return;
     event.stopPropagation();
-    useProjectStore.getState().beginHistory();
+    if (recordHistory) useProjectStore.getState().beginHistory();
     startDrag(state);
     if (controlsRef.current) controlsRef.current.enabled = false;
     try {
@@ -719,10 +757,25 @@ export function PathEditor() {
     }
     useUIStore.getState().setSelectedCut(null);
     useProjectStore.getState().selectNode(subpathId, index);
-    const nodeId = useProjectStore
-      .getState()
-      .doc.subpaths.find((subpath) => subpath.id === subpathId)?.nodes[index]?.id;
-    beginDrag(event, { kind: 'node', subpathId, index, nodeId });
+    const node = project.doc.subpaths.find((subpath) => subpath.id === subpathId)?.nodes[index];
+    if (!node) return;
+    const nodeId = node.id;
+    const grab =
+      getWorld(event.nativeEvent.clientX, event.nativeEvent.clientY) ?? { x: node.x, y: node.y };
+    beginDrag(
+      event,
+      {
+        kind: 'node',
+        subpathId,
+        index,
+        nodeId,
+        grab,
+        origin: { x: node.x, y: node.y },
+        pointerStart: { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY },
+        started: false,
+      },
+      false,
+    );
   };
 
   const onFilletDown = (
@@ -800,7 +853,7 @@ export function PathEditor() {
     const current = project.doc;
     const snapped = snapPoint(world, {
       gridStep: current.workArea.gridStep,
-      snapGrid: useUIStore.getState().snapGrid,
+      snapGrid: current.snapping.grid,
       shift: false,
     });
     if (!arcCenter) {
@@ -1098,7 +1151,7 @@ export function PathEditor() {
     const current = project.doc;
     project.toggleClosed(subpath.id);
     const updated = useProjectStore.getState().doc.subpaths.find((sp) => sp.id === subpath.id);
-    if (updated && useUIStore.getState().magnet) {
+    if (updated && useProjectStore.getState().doc.snapping.magnet) {
       project.applyMagnet(
         subpath.id,
         updated.nodes.length - 1,
@@ -1157,12 +1210,13 @@ export function PathEditor() {
       </mesh>
 
       {showPath
-        ? paths.map(({ id, solid, dashed, color: pathColor, construction }) => {
+        ? paths.map(({ id, solid, dashed, color: pathColor, construction, clone }) => {
             const editing = tool === 'pen' || tool === 'arc';
             const selected = selectedSet.has(id) || (editing && id === activeId);
             const dimmed = mode === '2d' && selectedSet.size > 0 && !selected;
             const opacity = (dimmed ? 0.45 : selected ? 1 : 0.7) * overlayOpacity;
-            const stroke = selected ? '#2ee6c5' : pathColor;
+            // A linked clone is read-only, so its selection reads violet, not teal.
+            const stroke = selected ? (clone ? '#c9a7ff' : '#2ee6c5') : pathColor;
             return (
               <group key={id}>
                 {solid.map((points, lineIndex) =>

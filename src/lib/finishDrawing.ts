@@ -18,7 +18,7 @@ export function finishDrawing(): void {
         draft.subpaths = draft.subpaths.filter((sp) => sp.id !== subpath.id);
       });
       project.setActiveSubpath(null);
-    } else if (ui.magnet) {
+    } else if (doc.snapping.magnet) {
       const fitted = project.applyMagnet(
         subpath.id,
         subpath.nodes.length - 1,

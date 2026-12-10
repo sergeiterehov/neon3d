@@ -31,6 +31,60 @@ beforeEach(() => {
   useProjectStore.getState().replaceDoc(seed());
 });
 
+describe('project snapping settings', () => {
+  it('defaults snapping off and preserves saved settings through normalization', () => {
+    const defaults = createDefaultProject();
+    expect(defaults.snapping).toEqual({ grid: false, magnet: false });
+
+    const enabled = { ...defaults, snapping: { grid: true, magnet: true } };
+    expect(normalizeProject(JSON.parse(JSON.stringify(enabled))).snapping).toEqual({
+      grid: true,
+      magnet: true,
+    });
+    expect(normalizeProject({ ...defaults, snapping: undefined }).snapping).toEqual({
+      grid: false,
+      magnet: false,
+    });
+  });
+
+  it('updates snapping in the project document without adding undo history', () => {
+    const store = useProjectStore.getState();
+    const historyLength = store.past.length;
+    store.setSnapping({ grid: true });
+
+    expect(useProjectStore.getState().doc.snapping).toEqual({ grid: true, magnet: false });
+    expect(useProjectStore.getState().past).toHaveLength(historyLength);
+  });
+});
+
+describe('undo and redo selection', () => {
+  it('keeps the edited node selected after undo', () => {
+    const store = useProjectStore.getState();
+    store.selectNode('p1', 1);
+    useProjectStore.getState().setNodePosition('p1', 1, 30, 5, true);
+
+    useProjectStore.getState().undo();
+
+    const state = useProjectStore.getState();
+    expect(state.doc.subpaths.find((item) => item.id === 'p1')?.nodes[1].x).toBe(20);
+    expect(state.selection).toEqual({ subpathId: 'p1', nodeIndex: 1 });
+    expect(state.selectedPathIds).toEqual(['p1']);
+  });
+
+  it('drops a selection whose path disappears after undo', () => {
+    const store = useProjectStore.getState();
+    store.selectPath('p2');
+    useProjectStore.getState().deleteSelection();
+    expect(useProjectStore.getState().doc.subpaths.some((item) => item.id === 'p2')).toBe(false);
+
+    useProjectStore.getState().undo();
+
+    const state = useProjectStore.getState();
+    expect(state.doc.subpaths.some((item) => item.id === 'p2')).toBe(true);
+    expect(state.selectedPathIds).toEqual([]);
+  });
+});
+
 describe('selection and grouping', () => {
   it('groups selected paths and nests groups', () => {
     const store = useProjectStore.getState();

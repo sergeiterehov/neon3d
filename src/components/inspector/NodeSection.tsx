@@ -3,6 +3,7 @@ import { IconScissors, IconTrash, IconVectorSpline } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
+import { FieldLabel } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import { nodeCurve, nodeKind } from '../../path/edit';
 import type { NodeKind } from '../../types/project';
@@ -90,19 +91,22 @@ export function NodeSection({ variant }: { variant?: SectionVariant } = {}) {
             }
           />
         </Group>
-        <SegmentedControl
-          size="xs"
-          fullWidth
-          value={kind}
-          onChange={(value) =>
-            setNodeKind(selection.subpathId, selection.nodeIndex, value as NodeKind)
-          }
-          data={[
-            { value: 'corner', label: t('node.corner') },
-            { value: 'smooth', label: t('node.smooth') },
-            { value: 'fillet', label: t('node.fillet') },
-          ]}
-        />
+        <div>
+          <FieldLabel mb={4}>{t('node.connection')}</FieldLabel>
+          <SegmentedControl
+            size="xs"
+            fullWidth
+            value={kind}
+            onChange={(value) =>
+              setNodeKind(selection.subpathId, selection.nodeIndex, value as NodeKind)
+            }
+            data={[
+              { value: 'corner', label: t('node.corner') },
+              { value: 'smooth', label: t('node.smooth') },
+              { value: 'fillet', label: t('node.fillet') },
+            ]}
+          />
+        </div>
         {kind === 'fillet' ? (
           <NumberField
             label={t('node.filletRadius')}

@@ -8,6 +8,7 @@ import type {
   PathArc,
   PathGroup,
   ProjectDoc,
+  SnappingSettings,
   Subpath,
   TapeRouteMode,
   Vec2,
@@ -128,6 +129,7 @@ interface ProjectStore {
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   /** Display settings are part of the project; they never enter the undo history. */
   updateView: (patch: Partial<ViewSettings>) => void;
+  setSnapping: (patch: Partial<SnappingSettings>) => void;
   setLayer: (key: keyof ViewLayers, value: boolean) => void;
   toggleLayer: (key: keyof ViewLayers) => void;
   setReferenceOpacity: (value: number, history?: boolean) => void;
@@ -211,6 +213,27 @@ function replaceSubpath(doc: ProjectDoc, id: string, next: Subpath | null): Proj
   };
 }
 
+/**
+ * Undo/redo restores geometry, not the selection: keep the current one while the
+ * restored document still holds it, so undoing a node edit keeps editing that node.
+ */
+function keepSelection(
+  doc: ProjectDoc,
+  state: Pick<ProjectStore, 'selection' | 'selectedPathIds' | 'selectedGroupIds' | 'activeSubpathId'>,
+): Pick<ProjectStore, 'selection' | 'selectedPathIds' | 'selectedGroupIds' | 'activeSubpathId'> {
+  const byId = new Map(doc.subpaths.map((subpath) => [subpath.id, subpath]));
+  const groupIds = new Set(doc.groups.map((group) => group.id));
+  const selected = state.selection ? byId.get(state.selection.subpathId) : undefined;
+  const node = state.selection ? selected?.nodes[state.selection.nodeIndex] : undefined;
+  return {
+    selection: node && !selected?.cloneOf ? state.selection : null,
+    selectedPathIds: state.selectedPathIds.filter((id) => byId.has(id)),
+    selectedGroupIds: state.selectedGroupIds.filter((id) => groupIds.has(id)),
+    activeSubpathId:
+      state.activeSubpathId && byId.has(state.activeSubpathId) ? state.activeSubpathId : null,
+  };
+}
+
 export const useProjectStore = create<ProjectStore>()((set, get) => ({
   doc: loadInitial(),
   past: [],
@@ -240,26 +263,24 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     set((state) => {
       const previous = state.past[state.past.length - 1];
       if (!previous) return {};
+      const doc = syncClones(previous);
       return {
-        doc: syncClones(previous),
+        doc,
         past: state.past.slice(0, -1),
         future: [cloneProject(state.doc), ...state.future].slice(0, 80),
-        selection: null,
-        selectedPathIds: [],
-        selectedGroupIds: [],
+        ...keepSelection(doc, state),
       };
     }),
   redo: () =>
     set((state) => {
       const next = state.future[0];
       if (!next) return {};
+      const doc = syncClones(next);
       return {
-        doc: syncClones(next),
+        doc,
         past: [...state.past, cloneProject(state.doc)].slice(-80),
         future: state.future.slice(1),
-        selection: null,
-        selectedPathIds: [],
-        selectedGroupIds: [],
+        ...keepSelection(doc, state),
       };
     }),
   replaceDoc: (doc, resetHistory = true) =>
@@ -380,6 +401,11 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
   updateView: (patch) => {
     get().mutate((draft) => {
       draft.view = { ...draft.view, ...patch };
+    }, false);
+  },
+  setSnapping: (patch) => {
+    get().mutate((draft) => {
+      draft.snapping = { ...draft.snapping, ...patch };
     }, false);
   },
   setLayer: (key, value) => {

@@ -9,6 +9,7 @@ import { effectivePathIds } from '../../path/groups';
 import { pathLabel } from '../../path/clones';
 import { isOutlinePath } from '../../path/route';
 import { NumberField } from '../NumberField';
+import { FieldLabel } from '../Hint';
 import type { Subpath, TapeRouteMode } from '../../types/project';
 
 const MIXED_COLOR = 'var(--mantine-color-dark-4)';
@@ -57,12 +58,16 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
     );
   }
 
-  const routeModes = stripPaths.map((subpath) => subpath.routeMode ?? 'inherit');
-  const routeMode = common(routeModes) ?? '';
-  const outlineSizes = stripPaths
+  // Clones mirror their source, so they expose the display name and colour only.
+  const editablePaths = stripPaths.filter((subpath) => !subpath.cloneOf);
+  const editableIds = editablePaths.map((subpath) => subpath.id);
+  const editableRouteModes = editablePaths.map((subpath) => subpath.routeMode ?? 'inherit');
+  const editableRouteMode = common(editableRouteModes) ?? '';
+  const editableOutlineSizes = editablePaths
     .filter((subpath) => isOutlinePath(doc, subpath))
     .map((subpath) => subpath.outlineSize ?? doc.tape.outlineSize);
-  const outlineMixed = outlineSizes.length > 0 && new Set(outlineSizes).size > 1;
+  const editableOutlineMixed =
+    editableOutlineSizes.length > 0 && new Set(editableOutlineSizes).size > 1;
   const colorIds = stripPaths.map((subpath) => subpath.colorId ?? null);
   const colorsMixed = new Set(colorIds).size > 1;
   const colorId = colorsMixed ? undefined : colorIds[0] ?? undefined;
@@ -118,37 +123,40 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
             {t('path.summary', { count: paths.length })}
           </Text>
         )}
-        {stripPaths.length > 0 ? (
-          <SegmentedControl
-            size="xs"
-            fullWidth
-            value={routeMode}
-            onChange={(value) =>
-              setPathsRouteMode(ids, value === 'inherit' ? null : (value as TapeRouteMode))
-            }
-            data={[
-              { value: 'inherit', label: t('strip.routeInherit') },
-              { value: 'center', label: t('tape.routeCenter') },
-              { value: 'outline', label: t('tape.routeOutline') },
-            ]}
-          />
+        {editablePaths.length > 0 ? (
+          <div>
+            <FieldLabel mb={4}>{t('tape.route')}</FieldLabel>
+            <SegmentedControl
+              size="xs"
+              fullWidth
+              value={editableRouteMode}
+              onChange={(value) =>
+                setPathsRouteMode(editableIds, value === 'inherit' ? null : (value as TapeRouteMode))
+              }
+              data={[
+                { value: 'inherit', label: t('strip.routeInherit') },
+                { value: 'center', label: t('tape.routeCenter') },
+                { value: 'outline', label: t('tape.routeOutline') },
+              ]}
+            />
+          </div>
         ) : null}
-        {outlineSizes.length > 0 ? (
+        {editableOutlineSizes.length > 0 ? (
           <NumberField
             label={t('strip.outlineSize')}
-            value={outlineMixed ? undefined : outlineSizes[0]}
-            placeholder={numberRange(outlineSizes)}
+            value={editableOutlineMixed ? undefined : editableOutlineSizes[0]}
+            placeholder={numberRange(editableOutlineSizes)}
             min={0.5}
             max={200}
             step={0.5}
             precision={1}
             suffix=" mm"
-            onChange={(value) => setPathsOutlineSize(ids, value)}
-            onClear={() => setPathsOutlineSize(ids, null)}
+            onChange={(value) => setPathsOutlineSize(editableIds, value)}
+            onClear={() => setPathsOutlineSize(editableIds, null)}
           />
         ) : null}
       </SectionCard>
-      {single && selection?.subpathId === single.id ? (
+      {single && !single.cloneOf && selection?.subpathId === single.id ? (
         <NodeSection variant={variant === 'card' ? 'card' : 'sub'} />
       ) : null}
     </Stack>

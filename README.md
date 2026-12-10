@@ -194,10 +194,11 @@ For every subpath the app computes:
 - the remainder `Δ = L − n·p` and the waste;
 - cut marks every `p` mm, the seam (for closed paths) and the bend positions.
 
-**Pitch magnet** is on by default: when a dragged node is released, the app searches for a shift
-along the “best” direction (the bisector of the adjacent segments or the segment direction) that
-makes the length a multiple of the pitch, as long as the shift stays within the tolerance (2 mm
-by default). When fitting is impossible the Δ is shown and two buttons are available:
+**Pitch magnet** is off by default. When enabled in the viewport toolbar, releasing a dragged node
+searches for a shift along the “best” direction (the bisector of the adjacent segments or the
+segment direction) that makes the length a multiple of the pitch, as long as the shift stays within
+the tolerance (2 mm by default). Grid snapping is also off by default. Both settings are saved with
+the project. When fitting is impossible the Δ is shown and two buttons are available:
 
 - **Scale** — uniformly scale the subpath;
 - **End** — fit the last node of an open path.

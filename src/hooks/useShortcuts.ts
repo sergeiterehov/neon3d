@@ -87,7 +87,7 @@ export function useShortcuts(): void {
       }
       if (key.startsWith('arrow')) {
         event.preventDefault();
-        const step = (ui.snapGrid ? project.doc.workArea.gridStep : 1) * (event.shiftKey ? 10 : 1);
+        const step = (project.doc.snapping.grid ? project.doc.workArea.gridStep : 1) * (event.shiftKey ? 10 : 1);
         const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
         const dy = key === 'arrowdown' ? -step : key === 'arrowup' ? step : 0;
         const selection = project.selection;

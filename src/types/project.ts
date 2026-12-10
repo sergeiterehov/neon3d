@@ -132,6 +132,11 @@ export interface WorkAreaSettings {
   scaleReference: boolean;
 }
 
+export interface SnappingSettings {
+  grid: boolean;
+  magnet: boolean;
+}
+
 /** Measuring segment in the viewport; the length is shown next to it. */
 export interface RulerLine {
   id: string;
@@ -269,6 +274,7 @@ export interface ProjectDoc {
   name: string;
   units: 'mm';
   workArea: WorkAreaSettings;
+  snapping: SnappingSettings;
   reference: ReferenceSettings;
   tape: TapeSettings;
   base: BaseSettings;

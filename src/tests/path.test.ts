@@ -10,10 +10,27 @@ import { computeHoles, computeStripMetrics, magnetFitNode } from '../path/strip'
 import { createRoundedRectSubpath, createSampleSubpath } from '../path/shapes';
 import { createDefaultProject, normalizeProject } from '../lib/defaults';
 import { fitSubpathsToArea, scaleSubpathToLength, translateSubpath } from '../path/edit';
-import { snapPoint } from '../viewport/helpers';
+import {
+  pointerMovedBeyond,
+  snapPoint,
+  translateFromGrab,
+} from '../viewport/helpers';
 import { collectChecks } from '../geometry/checks';
 
 describe('path parsing and metrics', () => {
+  it('keeps a clicked node still and preserves its grab offset when dragged', () => {
+    const origin = { x: 10, y: 20 };
+    const grab = { x: 10.4, y: 20.3 };
+    expect(pointerMovedBeyond({ x: 100, y: 100 }, { x: 101, y: 100 })).toBe(false);
+    expect(pointerMovedBeyond({ x: 100, y: 100 }, { x: 103, y: 100 })).toBe(true);
+    const clicked = translateFromGrab(origin, grab, grab);
+    expect(clicked.x).toBeCloseTo(origin.x);
+    expect(clicked.y).toBeCloseTo(origin.y);
+    const dragged = translateFromGrab(origin, grab, { x: 11.4, y: 22.3 });
+    expect(dragged.x).toBeCloseTo(11);
+    expect(dragged.y).toBeCloseTo(22);
+  });
+
   it('rounds all four corners of the sample rectangle without a cusp', () => {
     const path = createRoundedRectSubpath(440, 260, 40);
     expect(path.nodes).toHaveLength(4);
