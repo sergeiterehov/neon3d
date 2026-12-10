@@ -86,7 +86,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   drives the 3D glow. Construction paths have no colour.
 - **Clones:** “Clone” creates a linked copy of a path. The clone follows the source geometry and
   colour (including later edits) plus an offset, but it can only be moved — its nodes, channel
-  and holes are not editable; the colour is inherited from the source but can be overridden.
+  and holes are not editable; the colour is inherited from the source but can be overridden. Its
+  inspector shows the name and colour only, and the selection stroke is violet rather than teal.
   Deleting the source deletes the clones.
 - **Strip crossings:** always split — no toggle. Where tapes meet, the one higher in the object
   list stays continuous and the lower one ends right at its edge, as if running underneath, and
@@ -125,6 +126,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Export:** STEP/STL (all cut pieces in one file, solid bodies, per-piece ZIP) and a JSON
   project.
 - **Project:** autosave to localStorage, open/save `.neon3d.json`, undo/redo, keyboard shortcuts.
+  Undo and redo keep the current selection while the restored document still holds it, so undoing
+  a node edit leaves that node selected.
 
 ## Quick start
 
