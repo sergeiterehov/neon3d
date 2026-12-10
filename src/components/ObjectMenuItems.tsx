@@ -2,6 +2,7 @@ import { Menu } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
   IconArrowBackUp,
+  IconCut,
   IconRuler2,
   IconCopy,
   IconFolderPlus,
@@ -20,6 +21,7 @@ import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 import { descendantGroupIds } from '../path/groups';
 import { autoCutLines, boundsOfFaces, trimCutToNetwork, workAreaRing } from '../geometry/cuts';
+import { computeTapeRuns } from '../geometry/runs';
 
 export const ROOT_PATHS = 'root:paths';
 export const ROOT_HOLES = 'root:holes';
@@ -52,6 +54,7 @@ export function ObjectMenuItems({ value }: { value: string }) {
   const fitAll = useProjectStore((state) => state.fitPathsToWorkArea);
   const deleteCut = useProjectStore((state) => state.deleteCut);
   const deleteRuler = useProjectStore((state) => state.deleteRuler);
+  const splitPathRuns = useProjectStore((state) => state.splitPathRuns);
   const selectedCutId = useUIStore((state) => state.selectedCutId);
   const setSelectedCut = useUIStore((state) => state.setSelectedCut);
   const setTool = useUIStore((state) => state.setTool);
@@ -219,6 +222,8 @@ export function ObjectMenuItems({ value }: { value: string }) {
           descendantGroupIds(doc.groups, groupId).has(subpath.groupId as string),
         ));
     const multi = selectedPathIds.length + selectedGroupIds.length > 1;
+    // Splitting makes sense only when the path lays more than one tape segment.
+    const runCount = computeTapeRuns(doc).runs.filter((run) => run.pathIds.includes(id)).length;
     if (multi && inSelection) {
       return (
         <>
@@ -296,6 +301,22 @@ export function ObjectMenuItems({ value }: { value: string }) {
         ) : null}
         <Menu.Item leftSection={<IconPolygon size={14} />} onClick={() => toggleClosed(id)}>
           {subpath.closed ? t('path.openPath') : t('path.closePath')}
+        </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item
+          leftSection={<IconCut size={14} />}
+          disabled={runCount < 2}
+          onClick={() => {
+            selectPath(id);
+            if (splitPathRuns(id)) {
+              notifications.show({
+                message: t('path.splitRunsDone', { count: runCount }),
+                color: 'teal',
+              });
+            }
+          }}
+        >
+          {t('path.splitRuns')}
         </Menu.Item>
         <Menu.Divider />
         <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => duplicateSelection()}>

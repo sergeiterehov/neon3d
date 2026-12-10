@@ -6,6 +6,7 @@ import type { ProjectDoc, Subpath } from '../types/project';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../path/colors';
 import { usePlanStore } from '../store/planStore';
 import { docRevision, seedRevision } from '../geometry/plan';
+import { computeTapeRuns } from '../geometry/runs';
 
 const path = (id: string, x: number, y: number): Subpath => ({
   id,
@@ -82,6 +83,50 @@ describe('undo and redo selection', () => {
     const state = useProjectStore.getState();
     expect(state.doc.subpaths.some((item) => item.id === 'p2')).toBe(true);
     expect(state.selectedPathIds).toEqual([]);
+  });
+});
+
+describe('splitting a path into tape runs', () => {
+  const crossingDoc = (): ProjectDoc => {
+    const base = createDefaultProject();
+    return {
+      ...base,
+      groups: [],
+      subpaths: [
+        { id: 'top', closed: false, seamOffset: 0, nodes: [{ x: -50, y: 0 }, { x: 50, y: 0 }] },
+        {
+          id: 'bottom',
+          closed: false,
+          seamOffset: 0,
+          colorId: 'color-2',
+          nodes: [{ x: 0, y: -50 }, { x: 0, y: 50 }],
+        },
+      ],
+    };
+  };
+
+  it('replaces the path with one path per tape segment', () => {
+    useProjectStore.getState().replaceDoc(crossingDoc());
+    const before = useProjectStore.getState().doc.subpaths.find((item) => item.id === 'bottom');
+    expect(useProjectStore.getState().splitPathRuns('bottom')).toBe(true);
+
+    const state = useProjectStore.getState();
+    expect(state.doc.subpaths.some((item) => item.id === 'bottom')).toBe(false);
+    const created = state.doc.subpaths.filter((item) => item.id !== 'top');
+    expect(created.length).toBeGreaterThanOrEqual(2);
+    expect(created.every((item) => item.nodes.length >= 2)).toBe(true);
+    expect(created.every((item) => item.routeMode === 'center')).toBe(true);
+    expect(created.every((item) => item.colorId === before?.colorId)).toBe(true);
+    // The new paths become the selection.
+    expect(state.selectedPathIds).toEqual(created.map((item) => item.id));
+    // The tape now comes from separate paths, so the total run count is unchanged.
+    expect(computeTapeRuns(state.doc).runs.filter((run) => run.pathIds.includes('bottom'))).toHaveLength(0);
+  });
+
+  it('does nothing for a path that lays a single tape segment', () => {
+    useProjectStore.getState().replaceDoc(crossingDoc());
+    expect(useProjectStore.getState().splitPathRuns('top')).toBe(false);
+    expect(useProjectStore.getState().doc.subpaths).toHaveLength(2);
   });
 });
 

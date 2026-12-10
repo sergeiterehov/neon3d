@@ -115,6 +115,10 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   plate), and **Keep empty** leaves those voids empty after the closed-contour and tape-contour
   fill switches, so a window stays a window. A short line inside a letter counter is enough —
   the whole counter is affected. The panel shows what the chosen mode does right under the switch.
+- **Split into tape runs:** when crossings cut a path's tape into several segments, the context
+  menu turns it into one path per segment — the source is removed, the new paths keep its colour
+  and group, and the tape is routed along their centre. The item is disabled while the path lays
+  a single segment.
 - **Build progress:** the model builds in the worker and reports its percentage by stage
   (base outline, back-wall groove, channel, holes, back wall) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
@@ -382,9 +386,9 @@ src/
   **Pieces** (puzzle icon, count as secondary text — a dash until the model is built; the group is
   collapsed only on first show and then keeps the user's state). Clicking a piece highlights it in
   3D and leaves the path selection alone. A click selects one object, `⌘/Ctrl/Shift`+click adds to
-  the selection. All actions live in the right-click context menu: duplicate, clone, reverse,
-  close, construction/strip, fit to area, group, delete; the cut root also offers auto layout and
-  adding a cut. Top-level group icons keep the default colour. Path icons: a link for clones, a
+  the selection. All actions live in the right-click context menu: duplicate, clone, split into
+  tape runs, reverse, close, construction/strip, fit to area, group, delete; the cut root also
+  offers auto layout and adding a cut. Top-level group icons keep the default colour. Path icons: a link for clones, a
   hammer for construction paths, a polygon/spline otherwise; the icon colour shows the state —
   the source colour for a clone, grey for construction, the light colour otherwise. Clone labels
   are violet, construction labels use the icon colour, normal labels are standard. Hole icons use

@@ -37,6 +37,7 @@ import {
   translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
+import { computeTapeRuns } from '../geometry/runs';
 import { seamAt } from '../geometry/cuts';
 import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
 import {
@@ -101,6 +102,8 @@ interface ProjectStore {
   ungroupSelection: () => void;
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   joinSelectedPaths: () => boolean;
+  /** Replace a path with one path per tape run it lays; needs two runs or more. */
+  splitPathRuns: (id: string) => boolean;
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
@@ -1011,6 +1014,47 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       selectedGroupIds: [],
       selection: null,
       activeSubpathId: firstId,
+    });
+    return true;
+  },
+  splitPathRuns: (id) => {
+    const { doc } = get();
+    const source = doc.subpaths.find((subpath) => subpath.id === id);
+    if (!source || source.cloneOf || source.kind === 'construction') return false;
+    const runs = computeTapeRuns(doc).runs.filter((run) => run.pathIds.includes(id));
+    if (runs.length < 2) return false;
+    const created = runs
+      .filter((run) => run.points.length >= 2)
+      .map((run) => ({
+        id: makeId('path'),
+        closed: run.closed,
+        seamOffset: run.seamOffset,
+        groupId: source.groupId ?? null,
+        colorId: source.colorId,
+        kind: 'strip' as const,
+        // Run geometry is already the tape centreline, outline routing included.
+        routeMode: 'center' as const,
+        nodes: run.points.map((point) => ({ x: point.x, y: point.y })),
+      }));
+    if (created.length < 2) return false;
+    get().commit((draft) => {
+      const removed = new Set(cascadingCloneIds(draft.subpaths, [id]));
+      const next: Subpath[] = [];
+      for (const subpath of draft.subpaths) {
+        if (subpath.id === id) {
+          next.push(...created.map((path) => structuredClone(path)));
+          continue;
+        }
+        if (removed.has(subpath.id)) continue;
+        next.push(subpath);
+      }
+      draft.subpaths = next;
+    });
+    set({
+      selectedPathIds: created.map((path) => path.id),
+      selectedGroupIds: [],
+      selection: null,
+      activeSubpathId: created[0]?.id ?? null,
     });
     return true;
   },
