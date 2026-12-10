@@ -406,8 +406,8 @@ src/
   **Model** (base, then the **Tape routing**, **Back wall** and **Profile** subsections),
   **Print cut**, **Checks** with a count badge (orange for warnings, red for errors) and the
   contextual **Path** tab with the “Strip and cut pitch” and “Selected node” subsections.
-  Every tab uses the same subtitle style for its subsections, without a card and without side
-  padding.
+  Every tab uses the same subsection heading: a small dimmed label followed by a hairline rule,
+  without a card and without side padding.
 - Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
   2D geometry opacity, statistics and the “Build” button) live in the window behind the
   **Display** button in the viewport. They are stored in the project, so a reopened file keeps the
