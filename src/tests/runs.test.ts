@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultProject } from '../lib/defaults';
 import { computeTapeRuns, runStats } from '../geometry/runs';
 import { createBuildRequest } from '../geometry/request';
-import { createPlan } from '../geometry/plan';
+import { createPlan, pathTapeStats } from '../geometry/plan';
 import { areaOfFaces } from '../geometry/clipper';
 import { distanceToPolyline } from '../geometry/polyline';
 import type { ProjectDoc, Subpath } from '../types/project';
@@ -191,6 +191,13 @@ describe('outline tape runs', () => {
     expect(plan.holes.length).toBe(request.holes.length);
     expect(plan.checks.some((warning) => warning.code === 'notMultiple')).toBe(false);
     expect(plan.checks.some((warning) => warning.code === 'pitchNotApplicable')).toBe(true);
+    // The panels read the same numbers from the plan, so nothing plans in the UI thread.
+    for (const path of project.subpaths) {
+      expect(pathTapeStats(plan, path.id)).toEqual(
+        runStats(computeTapeRuns(project).runs, path.id),
+      );
+    }
+    expect(pathTapeStats(null, 'a')).toEqual({ length: 0, count: 1 });
   });
 
   it('splits a centre tape crossed by another centre tape, always', () => {

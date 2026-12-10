@@ -358,12 +358,18 @@ src/
    object order), holes, base area, channel, groove/frame ring, the cut plan (cells, fastenings,
    keys, frame cuts) and the checks.
 3. The plan result (`baseFaces`, channel, holes, cut plan, checks) lives in a separate store and
-   feeds the 2D overlays and inspectors — no heavy geometry on the main thread.
+   feeds the 2D overlays and inspectors — no heavy geometry on the main thread. It also carries
+   the tape preview of every run (`runs`, so the 2D view only triangulates it) and the per-path
+   tape statistics (`pathStats`) the panels show, so the planner never runs in the UI thread.
 4. The 3D build runs in stages: start (the old model is removed) → base outline → base with
    channel and holes → frame and pieces. Intermediate meshes appear in the scene immediately.
 5. The “plan” and “build” queues keep only the latest revision: stale jobs are dropped, so
    drawing does not pile up recomputations. Before export the document is rebuilt if the model is
    out of date.
+6. Pointer drags apply the last position once per animation frame (and exactly on release) and
+   raise the `dragging` flag: the plan keeps following the drag, while the 3D rebuild waits for
+   the end of the gesture. Lines use the local `FatLine` (same API as drei's `Line`) because drei
+   disposes the material whenever the points change, which recompiles the shader on every frame.
 
 ### Interface
 

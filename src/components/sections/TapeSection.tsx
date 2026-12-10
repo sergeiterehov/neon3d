@@ -9,7 +9,7 @@ import { useProjectStore } from '../../store/projectStore';
 import { effectivePathColor, paletteOf } from '../../path/colors';
 import { computeStripMetrics } from '../../path/strip';
 import { isOutlinePath } from '../../path/route';
-import { computeTapeRuns } from '../../geometry/runs';
+import { usePlanStore } from '../../store/planStore';
 import type { TapeRouteMode } from '../../types/project';
 import { PaletteEditor } from '../PaletteEditor';
 
@@ -25,7 +25,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
     doc.base.channelWidthMode === 'auto'
       ? tape.width + tape.channelClearance * 2
       : doc.base.channelWidth;
-  const outlineRuns = useMemo(() => computeTapeRuns(doc), [doc]);
+  const pathStats = usePlanStore((state) => state.plan?.pathStats);
   const outlineCount = doc.subpaths.filter((subpath) => isOutlinePath(doc, subpath)).length;
   const usage = useMemo(() => {
     const byColor = new Map<string, { length: number; waste: number; cuts: number }>();
@@ -35,11 +35,9 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       const row = byColor.get(color) ?? { length: 0, waste: 0, cuts: 0 };
       // Tape length and the number of pieces come from the resolved runs: the
       // tape is cut wherever a higher one crosses it.
-      for (const run of outlineRuns.runs) {
-        if (!run.pathIds.includes(subpath.id)) continue;
-        row.length += run.length;
-        row.cuts += 1;
-      }
+      const tapeStats = pathStats?.[subpath.id];
+      row.length += tapeStats?.length ?? 0;
+      row.cuts += tapeStats?.runs ?? 0;
       if (!isOutlinePath(doc, subpath)) {
         const metrics = computeStripMetrics(
           subpath,
@@ -68,7 +66,7 @@ export function TapeSection({ variant }: { variant?: SectionVariant } = {}) {
       { length: 0, waste: 0, cuts: 0, power: 0 },
     );
     return { rows, total };
-  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, outlineRuns]);
+  }, [doc, tape.cutPitch, tape.powerPerMeter, tape.cutTolerance, pathStats]);
 
   return (
     <SectionCard variant={variant} title={t('sections.tape')} icon={<IconRuler2 size={13} />} description={t('tape.hint')}>

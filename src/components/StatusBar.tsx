@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { useModelStore } from '../store/modelStore';
+import { usePlanStore } from '../store/planStore';
 import { computeStripMetrics } from '../path/strip';
 import { isOutlinePath } from '../path/route';
-import { computeTapeRuns, runStats } from '../geometry/runs';
+import { pathTapeStats } from '../geometry/plan';
 import { totalLength } from '../path/segments';
 import { effectivePathIds } from '../path/groups';
 
@@ -24,6 +25,7 @@ export function StatusBar() {
   const occtReady = useModelStore((state) => state.occtReady);
   const error = useModelStore((state) => state.error);
   const buildMs = useModelStore((state) => state.lastBuildMs);
+  const plan = usePlanStore((state) => state.plan);
 
   const length = useMemo(
     () => totalLength(doc.subpaths.filter((sp) => sp.kind !== 'construction')),
@@ -40,11 +42,11 @@ export function StatusBar() {
     if (!subpath || subpath.kind === 'construction') return null;
     // Outline routing has no pitch, so there is no Δ to report for it.
     if (isOutlinePath(doc, subpath)) {
-      const stats = runStats(computeTapeRuns(doc).runs, subpath.id);
+      const stats = pathTapeStats(plan, subpath.id);
       return { outline: true, length: stats.length } as const;
     }
     return computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance);
-  }, [doc, selectedGroupIds, selectedPathIds]);
+  }, [doc, plan, selectedGroupIds, selectedPathIds]);
 
   const dotColor = error
     ? 'var(--mantine-color-red-5)'

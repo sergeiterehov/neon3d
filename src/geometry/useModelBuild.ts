@@ -14,6 +14,7 @@ import { docRevision, seedRevision } from './plan';
 export function useModelBuild(): void {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
+  const dragging = useUIStore((state) => state.dragging);
   const setOcctReady = useModelStore((state) => state.setOcctReady);
   const setError = useModelStore((state) => state.setError);
 
@@ -35,6 +36,8 @@ export function useModelBuild(): void {
   }, [setError, setOcctReady]);
 
   useEffect(() => {
+    // The plan queue keeps only the freshest revision and it is cheap enough to follow
+    // a drag, so the 2D preview stays live instead of freezing until the release.
     // The stores ignore a plan older than the one they show, so the revision counter
     // has to start above it (a hot reload would otherwise restart it at 1).
     seedRevision(
@@ -47,12 +50,12 @@ export function useModelBuild(): void {
   }, [doc]);
 
   useEffect(() => {
-    if (mode === '2d') {
+    if (dragging || mode === '2d') {
       useModelStore.getState().setBuilding(false);
       return;
     }
     geometryClient.requestBuild(doc, docRevision(doc));
-  }, [doc, mode]);
+  }, [doc, mode, dragging]);
 }
 
 /** Build the current document if the cached model is stale (used before export). */

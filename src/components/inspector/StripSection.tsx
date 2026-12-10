@@ -19,10 +19,11 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { StripRuler } from '../StripRuler';
 import { useProjectStore } from '../../store/projectStore';
 import { useUIStore } from '../../store/uiStore';
+import { usePlanStore } from '../../store/planStore';
 import { computeStripMetrics, modulo } from '../../path/strip';
 import { effectivePathIds } from '../../path/groups';
 import { isOutlinePath, pathOutlineSize } from '../../path/route';
-import { computeTapeRuns, runStats } from '../../geometry/runs';
+import { pathTapeStats } from '../../geometry/plan';
 import { NumberField } from '../NumberField';
 import { Hint } from '../Hint';
 import type { TapeRouteMode } from '../../types/project';
@@ -58,7 +59,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
     () => doc.subpaths.filter((subpath) => selectedSet.has(subpath.id)),
     [doc.subpaths, selectedSet],
   );
-  const outlineRuns = useMemo(() => computeTapeRuns(doc), [doc]);
+  const plan = usePlanStore((state) => state.plan);
   const metrics = useMemo(
     () =>
       new Map(
@@ -144,7 +145,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
           if (!strip) return null;
           const index = doc.subpaths.findIndex((item) => item.id === subpath.id);
           const outline = isOutlinePath(doc, subpath);
-          const stats = runStats(outlineRuns.runs, subpath.id);
+          const stats = pathTapeStats(plan, subpath.id);
           const tone = outline || strip.fits ? 'teal' : 'orange';
           const maxSeam = Math.max(strip.length, 1);
           const seamValue = modulo(subpath.seamOffset, maxSeam);

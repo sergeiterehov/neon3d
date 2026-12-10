@@ -15,13 +15,14 @@ import { PaletteColorControl } from '../PaletteColorControl';
 import { StripSection } from '../inspector/StripSection';
 import { NodeSection } from '../inspector/NodeSection';
 import { useProjectStore } from '../../store/projectStore';
+import { usePlanStore } from '../../store/planStore';
 import { effectivePathColor, inheritedPathColor, paletteOf } from '../../path/colors';
 import { flattenSubpath } from '../../path/segments';
 import { descendantPathIds, effectivePathIds } from '../../path/groups';
 import { pathLabel } from '../../path/clones';
 import { computeStripMetrics } from '../../path/strip';
 import { isOutlinePath } from '../../path/route';
-import { computeTapeRuns, runStats } from '../../geometry/runs';
+import { pathTapeStats } from '../../geometry/plan';
 
 export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const renamePath = useProjectStore((state) => state.renamePath);
   const renameGroup = useProjectStore((state) => state.renameGroup);
   const setPathColor = useProjectStore((state) => state.setPathColor);
+  const plan = usePlanStore((state) => state.plan);
 
   const active =
     doc.subpaths.find((subpath) => subpath.id === activeSubpathId) ??
@@ -51,13 +53,12 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const summary = useMemo(() => {
     if (selectedPaths.length < 2) return null;
     const strips = selectedPaths.filter((subpath) => subpath.kind !== 'construction');
-    const outlineRuns = computeTapeRuns(doc).runs;
     let outlinePaths = 0;
     const total = strips.reduce(
       (acc, subpath) => {
         if (isOutlinePath(doc, subpath)) {
           // Outline tape has no pitch: count its runs instead of sections.
-          const stats = runStats(outlineRuns, subpath.id);
+          const stats = pathTapeStats(plan, subpath.id);
           outlinePaths += 1;
           acc.length += stats.length;
           acc.cuts += stats.count;
@@ -87,7 +88,7 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
       colors,
       outlinePaths,
     };
-  }, [selectedPaths, doc]);
+  }, [selectedPaths, doc, plan]);
 
   // A group has its own name; do not fall back to its first child path.
   const group =

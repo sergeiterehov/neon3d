@@ -165,17 +165,17 @@ function trimAgainstHigher(
   const grids = blockers.map(
     (blocker) => new PolylineGrid(blocker.points, blocker.closed, radius * 2),
   );
-  const blockedAt = (point: Pt) => grids.some((grid) => grid.distance(point) <= radius);
+  const blockedAt = (point: Pt) => grids.some((grid) => grid.within(point, radius));
   // A piece trapped between the two sides of a closed upper loop is not a usable
   // tape run: the lower tape is interrupted across the whole crossing. A piece that
   // merely starts or ends inside a big loop is kept — its other end is free.
   const interiorRings = blockers
     .filter((blocker) => blocker.closed)
-    .map((blocker) => ({ ring: blocker.points, grid: new PolylineGrid(blocker.points, true, radius * 2) }));
+    .map((blocker) => ({ ring: blocker.points }));
   // An end that lies on a blocker's ring is a cut end; any other end belongs to the
   // path itself (or is continued by another chain).
   const onSomeRing = (point: Pt) =>
-    grids.some((grid) => grid.distance(point) <= radius + 0.05);
+    grids.some((grid) => grid.within(point, radius + 0.05));
   // The band corners of a straight end cap reach further than the centre line, so an
   // oblique crossing would let a corner poke into the upper tape. Shave such an end
   // back until both corners of its cap clear every blocker.
@@ -185,7 +185,7 @@ function trimAgainstHigher(
     const left = { x: point.x + nx, y: point.y + ny };
     const right = { x: point.x - nx, y: point.y - ny };
     return grids.every(
-      (grid) => grid.distance(left) >= halfWidth + 0.05 && grid.distance(right) >= halfWidth + 0.05,
+      (grid) => !grid.within(left, halfWidth + 0.05) && !grid.within(right, halfWidth + 0.05),
     );
   };
   const shaveEnd = (piece: Pt[], fromStart: boolean): Pt[] => {

@@ -445,6 +445,8 @@ describe('selection and grouping', () => {
       cut: null,
       frameRing: [],
       checks: [],
+      runs: [],
+      pathStats: {},
     });
     seedRevision(500);
     const doc = createDefaultProject();
@@ -457,6 +459,8 @@ describe('selection and grouping', () => {
       cut: null,
       frameRing: [],
       checks: [],
+      runs: [],
+      pathStats: {},
     });
   });
 

@@ -8,8 +8,29 @@ import { collectChecks } from './checks';
 import type { FacePoly } from './clipper';
 import type { CutPlan } from './cuts';
 import { createBuildRequest } from './request';
+import type { TapeRun } from './runs';
+import { computeTapeRuns } from './runs';
 import { bandsFromPaths } from './strips';
 import type { BuildRequest } from './types';
+import { differenceFaces, strokePath, type FacePoly as Face } from './clipper';
+import { runRemainder } from '../path/remainder';
+
+/** One tape run with its 2D preview already built, so no planner runs on the UI thread. */
+export interface PlanRun {
+  id: string;
+  color: string;
+  closed: boolean;
+  /** Run centre line, for the pitch marks. */
+  points: [number, number][];
+  seamOffset: number;
+  /** Band minus the incomplete pitch. */
+  solidFaces: Face[];
+  /** Dashed tail of the incomplete pitch; empty when the length is a multiple. */
+  tailFaces: Face[];
+}
+
+/** Tape length and run count per path: what the panels show without the planner. */
+export type PlanPathStats = Record<string, { length: number; runs: number }>;
 
 /** Everything the 2D editor needs from the worker for one document revision. */
 export interface PlanPayload {
@@ -21,6 +42,10 @@ export interface PlanPayload {
   /** Frame ring, so the UI can search dovetail parameters for a seam. */
   frameRing: FacePoly[];
   checks: BuildWarning[];
+  /** Tape preview per run: the 2D view only has to triangulate these. */
+  runs: PlanRun[];
+  /** Aggregated per path, so no panel has to run the planner on the UI thread. */
+  pathStats: PlanPathStats;
 }
 
 const revisionCache = new WeakMap<object, number>();
@@ -62,6 +87,8 @@ export function createPlan(
       : computeStripMetrics(subpath, doc.tape.cutPitch, subpath.seamOffset, doc.tape.cutTolerance),
   );
   const checks = collectChecks(doc, request.holes, metrics);
+  // The request already resolved the tape runs; reuse them instead of planning again.
+  const tapeRuns = computeTapeRuns(doc).runs;
   return {
     revision,
     baseFaces,
@@ -70,5 +97,58 @@ export function createPlan(
     cut: request.cutPlan ?? null,
     frameRing: request.cutPlan?.frameRing ?? buildCutFaces(request, doc.frame).frameRing,
     checks,
+    runs: runPreviews(tapeRuns, doc),
+    pathStats: pathStatsOf(tapeRuns),
   };
+}
+
+function pathStatsOf(runs: TapeRun[]): PlanPathStats {
+  const stats: PlanPathStats = {};
+  for (const run of runs) {
+    for (const pathId of run.pathIds) {
+      const row = stats[pathId] ?? { length: 0, runs: 0 };
+      row.length += run.length;
+      row.runs += 1;
+      stats[pathId] = row;
+    }
+  }
+  return stats;
+}
+
+/** Tape length and piece count of one path, mirroring `runStats`. */
+export function pathTapeStats(
+  plan: PlanPayload | null,
+  pathId: string,
+): { length: number; count: number } {
+  const row = plan?.pathStats[pathId];
+  return { length: row?.length ?? 0, count: Math.max(1, row?.runs ?? 0) };
+}
+
+/** Band and dashed tail of every run, built where the planner already runs. */
+function runPreviews(runs: TapeRun[], doc: ProjectDoc): PlanRun[] {
+  const width = channelWidthFor(doc.base, doc.tape);
+  return runs.map((run) => {
+    const band = strokePath(run.points, width, run.closed, 'butt');
+    const remainder = runRemainder(
+      run.points,
+      run.closed,
+      doc.tape.cutPitch,
+      run.seamOffset,
+      2,
+      doc.tape.cutTolerance,
+    );
+    const tail =
+      remainder && remainder.points.length >= 2
+        ? strokePath(remainder.points, width, false, 'butt')
+        : [];
+    return {
+      id: run.id,
+      color: run.color,
+      closed: run.closed,
+      points: run.points.map((point) => [point.x, point.y] as [number, number]),
+      seamOffset: run.seamOffset,
+      solidFaces: tail.length > 0 ? differenceFaces(band, tail) : band,
+      tailFaces: tail,
+    };
+  });
 }

@@ -1,14 +1,9 @@
 import { useEffect, useMemo } from 'react';
-import { Line } from '@react-three/drei';
+import { Line } from './FatLine';
 import { useComputedColorScheme } from '@mantine/core';
 import * as THREE from 'three';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import { useProjectStore } from '../store/projectStore';
-import { channelWidthFor } from '../geometry/baseArea';
-import { differenceFaces, strokePath } from '../geometry/clipper';
-import { runRemainder } from '../path/remainder';
-import { computeTapeRuns } from '../geometry/runs';
 import { ringPolylines, ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
 interface TapeStripView {
@@ -28,7 +23,6 @@ export function TwoDGeometry() {
   const showChannel = useUIStore((state) => state.show.channelContour);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const scheme = useComputedColorScheme('dark');
-  const doc = useProjectStore((state) => state.doc);
 
   const plan = usePlanStore((state) => state.plan);
   const baseFaces = useMemo(() => plan?.baseFaces ?? [], [plan]);
@@ -36,35 +30,20 @@ export function TwoDGeometry() {
   const baseFill = useMemo(() => shapesGeometry(baseFaces, 0.03), [baseFaces]);
   const baseLines = useMemo(() => ringSegments(ringsOf(baseFaces), 0.07), [baseFaces]);
 
-  // Each tape run keeps the colour of its path, so the 2D fill matches the glow.
+  // The worker already built the bands and their dashed tails, so the drag only has to
+  // triangulate them: no planner and no clipper booleans on the UI thread.
   const strips = useMemo<TapeStripView[]>(() => {
-    const width = channelWidthFor(doc.base, doc.tape);
-    return computeTapeRuns(doc).runs.map((run) => {
-      const band = strokePath(run.points, width, run.closed, 'butt');
-      const remainder = runRemainder(
-        run.points,
-        run.closed,
-        doc.tape.cutPitch,
-        run.seamOffset,
-        2,
-        doc.tape.cutTolerance,
-      );
-      const tail =
-        remainder && remainder.points.length >= 2
-          ? strokePath(remainder.points, width, false, 'butt')
-          : [];
-      const solid = tail.length > 0 ? differenceFaces(band, tail) : band;
-      return {
-        id: run.id,
-        color: run.color,
-        solidFill: shapesGeometry(solid, 0.05),
-        solidLines: ringSegments(ringsOf(solid), 0.08),
-        tailFill: shapesGeometry(tail, 0.045),
-        // One polyline per ring keeps the dashes even around the tail.
-        tailLines: ringPolylines(ringsOf(tail), 0.09),
-      };
-    });
-  }, [doc]);
+    if (!plan) return [];
+    return plan.runs.map((run) => ({
+      id: run.id,
+      color: run.color,
+      solidFill: shapesGeometry(run.solidFaces, 0.05),
+      solidLines: ringSegments(ringsOf(run.solidFaces), 0.08),
+      tailFill: shapesGeometry(run.tailFaces, 0.045),
+      // One polyline per ring keeps the dashes even around the tail.
+      tailLines: ringPolylines(ringsOf(run.tailFaces), 0.09),
+    }));
+  }, [plan]);
 
   useEffect(
     () => () => {

@@ -56,6 +56,8 @@ interface UIStore {
   snapAngle: boolean;
   /** Lightweight marker while dragging a joint slider (no rebuild yet). */
   cutPreview: { cutId: string; position: number } | null;
+  /** True while a pointer drag is moving geometry, so the model build waits. */
+  dragging: boolean;
   /** Fastening (seam) index being edited for the selected cut. */
   selectedJoint: number;
   /** Part highlighted in the 3D view. */
@@ -87,6 +89,7 @@ interface UIStore {
   setExplode: (explode: number) => void;
   setSnapGrid: (value: boolean) => void;
   setCutPreview: (preview: { cutId: string; position: number } | null) => void;
+  setDragging: (dragging: boolean) => void;
   setSnapAngle: (value: boolean) => void;
   setMagnet: (value: boolean) => void;
   openModal: (modal: 'import' | 'export' | 'help' | 'calibrate') => void;
@@ -138,6 +141,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   snapGrid: true,
   snapAngle: true,
   cutPreview: null,
+  dragging: false,
   selectedJoint: 0,
   selectedPiece: null,
   magnet: true,
@@ -186,6 +190,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   setExplode: (explode) => set({ explode }),
   setSnapGrid: (snapGrid) => set({ snapGrid }),
   setCutPreview: (cutPreview) => set({ cutPreview }),
+  setDragging: (dragging) => set({ dragging }),
   setSelectedJoint: (selectedJoint) => set({ selectedJoint }),
   setSelectedPiece: (selectedPiece) => set({ selectedPiece }),
   setSnapAngle: (snapAngle) => set({ snapAngle }),

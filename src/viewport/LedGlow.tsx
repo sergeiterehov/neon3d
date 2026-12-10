@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
@@ -42,12 +42,20 @@ export function LedGlow() {
   const mode = useUIStore((state) => state.mode);
   const glow = useUIStore((state) => state.show.glow);
   const tape = useUIStore((state) => state.show.tape);
+  const dragging = useUIStore((state) => state.dragging);
+  // The 3D model waits for the end of a drag, so the glow does too: extruding every
+  // run and its halos anew for each pointer position would stall the frame.
+  const [settled, setSettled] = useState(doc);
+  // Adjusting state during render (not in an effect) keeps the last settled document
+  // without an extra pass.
+  if (!dragging && settled !== doc) setSettled(doc);
+  const source = dragging ? settled : doc;
 
   const strips = useMemo<GlowStrip[]>(() => {
     if (!tape || mode !== '3d') return [];
-    const width = Math.max(doc.tape.width, 0.5);
-    const height = Math.max(doc.tape.height, 0.4);
-    const zBottom = doc.base.thickness - doc.base.channelDepth;
+    const width = Math.max(source.tape.width, 0.5);
+    const height = Math.max(source.tape.height, 0.4);
+    const zBottom = source.base.thickness - source.base.channelDepth;
     const zTop = zBottom + height;
 
     /**
@@ -89,19 +97,19 @@ export function LedGlow() {
     };
 
     // Runs carry the resolved tape: crossings are cut, colours are per run.
-    return computeTapeRuns(doc).runs.map((run) => {
+    return computeTapeRuns(source).runs.map((run) => {
       const remainder = runRemainder(
         run.points,
         run.closed,
-        doc.tape.cutPitch,
+        source.tape.cutPitch,
         run.seamOffset,
         2,
-        doc.tape.cutTolerance,
+        source.tape.cutTolerance,
       );
       const tail = remainder && remainder.points.length >= 2 ? remainder.points : [];
       return strip(run.id, run.color, run.points, run.closed, tail);
     });
-  }, [doc, glow, mode, tape]);
+  }, [source, glow, mode, tape]);
 
   useEffect(
     () => () => {

@@ -1,4 +1,5 @@
-import { Html, Line } from '@react-three/drei';
+import { Html } from '@react-three/drei';
+import { Line } from './FatLine';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import type { RulerLine, Vec2 } from '../types/project';

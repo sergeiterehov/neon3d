@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Line } from '@react-three/drei';
+import { Line } from './FatLine';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';

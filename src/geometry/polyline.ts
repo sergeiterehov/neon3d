@@ -257,8 +257,29 @@ export class PolylineGrid {
     return best;
   }
 
+  /**
+   * True when the polyline passes within `radius` of the point. Unlike `distance`
+   * this only looks at the cells that can hold a hit, so a far-away point costs a
+   * couple of map lookups instead of a full expanding search.
+   */
   within(point: Pt, radius: number): boolean {
-    return this.distance(point) <= radius;
+    if (!(radius >= 0)) return false;
+    const cx = Math.floor(point.x / this.cell);
+    const cy = Math.floor(point.y / this.cell);
+    const reach = Math.ceil(radius / this.cell);
+    for (let ring = 0; ring <= reach; ring += 1) {
+      for (let x = cx - ring; x <= cx + ring; x += 1) {
+        for (let y = cy - ring; y <= cy + ring; y += 1) {
+          if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== ring) continue;
+          const bucket = this.buckets.get(`${x}:${y}`);
+          if (!bucket) continue;
+          for (const index of bucket) {
+            if (this.segmentDistance(index, point) <= radius) return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /** Segment indices whose grid cells may intersect the given segment. */

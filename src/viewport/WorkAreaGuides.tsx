@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Line } from '@react-three/drei';
+import { Line } from './FatLine';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 

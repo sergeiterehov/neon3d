@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { modulo } from '../path/strip';
-import { computeTapeRuns } from '../geometry/runs';
+import { usePlanStore } from '../store/planStore';
 import { pointAlongPolyline, polylineLength } from '../geometry/polyline';
 
 function Segments({
@@ -31,17 +31,20 @@ function Segments({
 
 /** Pitch cut marks and seams, drawn along the tape runs (not along the paths). */
 export function CutMarks() {
-  const doc = useProjectStore((state) => state.doc);
+  const thickness = useProjectStore((state) => state.doc.base.thickness);
+  const pitchSetting = useProjectStore((state) => state.doc.tape.cutPitch);
+  const plan = usePlanStore((state) => state.plan);
   const show = useUIStore((state) => state.show.cutMarks);
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
-  const z = doc.base.thickness + 0.14;
+  const z = thickness + 0.14;
 
   const data = useMemo(() => {
     const cuts: number[] = [];
     const seams: number[] = [];
-    const pitch = doc.tape.cutPitch > 0 ? doc.tape.cutPitch : 25;
-    for (const run of computeTapeRuns(doc).runs) {
-      const length = polylineLength(run.points, run.closed);
+    const pitch = pitchSetting > 0 ? pitchSetting : 25;
+    for (const run of plan?.runs ?? []) {
+      const points = run.points.map(([x, y]) => ({ x, y }));
+      const length = polylineLength(points, run.closed);
       if (length < 1e-6) continue;
       const marks: { at: number; kind: 'cut' | 'seam' }[] = [];
       if (run.closed) {
@@ -54,7 +57,7 @@ export function CutMarks() {
         for (let at = 0; at <= length + 1e-6; at += pitch) marks.push({ at, kind: 'cut' });
       }
       for (const mark of marks) {
-        const hit = pointAlongPolyline(run.points, mark.at, run.closed);
+        const hit = pointAlongPolyline(points, mark.at, run.closed);
         if (!hit) continue;
         const length2 = mark.kind === 'seam' ? 3.4 : 2.1;
         const nx = -hit.tangent.y;
@@ -71,7 +74,7 @@ export function CutMarks() {
       }
     }
     return { cuts: new Float32Array(cuts), seams: new Float32Array(seams) };
-  }, [doc, z]);
+  }, [plan, pitchSetting, z]);
 
   if (!show) return null;
   return (

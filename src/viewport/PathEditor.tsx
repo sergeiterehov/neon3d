@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Line } from '@react-three/drei';
+import { Line } from './FatLine';
 import * as THREE from 'three';
 import { notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
@@ -165,6 +165,10 @@ export function PathEditor() {
   const zHandle = doc.base.thickness + 0.58;
 
   const dragRef = useRef<DragState | null>(null);
+  const startDrag = (state: DragState) => {
+    dragRef.current = state;
+    useUIStore.getState().setDragging(true);
+  };
   const [cutDraft, setCutDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const [rulerDraft, setRulerDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
   const [boxDraft, setBoxDraft] = useState<{ a: Vec2; b: Vec2 } | null>(null);
@@ -312,7 +316,7 @@ export function PathEditor() {
     );
     const originals = project.doc.subpaths.filter((subpath) => ids.includes(subpath.id));
     if (!originals.length) return;
-    dragRef.current = { kind: 'move', start: world, originals, ids, started: false };
+    startDrag({ kind: 'move', start: world, originals, ids, started: false });
     if (controlsRef.current) controlsRef.current.enabled = false;
     try {
       glRef.current.domElement.setPointerCapture(pointerId);
@@ -322,7 +326,7 @@ export function PathEditor() {
   };
 
   useEffect(() => {
-    const onMove = (event: PointerEvent) => {
+    const applyMove = (event: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag) return;
       const world = getWorld(event.clientX, event.clientY);
@@ -531,9 +535,30 @@ export function PathEditor() {
       project.setNodePosition(drag.subpathId, drag.index, snapped.x, snapped.y, false);
     };
 
+    // Pointer events can arrive several times per frame: apply the last position
+    // once per frame, and always the exact release position.
+    let frame = 0;
+    let pending: PointerEvent | null = null;
+    const flush = () => {
+      frame = 0;
+      const last = pending;
+      pending = null;
+      if (last) applyMove(last);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!dragRef.current) return;
+      pending = event;
+      if (!frame) frame = requestAnimationFrame(flush);
+    };
+
     const onUp = (event: PointerEvent) => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      pending = null;
+      if (dragRef.current) applyMove(event);
       const drag = dragRef.current;
       dragRef.current = null;
+      useUIStore.getState().setDragging(false);
       if (controlsRef.current) controlsRef.current.enabled = true;
       try {
         glRef.current.domElement.releasePointerCapture(event.pointerId);
@@ -643,11 +668,22 @@ export function PathEditor() {
       if (fitted) notifications.show({ message: t('strip.fitted'), color: 'teal' });
     };
 
+    const onCancel = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      pending = null;
+      dragRef.current = null;
+      useUIStore.getState().setDragging(false);
+      if (controlsRef.current) controlsRef.current.enabled = true;
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
   }, [t]);
 
@@ -655,7 +691,7 @@ export function PathEditor() {
     if (event.button !== 0) return;
     event.stopPropagation();
     useProjectStore.getState().beginHistory();
-    dragRef.current = state;
+    startDrag(state);
     if (controlsRef.current) controlsRef.current.enabled = false;
     try {
       glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
@@ -859,7 +895,7 @@ export function PathEditor() {
       event.stopPropagation();
       project.clearSelection();
       ui.setSelectedCut(null);
-      dragRef.current = { kind: 'cut', a: world };
+      startDrag({ kind: 'cut', a: world });
       setCutDraft({ a: world, b: world });
       if (controlsRef.current) controlsRef.current.enabled = false;
       try {
@@ -874,7 +910,7 @@ export function PathEditor() {
       project.clearSelection();
       ui.setSelectedCut(null);
       ui.setSelectedRuler(null);
-      dragRef.current = { kind: 'ruler', a: world };
+      startDrag({ kind: 'ruler', a: world });
       setRulerDraft({ a: world, b: world });
       if (controlsRef.current) controlsRef.current.enabled = false;
       try {
@@ -904,14 +940,14 @@ export function PathEditor() {
             : Math.hypot(world.x - hitCut.b.x, world.y - hitCut.b.y) <= handle
               ? 'b'
               : 'move';
-        dragRef.current = {
+        startDrag({
           kind: 'cut-drag',
           cutId: hitCut.id,
           mode,
           grab: world,
           origin: { a: { ...hitCut.a }, b: { ...hitCut.b } },
           started: false,
-        };
+        });
         if (controlsRef.current) controlsRef.current.enabled = false;
         try {
           glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
@@ -933,14 +969,14 @@ export function PathEditor() {
             : Math.hypot(world.x - hitRuler.b.x, world.y - hitRuler.b.y) <= handle
               ? 'b'
               : 'move';
-        dragRef.current = {
+        startDrag({
           kind: 'ruler-drag',
           rulerId: hitRuler.id,
           mode,
           grab: world,
           origin: { a: { ...hitRuler.a }, b: { ...hitRuler.b } },
           started: false,
-        };
+        });
         if (controlsRef.current) controlsRef.current.enabled = false;
         try {
           glRef.current.domElement.setPointerCapture(event.nativeEvent.pointerId);
@@ -953,11 +989,11 @@ export function PathEditor() {
       ui.setSelectedRuler(null);
       const hit = pickPath(world);
       if (!hit) {
-        dragRef.current = {
+        startDrag({
           kind: 'box',
           start: world,
           additive: event.shiftKey || event.metaKey || event.ctrlKey,
-        };
+        });
         setBoxDraft({ a: world, b: world });
         if (controlsRef.current) controlsRef.current.enabled = false;
         try {
@@ -1018,7 +1054,7 @@ export function PathEditor() {
       project.setActiveSubpath(id);
       project.selectNode(id, 0);
       setPenTargetId(id);
-      dragRef.current = { kind: 'pen-new', subpathId: id, index: 0, moved: false };
+      startDrag({ kind: 'pen-new', subpathId: id, index: 0, moved: false });
       if (controlsRef.current) controlsRef.current.enabled = false;
       return;
     }
@@ -1039,7 +1075,7 @@ export function PathEditor() {
       if (target) target.nodes.push({ x: snapped.x, y: snapped.y });
     });
     project.selectNode(subpath.id, index);
-    dragRef.current = { kind: 'pen-new', subpathId: subpath.id, index, moved: false };
+    startDrag({ kind: 'pen-new', subpathId: subpath.id, index, moved: false });
     if (controlsRef.current) controlsRef.current.enabled = false;
   };
 
