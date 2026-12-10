@@ -53,7 +53,6 @@ interface UIStore {
   overlayOpacity: number;
   explode: number;
   snapGrid: boolean;
-  snapAngle: boolean;
   /** Lightweight marker while dragging a joint slider (no rebuild yet). */
   cutPreview: { cutId: string; position: number } | null;
   /** True while a pointer drag is moving geometry, so the model build waits. */
@@ -90,7 +89,6 @@ interface UIStore {
   setSnapGrid: (value: boolean) => void;
   setCutPreview: (preview: { cutId: string; position: number } | null) => void;
   setDragging: (dragging: boolean) => void;
-  setSnapAngle: (value: boolean) => void;
   setMagnet: (value: boolean) => void;
   openModal: (modal: 'import' | 'export' | 'help' | 'calibrate') => void;
   closeModal: () => void;
@@ -114,7 +112,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   selectedRulerId: null,
   calibrateRulerId: null,
   arc: emptyArc(),
-  view: 'front',
+  // The 3D camera starts in the slight three-quarter view the rig defines.
+  view: 'iso',
   viewRequest: 0,
   ortho: true,
   show: {
@@ -139,7 +138,6 @@ export const useUIStore = create<UIStore>()((set) => ({
   overlayOpacity: 0.9,
   explode: 0,
   snapGrid: true,
-  snapAngle: true,
   cutPreview: null,
   dragging: false,
   selectedJoint: 0,
@@ -152,13 +150,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   savedAt: null,
   hint: null,
   zoom: 1,
-  setMode: (mode) =>
-    set((state) => ({
-      mode,
-      ...(mode === '2d'
-        ? { view: 'front' as CameraView, viewRequest: state.viewRequest + 1, ortho: true }
-        : {}),
-    })),
+  // Each mode keeps its own camera pose in the rig, so switching never moves it.
+  setMode: (mode) => set({ mode, ortho: mode === '2d' }),
   setRightTab: (rightTab) => set({ rightTab }),
   setTool: (tool) =>
     set((state) => ({
@@ -193,7 +186,6 @@ export const useUIStore = create<UIStore>()((set) => ({
   setDragging: (dragging) => set({ dragging }),
   setSelectedJoint: (selectedJoint) => set({ selectedJoint }),
   setSelectedPiece: (selectedPiece) => set({ selectedPiece }),
-  setSnapAngle: (snapAngle) => set({ snapAngle }),
   setMagnet: (magnet) => set({ magnet }),
   openModal: (modal) => set({ modal }),
   closeModal: () => set({ modal: null, calibrateRulerId: null }),

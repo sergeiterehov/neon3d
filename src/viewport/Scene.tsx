@@ -31,6 +31,8 @@ export function Scene() {
   const showBase = useUIStore((state) => state.show.base);
   const showFrame = useUIStore((state) => state.show.frame);
   const showGlow = useUIStore((state) => state.show.glow);
+  // Without the tape there is nothing to glow.
+  const showTape = useUIStore((state) => state.show.tape);
   const explode = useUIStore((state) => state.explode);
   const mode = useUIStore((state) => state.mode);
   const modelOpacity = useUIStore((state) => state.modelOpacity);
@@ -104,7 +106,7 @@ export function Scene() {
       <CutMarks />
       <HoleMarkers />
       <PathEditor />
-      {showGlow && mode === '3d' ? (
+      {showGlow && showTape && mode === '3d' ? (
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur

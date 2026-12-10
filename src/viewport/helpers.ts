@@ -25,28 +25,22 @@ export function pointerToWorld(
 export interface SnapOptions {
   gridStep: number;
   snapGrid: boolean;
-  snapAngle: boolean;
+  /** Shift snaps the point to 45° steps around the anchor. */
   shift: boolean;
   anchor?: Vec2;
 }
 
 export function snapPoint(point: Vec2, options: SnapOptions): Vec2 {
   let { x, y } = point;
-  if (options.anchor && (options.snapAngle || options.shift)) {
+  if (options.anchor && options.shift) {
     const dx = x - options.anchor.x;
     const dy = y - options.anchor.y;
     const length = Math.hypot(dx, dy);
     if (length > 1e-6) {
-      const angle = Math.atan2(dy, dx);
-      const step = options.shift ? Math.PI / 4 : Math.PI / 12;
-      const snapped = Math.round(angle / step) * step;
-      let diff = angle - snapped;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      if (options.shift || Math.abs(diff) < 0.115) {
-        x = options.anchor.x + Math.cos(snapped) * length;
-        y = options.anchor.y + Math.sin(snapped) * length;
-      }
+      const step = Math.PI / 4;
+      const snapped = Math.round(Math.atan2(dy, dx) / step) * step;
+      x = options.anchor.x + Math.cos(snapped) * length;
+      y = options.anchor.y + Math.sin(snapped) * length;
     }
   }
   if (options.snapGrid && options.gridStep > 0) {

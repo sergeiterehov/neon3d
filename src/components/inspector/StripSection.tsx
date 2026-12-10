@@ -1,6 +1,5 @@
 import { useMemo, useRef } from 'react';
 import {
-  ActionIcon,
   Badge,
   Button,
   Group,
@@ -10,15 +9,13 @@ import {
   Slider,
   Stack,
   Text,
-  Tooltip,
 } from '@mantine/core';
-import { IconCut, IconMagnet, IconRulerMeasure } from '@tabler/icons-react';
+import { IconCut, IconRulerMeasure } from '@tabler/icons-react';
 import { notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { StripRuler } from '../StripRuler';
 import { useProjectStore } from '../../store/projectStore';
-import { useUIStore } from '../../store/uiStore';
 import { usePlanStore } from '../../store/planStore';
 import { computeStripMetrics, modulo } from '../../path/strip';
 import { effectivePathIds } from '../../path/groups';
@@ -47,8 +44,6 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
   const setHoleMode = useProjectStore((state) => state.setHoleMode);
   const setPathRouteMode = useProjectStore((state) => state.setPathRouteMode);
   const setPathOutlineSize = useProjectStore((state) => state.setPathOutlineSize);
-  const magnet = useUIStore((state) => state.magnet);
-  const setMagnet = useUIStore((state) => state.setMagnet);
   const seamHistory = useRef(false);
 
   const selectedSet = useMemo(
@@ -86,20 +81,6 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
       title={t('sections.strip')}
       icon={<IconRulerMeasure size={13} />}
       description={t('tape.hint')}
-      actions={
-        <Tooltip label={t('viewport.magnet')} withArrow>
-          <ActionIcon
-            size="sm"
-            variant={magnet ? 'light' : 'subtle'}
-            color={magnet ? 'teal' : 'gray'}
-            aria-label={t('viewport.magnet')}
-            aria-pressed={magnet}
-            onClick={() => setMagnet(!magnet)}
-          >
-            <IconMagnet size={14} />
-          </ActionIcon>
-        </Tooltip>
-      }
     >
       <Group grow gap="xs">
         <NumberInput

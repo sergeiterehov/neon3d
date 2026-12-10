@@ -10,6 +10,7 @@ import { isOutlinePath } from '../path/route';
 import { pathTapeStats } from '../geometry/plan';
 import { totalLength } from '../path/segments';
 import { effectivePathIds } from '../path/groups';
+import { formatDuration } from '../lib/format';
 
 export function StatusBar() {
   const { t } = useTranslation();
@@ -69,7 +70,8 @@ export function StatusBar() {
         </Text>
         {!building && !error && buildMs ? (
           <Text size="xs" c="dimmed" className="mono">
-            · {Math.round(buildMs)} ms
+            ·{' '}
+            {formatDuration(buildMs, { sec: t('units.sec'), min: t('units.min') })}
           </Text>
         ) : null}
       </Group>
@@ -100,9 +102,11 @@ export function StatusBar() {
         {t('status.zoom')}: {zoom.toFixed(2)}
       </Text>
       <span className="sep" />
-      <Text size="xs" c="dimmed" visibleFrom="sm">
-        {savedAt ? t('status.saved') : t('units.mm')}
-      </Text>
+      {savedAt ? (
+        <Text size="xs" c="dimmed" visibleFrom="sm">
+          {t('status.saved')}
+        </Text>
+      ) : null}
     </div>
   );
 }

@@ -53,7 +53,7 @@ export function ReferencePlane() {
     [reference.naturalWidth, reference.naturalHeight, reference.scale, work.width, work.height],
   );
 
-  if (!visible || !reference.visible || !reference.dataUrl || size.width <= 0) return null;
+  if (!visible || !reference.dataUrl || size.width <= 0) return null;
 
   return (
     <Suspense fallback={null}>

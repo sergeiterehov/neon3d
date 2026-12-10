@@ -151,11 +151,11 @@ describe('fitting and snapping', () => {
   });
 
   it('snaps to the grid and to 45 degree angles', () => {
-    const grid = snapPoint({ x: 12.3, y: 4.8 }, { gridStep: 1, snapGrid: true, snapAngle: false, shift: false });
+    const grid = snapPoint({ x: 12.3, y: 4.8 }, { gridStep: 1, snapGrid: true, shift: false });
     expect(grid).toEqual({ x: 12, y: 5 });
     const angle = snapPoint(
       { x: 100, y: 3 },
-      { gridStep: 0, snapGrid: false, snapAngle: false, shift: true, anchor: { x: 0, y: 0 } },
+      { gridStep: 0, snapGrid: false, shift: true, anchor: { x: 0, y: 0 } },
     );
     expect(angle.y).toBeCloseTo(0, 6);
     expect(angle.x).toBeCloseTo(Math.hypot(100, 3), 6);

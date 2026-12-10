@@ -1,12 +1,10 @@
 import { useRef } from 'react';
 import {
   ActionIcon,
-  Badge,
   Box,
   Button,
   Divider,
   Group,
-  Loader,
   Menu,
   Text,
   TextInput,
@@ -22,6 +20,7 @@ import {
   IconArrowForwardUp,
   IconChevronDown,
   IconDeviceDesktop,
+  IconBrandGithub,
   IconDeviceFloppy,
   IconDownload,
   IconFilePlus,
@@ -34,7 +33,6 @@ import {
 } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
-import { useModelStore } from '../store/modelStore';
 import { useUIStore } from '../store/uiStore';
 import { createDefaultProject } from '../lib/defaults';
 import { readProjectFile, saveProjectFile } from '../lib/projectFile';
@@ -51,12 +49,6 @@ export function TopBar() {
   const canUndo = useProjectStore((state) => state.past.length > 0);
   const canRedo = useProjectStore((state) => state.future.length > 0);
   const openModal = useUIStore((state) => state.openModal);
-  const occtReady = useModelStore((state) => state.occtReady);
-  const building = useModelStore((state) => state.building);
-  const progress = useModelStore((state) => state.progress);
-  const error = useModelStore((state) => state.error);
-  const buildMs = useModelStore((state) => state.lastBuildMs);
-  const buildKey = useModelStore((state) => state.buildKey);
   const { setColorScheme } = useMantineColorScheme();
   const computed = useComputedColorScheme('dark');
   const fileInput = useRef<HTMLInputElement>(null);
@@ -185,29 +177,6 @@ export function TopBar() {
       </Group>
 
       <Group gap={8} wrap="nowrap">
-        <Badge
-          variant="light"
-          color={error ? 'red' : building || !occtReady ? 'yellow' : 'teal'}
-          leftSection={
-            building || !occtReady ? (
-              <Loader size={10} color="yellow" />
-            ) : (
-              <Box w={6} h={6} style={{ borderRadius: 999, background: 'currentColor' }} />
-            )
-          }
-          visibleFrom="sm"
-        >
-          {error
-            ? t('model.failed')
-            : !occtReady
-              ? t('model.waiting')
-              : building
-                ? `${t('model.building')} ${Math.round(progress * 100)}%`
-                : buildKey
-                  ? `${t('model.ready')}${buildMs ? ` · ${(buildMs / 1000).toFixed(1)} ${t('units.sec')}` : ''}`
-                  : t('model.notBuilt')}
-        </Badge>
-
         <Menu position="bottom-end" withArrow>
           <Menu.Target>
             <ActionIcon variant="subtle" aria-label={t('topbar.language')}>
@@ -244,6 +213,19 @@ export function TopBar() {
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>
+
+        <Tooltip label={t('topbar.github')} withArrow>
+          <ActionIcon
+            variant="subtle"
+            component="a"
+            href="https://github.com/sergeiterehov/neon3d"
+            target="_blank"
+            rel="noreferrer"
+            aria-label={t('topbar.github')}
+          >
+            <IconBrandGithub size={18} />
+          </ActionIcon>
+        </Tooltip>
 
         <Tooltip label={t('topbar.help')} withArrow>
           <ActionIcon variant="subtle" aria-label={t('topbar.help')} onClick={() => openModal('help')}>

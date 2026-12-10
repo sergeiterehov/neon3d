@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/immutability -- Three.js camera is an imperative object */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { OrbitControls } from '@react-three/drei';
@@ -10,6 +10,28 @@ import { pointerToWorld } from './helpers';
 
 const MIN_ZOOM = 0.02;
 const MAX_ZOOM = 400;
+const PAD = 1.16;
+
+type Mode = '2d' | '3d';
+type View = 'front' | 'top' | 'iso';
+
+interface Pose {
+  position: THREE.Vector3;
+  up: THREE.Vector3;
+  target: THREE.Vector3;
+  zoom: number;
+}
+
+const VIEWS: Record<View, { position: [number, number, number]; up: [number, number, number]; scale: number }> = {
+  front: { position: [0, 0, 1200], up: [0, 1, 0], scale: 1 },
+  top: { position: [0, 1200, 0.01], up: [0, 0, -1], scale: 1 },
+  // A slight turn from the upper-right corner: enough depth for the base, still
+  // readable as a front view of the drawing.
+  iso: { position: [430, 330, 1200], up: [0, 1, 0], scale: 0.95 },
+};
+
+/** Last pose of each mode, so switching 2D/3D never throws the camera away. */
+const remembered: Record<Mode, Pose | null> = { '2d': null, '3d': null };
 
 export function CameraRig() {
   const camera = useThree((state) => state.camera) as THREE.OrthographicCamera;
@@ -22,33 +44,73 @@ export function CameraRig() {
   const setZoom = useUIStore((state) => state.setZoom);
   const work = useProjectStore((state) => state.doc.workArea);
 
+  const modeRef = useRef<Mode | null>(null);
+  const viewRef = useRef(view);
+  const requestRef = useRef(viewRequest);
+
   useEffect(() => {
-    if (view === 'front') {
-      camera.position.set(0, 0, 1200);
-      camera.up.set(0, 1, 0);
-    } else if (view === 'top') {
-      camera.position.set(0, 1200, 0.01);
-      camera.up.set(0, 0, -1);
-    } else {
-      camera.position.set(900, 750, 900);
-      camera.up.set(0, 1, 0);
+    const fitZoom = () =>
+      Math.min(
+        size.width / Math.max(work.width * PAD, 1),
+        size.height / Math.max(work.height * PAD, 1),
+      );
+    const presetOf = (forMode: Mode, forView: View) =>
+      VIEWS[forMode === '2d' ? 'front' : forView];
+    const defaultPose = (forMode: Mode, forView: View): Pose => {
+      const preset = presetOf(forMode, forView);
+      return {
+        position: new THREE.Vector3(...preset.position),
+        up: new THREE.Vector3(...preset.up),
+        target: new THREE.Vector3(0, 0, 0),
+        zoom: fitZoom() * preset.scale,
+      };
+    };
+    const currentPose = (): Pose => ({
+      position: camera.position.clone(),
+      up: camera.up.clone(),
+      target: (controls?.target ?? new THREE.Vector3()).clone(),
+      zoom: camera.zoom,
+    });
+    const applyPose = (pose: Pose) => {
+      camera.position.copy(pose.position);
+      camera.up.copy(pose.up);
+      camera.near = 0.1;
+      camera.far = 10000;
+      camera.zoom = pose.zoom;
+      camera.lookAt(pose.target);
+      camera.updateProjectionMatrix();
+      if (controls) {
+        controls.target.copy(pose.target);
+        controls.update();
+      }
+      setZoom(pose.zoom);
+    };
+
+    if (modeRef.current === null) {
+      modeRef.current = mode;
+      applyPose(defaultPose(mode, view));
+      return;
     }
-    camera.lookAt(0, 0, 0);
-    const pad = 1.16;
-    const baseZoom = Math.min(
-      size.width / Math.max(work.width * pad, 1),
-      size.height / Math.max(work.height * pad, 1),
-    );
-    camera.zoom = view === 'iso' ? baseZoom * 0.9 : baseZoom;
-    camera.near = 0.1;
-    camera.far = 10000;
+    if (modeRef.current !== mode) {
+      remembered[modeRef.current] = currentPose();
+      modeRef.current = mode;
+      viewRef.current = view;
+      requestRef.current = viewRequest;
+      applyPose(remembered[mode] ?? defaultPose(mode, view));
+      return;
+    }
+    if (viewRef.current !== view || requestRef.current !== viewRequest) {
+      viewRef.current = view;
+      requestRef.current = viewRequest;
+      applyPose(defaultPose(mode, view));
+      return;
+    }
+    // The canvas or the work area changed size: keep the orientation, refit the scale.
+    const preset = presetOf(mode, view);
+    camera.zoom = fitZoom() * preset.scale;
     camera.updateProjectionMatrix();
-    if (controls) {
-      controls.target.set(0, 0, 0);
-      controls.update();
-    }
     setZoom(camera.zoom);
-  }, [camera, controls, view, viewRequest, size.width, size.height, work.width, work.height, setZoom]);
+  }, [camera, controls, view, viewRequest, mode, size.width, size.height, work.width, work.height, setZoom]);
 
   useEffect(() => {
     if (!controls) return;

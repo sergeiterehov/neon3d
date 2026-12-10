@@ -30,6 +30,7 @@ function BuildStatus() {
   const { t } = useTranslation();
   const occtReady = useModelStore((state) => state.occtReady);
   const building = useModelStore((state) => state.building);
+  const progress = useModelStore((state) => state.progress);
   const error = useModelStore((state) => state.error);
   const setError = useModelStore((state) => state.setError);
 
@@ -43,8 +44,12 @@ function BuildStatus() {
           ) : (
             <Loader size={13} />
           )}
-          <Text size="xs" c={error ? 'red.4' : 'dimmed'}>
-            {error ? error : occtReady ? t('model.building') : t('model.waiting')}
+          <Text size="xs" c={error ? 'red.4' : 'dimmed'} className="mono">
+            {error
+              ? error
+              : occtReady
+                ? `${t('model.building')} ${Math.round(progress * 100)}%`
+                : t('model.waiting')}
           </Text>
           {error ? (
             <ActionIcon size="xs" variant="subtle" onClick={() => setError(null)} aria-label={t('common.close')}>

@@ -38,7 +38,6 @@ export function createDefaultProject(): ProjectDoc {
       scale: 1,
       offsetX: 0,
       offsetY: 0,
-      visible: true,
     },
     tape: {
       width: 4,

@@ -382,6 +382,20 @@ function spliceFillets(
   return { points: out, nodeLengths, length: final.total };
 }
 
+/** Tangent arc the fillet node at `nodeIndex` turns into, or null when it has none. */
+export function filletArcAt(
+  subpath: Subpath,
+  nodeIndex: number,
+  tolerance = 0.02,
+): FilletArc | null {
+  if (subpath.nodes.length < 3) return null;
+  const base = flattenCore(subpath, tolerance);
+  return (
+    filletArcs(subpath, base.nodeLengths, base.length).find((arc) => arc.index === nodeIndex) ??
+    null
+  );
+}
+
 export function flattenSubpath(subpath: Subpath, tolerance = 0.02): Flattened {
   const base = flattenCore(subpath, tolerance);
   if (subpath.nodes.length < 3) return base;

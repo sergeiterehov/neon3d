@@ -3,7 +3,6 @@ import {
   ActionIcon,
   Box,
   Button,
-  Checkbox,
   FileButton,
   Group,
   Image,
@@ -39,7 +38,6 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
           fileName: file.name,
           naturalWidth: image.width,
           naturalHeight: image.height,
-          visible: true,
           scale: 1,
           offsetX: 0,
           offsetY: 0,
@@ -139,16 +137,6 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
               })}
             </Text>
           </Group>
-          <Checkbox
-            size="xs"
-            label={t('reference.visible')}
-            checked={ref.visible}
-            onChange={(event) =>
-              commit((draft) => {
-                draft.reference.visible = event.currentTarget.checked;
-              })
-            }
-          />
           <Box>
             <Group justify="space-between">
               <Text size="xs">{t('reference.opacity')}</Text>

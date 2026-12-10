@@ -15,7 +15,6 @@ import {
   Tooltip,
 } from '@mantine/core';
 import {
-  IconAngle,
   IconCamera,
   IconDownload,
   IconFocusCentered,
@@ -43,10 +42,8 @@ export function ViewportToolbar() {
   const overlayOpacity = useUIStore((state) => state.overlayOpacity);
   const setOverlayOpacity = useUIStore((state) => state.setOverlayOpacity);
   const snapGrid = useUIStore((state) => state.snapGrid);
-  const snapAngle = useUIStore((state) => state.snapAngle);
   const magnet = useUIStore((state) => state.magnet);
   const setSnapGrid = useUIStore((state) => state.setSnapGrid);
-  const setSnapAngle = useUIStore((state) => state.setSnapAngle);
   const setMagnet = useUIStore((state) => state.setMagnet);
   const view = useUIStore((state) => state.view);
   const setView = useUIStore((state) => state.setView);
@@ -112,8 +109,9 @@ export function ViewportToolbar() {
           {toolButton('select', <IconPointer2 size={17} />, t('viewport.select'))}
           {toolButton('pen', <IconPencil size={17} />, t('viewport.pen'))}
           {toolButton('arc', <IconVectorBezierArc size={17} />, t('viewport.arc'))}
-          {toolButton('cut', <IconScissors size={17} />, t('viewport.cut'))}
           {toolButton('ruler', <IconRuler2 size={17} />, t('viewport.ruler'))}
+          <Divider orientation="vertical" mx={2} />
+          {toolButton('cut', <IconScissors size={17} />, t('viewport.cut'))}
           <Divider orientation="vertical" mx={2} />
           <Popover position="bottom" withArrow shadow="md" withinPortal>
             <Popover.Target>
@@ -157,9 +155,6 @@ export function ViewportToolbar() {
           {snapButton(snapGrid, t('viewport.snapGrid'), <IconGridDots size={17} />, () =>
             setSnapGrid(!snapGrid),
           )}
-          {snapButton(snapAngle, t('viewport.snapAngle'), <IconAngle size={17} />, () =>
-            setSnapAngle(!snapAngle),
-          )}
           {snapButton(magnet, t('viewport.magnet'), <IconMagnet size={17} />, () =>
             setMagnet(!magnet),
           )}
@@ -177,16 +172,21 @@ export function ViewportToolbar() {
               </Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item onClick={() => setView('front')} fw={view === 'front' ? 700 : 400}>
-                {t('viewport.front')}
-              </Menu.Item>
-              <Menu.Item onClick={() => setView('top')} fw={view === 'top' ? 700 : 400}>
-                {t('viewport.top')}
-              </Menu.Item>
-              <Menu.Item onClick={() => setView('iso')} fw={view === 'iso' ? 700 : 400}>
-                {t('viewport.iso')}
-              </Menu.Item>
-              <Menu.Divider />
+              {/* In 2D the camera is always the front view; only 3D picks an angle. */}
+              {mode === '3d' ? (
+                <>
+                  <Menu.Item onClick={() => setView('front')} fw={view === 'front' ? 700 : 400}>
+                    {t('viewport.front')}
+                  </Menu.Item>
+                  <Menu.Item onClick={() => setView('top')} fw={view === 'top' ? 700 : 400}>
+                    {t('viewport.top')}
+                  </Menu.Item>
+                  <Menu.Item onClick={() => setView('iso')} fw={view === 'iso' ? 700 : 400}>
+                    {t('viewport.iso')}
+                  </Menu.Item>
+                  <Menu.Divider />
+                </>
+              ) : null}
               <Menu.Item
                 leftSection={<IconFocusCentered size={14} />}
                 onClick={() => setView(view)}

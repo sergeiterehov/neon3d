@@ -118,7 +118,6 @@ export interface ReferenceSettings {
   scale: number;
   offsetX: number;
   offsetY: number;
-  visible: boolean;
 }
 
 export interface TapeSettings {

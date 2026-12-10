@@ -6,9 +6,9 @@ import { notifications } from '@mantine/notifications';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
-import { flattenSubpath, nearestOnSubpath } from '../path/segments';
+import { filletArcAt, flattenSubpath, nearestOnSubpath } from '../path/segments';
 import { splitRemainderLine, stripRemainder } from '../path/remainder';
-import { translateSubpath } from '../path/edit';
+import { nodeKind, translateSubpath } from '../path/edit';
 import {
   angleOf,
   arcNodesFromCenter,
@@ -31,6 +31,7 @@ import { anchorForNode, pointerToWorld, snapPoint } from './helpers';
 type DragState =
   | { kind: 'node'; subpathId: string; index: number; nodeId?: string }
   | { kind: 'handle'; subpathId: string; index: number; which: 'in' | 'out' }
+  | { kind: 'fillet'; subpathId: string; index: number; ratio: number }
   | { kind: 'pen-new'; subpathId: string; index: number; moved: boolean }
   | {
       kind: 'move';
@@ -241,7 +242,6 @@ export function PathEditor() {
     const snapped = snapPoint(rawCursor, {
       gridStep: doc.workArea.gridStep,
       snapGrid,
-      snapAngle: false,
       shift: false,
     });
     const target = penContinuation(
@@ -444,7 +444,6 @@ export function PathEditor() {
         const snappedCenter = snapPoint(world, {
           gridStep: project.doc.workArea.gridStep,
           snapGrid: ui.snapGrid,
-          snapAngle: false,
           shift: false,
         });
         project.moveArcCenter(drag.subpathId, drag.arcId, snappedCenter.x, snappedCenter.y);
@@ -452,6 +451,13 @@ export function PathEditor() {
       }
       if (drag.kind === 'handle') {
         project.setNodeHandle(drag.subpathId, drag.index, drag.which, world.x, world.y);
+        return;
+      }
+      if (drag.kind === 'fillet') {
+        const corner = subpath.nodes[drag.index];
+        if (!corner) return;
+        const reach = Math.hypot(world.x - corner.x, world.y - corner.y);
+        project.setNodeFillet(drag.subpathId, drag.index, Math.max(0.1, reach * drag.ratio), false);
         return;
       }
       if (drag.kind === 'node' && drag.nodeId) {
@@ -501,7 +507,6 @@ export function PathEditor() {
         const snapped = snapPoint(moved, {
           gridStep: current.workArea.gridStep,
           snapGrid: ui.snapGrid,
-          snapAngle: false,
           shift: false,
         });
         project.setNodePosition(drag.subpathId, drag.index, snapped.x, snapped.y, false);
@@ -510,7 +515,6 @@ export function PathEditor() {
       const snapped = snapPoint(world, {
         gridStep: current.workArea.gridStep,
         snapGrid: ui.snapGrid,
-        snapAngle: ui.snapAngle,
         shift: false,
         anchor: anchorForNode(subpath.nodes, drag.index, subpath.closed),
       });
@@ -721,6 +725,17 @@ export function PathEditor() {
     beginDrag(event, { kind: 'node', subpathId, index, nodeId });
   };
 
+  const onFilletDown = (
+    event: ThreeEvent<PointerEvent>,
+    subpathId: string,
+    index: number,
+    ratio: number,
+  ) => {
+    if (event.button !== 0) return;
+    useUIStore.getState().setSelectedCut(null);
+    beginDrag(event, { kind: 'fillet', subpathId, index, ratio });
+  };
+
   const onHandleDown = (
     event: ThreeEvent<PointerEvent>,
     subpathId: string,
@@ -786,7 +801,6 @@ export function PathEditor() {
     const snapped = snapPoint(world, {
       gridStep: current.workArea.gridStep,
       snapGrid: useUIStore.getState().snapGrid,
-      snapAngle: false,
       shift: false,
     });
     if (!arcCenter) {
@@ -1024,7 +1038,6 @@ export function PathEditor() {
     const snapped = snapPoint(world, {
       gridStep: current.workArea.gridStep,
       snapGrid,
-      snapAngle: false,
       shift: false,
     });
     // A finished line releases the focus (activeSubpathId === null) so the next
@@ -1116,6 +1129,18 @@ export function PathEditor() {
     selection && activeSubpath?.id === selection.subpathId
       ? activeSubpath.nodes[selection.nodeIndex]
       : null;
+
+  // Fillet nodes get a handle on their arc midpoint that drags the radius.
+  const selectedFillet = useMemo(() => {
+    if (!selection || !activeSubpath || !selectedNode) return null;
+    if (nodeKind(selectedNode) !== 'fillet') return null;
+    const arc = filletArcAt(activeSubpath, selection.nodeIndex);
+    if (!arc) return null;
+    const midAngle = arc.startAngle + arc.sweep / 2;
+    const handle = pointOnCircle(arc.center, arc.radius, midAngle);
+    const reach = Math.hypot(handle.x - selectedNode.x, handle.y - selectedNode.y);
+    return { handle, node: selectedNode, ratio: reach > 1e-6 ? arc.radius / reach : 0 };
+  }, [activeSubpath, selectedNode, selection]);
 
   return (
     <group>
@@ -1337,6 +1362,37 @@ export function PathEditor() {
             );
           })
         : null}
+
+      {selectedFillet && selection ? (
+        <>
+          <Line
+            points={[
+              [selectedFillet.node.x, selectedFillet.node.y, zHandle],
+              [selectedFillet.handle.x, selectedFillet.handle.y, zHandle],
+            ]}
+            color="#c9a7ff"
+            lineWidth={1}
+            dashed
+            dashSize={2}
+            gapSize={2}
+            depthTest={false}
+            renderOrder={26}
+          />
+          <NodeDot
+            position={[selectedFillet.handle.x, selectedFillet.handle.y, zHandle]}
+            color="#c9a7ff"
+            size={6}
+            onPointerDown={(event) =>
+              onFilletDown(
+                event,
+                selection.subpathId,
+                selection.nodeIndex,
+                selectedFillet.ratio,
+              )
+            }
+          />
+        </>
+      ) : null}
 
       {selectedNode && selection ? (
         <>
