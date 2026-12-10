@@ -31,7 +31,13 @@ import {
   translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
-import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
+import {
+  effectivePathIds,
+  mergedTapeId,
+  topLevelGroups,
+  descendantGroupIds,
+  descendantPathIds,
+} from '../path/groups';
 import {
   angleOf,
   arcNodesFromCenter,
@@ -88,6 +94,9 @@ interface ProjectStore {
   ungroupSelection: () => void;
   moveSelectionBy: (dx: number, dy: number, history?: boolean) => void;
   joinSelectedPaths: () => boolean;
+  /** Lay the selected paths as one continuous tape, or release them. */
+  mergeSelectedTape: () => boolean;
+  setGroupMergeTape: (id: string, value: boolean) => void;
   setCutEnabled: (value: boolean) => void;
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
@@ -837,6 +846,60 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       draft.groups = draft.groups.filter((group) => !groups.includes(group.id));
     });
     set({ selectedGroupIds: [], selectedPathIds: [], selection: null });
+  },
+  mergeSelectedTape: () => {
+    const { doc, selectedPathIds, selectedGroupIds } = get();
+    const ids = new Set(
+      effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds),
+    );
+    const paths = doc.subpaths.filter(
+      (subpath) =>
+        ids.has(subpath.id) && subpath.kind !== 'construction' && !subpath.cloneOf,
+    );
+    if (paths.length < 2) return false;
+    const tapes = new Set(paths.map((subpath) => mergedTapeId(doc.groups, subpath.groupId)));
+    const current = tapes.size === 1 ? [...tapes][0] : null;
+    if (current) {
+      // Already one tape: releasing keeps the group itself.
+      get().commit((draft) => {
+        const group = draft.groups.find((item) => item.id === current);
+        if (group) group.mergeTape = false;
+      });
+      return true;
+    }
+    const shared = paths[0].groupId ?? null;
+    if (shared && paths.every((subpath) => subpath.groupId === shared)) {
+      // Every selected path already sits in one group: flag it instead of nesting.
+      get().commit((draft) => {
+        const group = draft.groups.find((item) => item.id === shared);
+        if (group) group.mergeTape = true;
+      });
+      set({ selectedGroupIds: [shared], selectedPathIds: [], selection: null });
+      return true;
+    }
+    const id = makeId('group');
+    const groupBase = i18n.t('path.mergedName');
+    let index = 1;
+    while (doc.groups.some((group) => group.name === `${groupBase} ${index}`)) index += 1;
+    get().commit((draft) => {
+      draft.groups.push({ id, name: `${groupBase} ${index}`, parentId: null, mergeTape: true });
+      for (const subpath of draft.subpaths) {
+        if (ids.has(subpath.id) && subpath.kind !== 'construction') subpath.groupId = id;
+      }
+    });
+    set({
+      selectedGroupIds: [id],
+      selectedPathIds: [],
+      selection: null,
+      activeSubpathId: paths[0].id,
+    });
+    return true;
+  },
+  setGroupMergeTape: (id, value) => {
+    get().commit((draft) => {
+      const group = draft.groups.find((item) => item.id === id);
+      if (group) group.mergeTape = value;
+    });
   },
   joinSelectedPaths: () => {
     const { doc, selectedPathIds, selectedGroupIds } = get();

@@ -90,9 +90,19 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   is moved inwards along its own tape until the hole fits under it, instead of poking through the
   crossing tape. The straight end cap is shaved back until both of its band corners clear
   the crossing band, so an oblique crossing never shows a corner digging into the upper tape.
+- **One tape:** “Merge into one tape” (the path panel, the context menu, or the group checkbox)
+  puts the selected paths into a group flagged as a single tape. Inside such a group the paths
+  never cut each other: no trimmed ends and no extra wire holes, which is how a shape like a plus
+  is drawn as one tube crossing itself. The paths keep their own geometry — nothing is welded —
+  and each keeps its wire holes at its drawn ends.
 - **Strip glow (3D):** on by default; the band is lit in its path colour and a bloom pass
   spreads the light over the base, so it reads as a neon tube instead of a flat translucent
-  rectangle. Switch it off and the tape is drawn unlit and matte.
+  rectangle. Switch it off and the tape is drawn unlit and matte; hiding the tape hides the glow
+  with it.
+- **Fillet handle:** a fillet node shows a handle on its arc — drag it to change the radius, the
+  same value the node panel edits numerically.
+- **Cameras:** 2D and 3D keep their own pose. 3D opens in a slight three-quarter view from the
+  upper right and remembers where it was left, 2D always faces the drawing plane.
 - **Construction path:** a path that gets no channel and no holes but still shapes the base
   (stroke/contour) — handy for tying separate elements together.
 - **Build progress:** the model builds in the worker and reports its percentage by stage

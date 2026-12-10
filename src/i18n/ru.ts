@@ -318,6 +318,8 @@ export const ru: Translation = {
     ungroup: 'Разгруппировать',
     duplicate: 'Дублировать',
     moveHint: 'Перетащите путь или группу для перемещения · Shift — по оси · стрелки — точнее',
+    mergeTape: 'Объединить в одну ленту',
+    mergedName: 'Объединённая лента',
     join: 'Соединить',
     defaultGroupName: 'Группа',
     groupNameLabel: 'Имя группы',

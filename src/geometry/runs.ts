@@ -2,6 +2,7 @@ import type { BuildHole, ProjectDoc, Subpath, SubpathHoleMode } from '../types/p
 import { flattenSubpath } from '../path/segments';
 import { effectivePathColor } from '../path/colors';
 import { isOutlinePath, pathOutlineSize } from '../path/route';
+import { mergedTapeId } from '../path/groups';
 import { facesToRings, strokePath, unionRings, type FacePoly } from './clipper';
 import {
   crossDistances,
@@ -62,6 +63,8 @@ const REFINE_STEPS = 12;
 interface Chain {
   pathId: string;
   pathIds: string[];
+  /** Merged tape the path belongs to; its own crossings never cut the tape. */
+  tape: string | null;
   colorIndex: number;
   priority: number;
   color: string;
@@ -130,6 +133,7 @@ function splitAtColourCrossings(candidates: Chain[]): Chain[] {
       if (other === candidate || other.kind !== 'outline' || other.color !== candidate.color) {
         continue;
       }
+      if (candidate.tape && candidate.tape === other.tape) continue;
       cuts.push(
         ...crossDistances(candidate.points, candidate.closed, other.points, other.closed),
       );
@@ -467,6 +471,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   for (const { subpath, index } of entries) {
     const color = effectivePathColor(doc, subpath, index);
     const holeMode = defaultHoleMode(doc, subpath);
+    const tape = mergedTapeId(doc.groups, subpath.groupId);
     if (isOutlinePath(doc, subpath)) {
       outlinePathIds.push(subpath.id);
       const size = pathOutlineSize(doc, subpath);
@@ -475,6 +480,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
         candidates.push({
           pathId: subpath.id,
           pathIds: [subpath.id],
+          tape,
           colorIndex: index,
           priority: index,
           color,
@@ -498,6 +504,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
     candidates.push({
       pathId: subpath.id,
       pathIds: [subpath.id],
+      tape,
       colorIndex: index,
       priority: index,
       color,
@@ -515,6 +522,8 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   for (const chain of split) {
     const blockers = candidates.filter((candidate) => {
       if (candidate.priority >= chain.priority) return false;
+      // One merged tape crosses itself freely: no cut, no trimmed ends.
+      if (candidate.tape && candidate.tape === chain.tape) return false;
       // Same-coloured outlines merge later instead of cutting each other.
       if (candidate.kind === 'outline' && chain.kind === 'outline' && candidate.color === chain.color) {
         return false;
@@ -543,6 +552,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   const isCutEnd = (point: Pt, chain: Chain) =>
     candidates.some((candidate) => {
       if (candidate.priority >= chain.priority) return false;
+      if (candidate.tape && candidate.tape === chain.tape) return false;
       if (
         candidate.kind === 'outline' &&
         chain.kind === 'outline' &&
@@ -555,6 +565,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   const hasRoom = (point: Pt, chain: Chain, holeRadius: number) =>
     !candidates.some((candidate) => {
       if (candidate.priority >= chain.priority) return false;
+      if (candidate.tape && candidate.tape === chain.tape) return false;
       if (
         candidate.kind === 'outline' &&
         chain.kind === 'outline' &&

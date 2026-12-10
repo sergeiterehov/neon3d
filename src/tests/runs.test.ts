@@ -45,6 +45,37 @@ function doc(subpaths: Subpath[], size = 10): ProjectDoc {
   };
 }
 
+describe('centre tape runs', () => {
+  const centreDoc = (subpaths: Subpath[], merge: boolean): ProjectDoc => {
+    const base = createDefaultProject();
+    return {
+      ...base,
+      subpaths,
+      groups: merge
+        ? [{ id: 'merged', name: 'Merged', parentId: null, mergeTape: true }]
+        : [],
+      tape: { ...base.tape, routeMode: 'center' },
+    };
+  };
+
+  it('cuts one of two crossing paths unless they are merged into one tape', () => {
+    const cross = [
+      line('a', { x: -50, y: 0 }, { x: 50, y: 0 }, { color: '#ff7a1a' }),
+      line('b', { x: 0, y: -50 }, { x: 0, y: 50 }, { color: '#ff7a1a', groupId: 'merged' }),
+    ];
+    // A plus drawn as two paths: the later one is cut into two pieces.
+    const loose = computeTapeRuns(centreDoc(cross, false));
+    expect(loose.runs).toHaveLength(3);
+    // One merged tape crosses itself freely: both paths stay whole, nothing is cut.
+    const merged = centreDoc([{ ...cross[0], groupId: 'merged' }, cross[1]], true);
+    const runs = computeTapeRuns(merged);
+    expect(runs.runs).toHaveLength(2);
+    expect(runs.runs.map((run) => Math.round(run.length))).toEqual([100, 100]);
+    // Every end is a drawn end, so each of the four gets its wire hole.
+    expect(runs.holes).toHaveLength(4);
+  });
+});
+
 describe('outline tape runs', () => {
   it('wraps an open path in one loop of the expected length', () => {
     const runs = computeTapeRuns(doc([line('a', { x: -50, y: 0 }, { x: 50, y: 0 })]));
