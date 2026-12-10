@@ -63,6 +63,67 @@ export function setNodeHandle(
   return syncArcsAfterNodeMove({ ...subpath, nodes }, node.id, index);
 }
 
+/** Outgoing handle of a smooth node as an angle (degrees) and a length, mm. */
+export function nodeCurve(node: PathNode): { angle: number; tension: number } {
+  const handle = node.out ?? node.in;
+  if (!handle) return { angle: 0, tension: 0 };
+  const dx = handle.x - node.x;
+  const dy = handle.y - node.y;
+  return { angle: (Math.atan2(dy, dx) * 180) / Math.PI, tension: Math.hypot(dx, dy) };
+}
+
+/** Smooth node with mirrored handles at the given angle (degrees) and distance (mm). */
+export function setNodeCurve(
+  input: Subpath,
+  index: number,
+  angle: number,
+  tension: number,
+): Subpath {
+  const node = input.nodes[index];
+  if (!node) return input;
+  const rad = (angle * Math.PI) / 180;
+  const dx = Math.cos(rad) * tension;
+  const dy = Math.sin(rad) * tension;
+  const nodes = input.nodes.slice();
+  nodes[index] = {
+    ...node,
+    kind: 'smooth',
+    smooth: true,
+    fillet: undefined,
+    out: { x: node.x + dx, y: node.y + dy },
+    in: { x: node.x - dx, y: node.y - dy },
+  };
+  return syncArcsAfterNodeMove({ ...input, nodes }, node.id, index);
+}
+
+/**
+ * Handles that continue the curve straight through the neighbours: the tangent at
+ * the node follows the chord between them, and the handles reach a third of the way
+ * to each neighbour.
+ */
+export function tangentCurve(
+  input: Subpath,
+  index: number,
+): { angle: number; tension: number } {
+  const nodes = input.nodes;
+  const count = nodes.length;
+  const node = nodes[index];
+  if (!node) return { angle: 0, tension: 0 };
+  const hasPrev = input.closed || index > 0;
+  const hasNext = input.closed || index < count - 1;
+  const prev = hasPrev ? nodes[(index - 1 + count) % count] : null;
+  const next = hasNext ? nodes[(index + 1) % count] : null;
+  const from = prev ?? node;
+  const to = next ?? node;
+  const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+  const room = Math.min(
+    prev ? dist(node, prev) : Number.POSITIVE_INFINITY,
+    next ? dist(node, next) : Number.POSITIVE_INFINITY,
+  );
+  const tension = Number.isFinite(room) ? Math.max(0.5, room / 3) : 5;
+  return { angle, tension };
+}
+
 export function nodeKind(node: PathNode): NodeKind {
   if (node.kind) return node.kind;
   return node.smooth || node.in || node.out ? 'smooth' : 'corner';

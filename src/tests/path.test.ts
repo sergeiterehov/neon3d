@@ -119,15 +119,13 @@ describe('holes', () => {
     expect(computeHoles(doc)).toHaveLength(1);
   });
 
-  it('honours start/end modes for open paths', () => {
+  it('honours the project hole mode for open paths', () => {
     const doc = createDefaultProject();
     doc.subpaths = parsePathData('M 0 0 L 100 0').subpaths;
     doc.tape.defaultHoleMode = 'start';
     expect(computeHoles(doc)).toHaveLength(1);
-    doc.subpaths[0].holeMode = 'both';
+    doc.tape.defaultHoleMode = 'both';
     expect(computeHoles(doc)).toHaveLength(2);
-    doc.subpaths[0].holeMode = 'end';
-    expect(computeHoles(doc)).toHaveLength(1);
   });
 
   it('skips holes when the mode is none', () => {
@@ -136,9 +134,6 @@ describe('holes', () => {
     doc.tape.holeDiameter = 4;
     doc.tape.defaultHoleMode = 'none';
     expect(computeHoles(doc)).toHaveLength(0);
-    // A per-path override still wins over the global "no holes".
-    doc.subpaths[0].holeMode = 'start';
-    expect(computeHoles(doc)).toHaveLength(1);
   });
 });
 

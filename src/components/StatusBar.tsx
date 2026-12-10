@@ -8,7 +8,6 @@ import { usePlanStore } from '../store/planStore';
 import { computeStripMetrics } from '../path/strip';
 import { isOutlinePath } from '../path/route';
 import { pathTapeStats } from '../geometry/plan';
-import { totalLength } from '../path/segments';
 import { effectivePathIds } from '../path/groups';
 import { formatDuration } from '../lib/format';
 
@@ -28,10 +27,24 @@ export function StatusBar() {
   const buildMs = useModelStore((state) => state.lastBuildMs);
   const plan = usePlanStore((state) => state.plan);
 
-  const length = useMemo(
-    () => totalLength(doc.subpaths.filter((sp) => sp.kind !== 'construction')),
-    [doc.subpaths],
-  );
+  // Tape length of the selected paths; with nothing selected, of the whole drawing.
+  const length = useMemo(() => {
+    const ids = effectivePathIds(doc.groups, doc.subpaths, selectedGroupIds, selectedPathIds);
+    const paths = doc.subpaths.filter(
+      (sp) => sp.kind !== 'construction' && (ids.length === 0 || ids.includes(sp.id)),
+    );
+    return paths.reduce((sum, sp) => {
+      const stats = pathTapeStats(plan, sp.id);
+      if (stats.length > 0) return sum + stats.length;
+      // No plan yet: the drawn length is the closest estimate.
+      return sum + (isOutlinePath(doc, sp) ? 0 : computeStripMetrics(
+        sp,
+        doc.tape.cutPitch,
+        sp.seamOffset,
+        doc.tape.cutTolerance,
+      ).length);
+    }, 0);
+  }, [doc, plan, selectedGroupIds, selectedPathIds]);
   const active = useMemo(() => {
     const selectedIds = effectivePathIds(
       doc.groups,

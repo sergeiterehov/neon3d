@@ -343,7 +343,6 @@ export function normalizeProject(input: unknown): ProjectDoc {
                   : undefined,
               closed: !!s.closed,
               seamOffset: Number.isFinite(s.seamOffset) ? s.seamOffset : 0,
-              holeMode: s.holeMode,
               groupId: typeof s.groupId === 'string' ? s.groupId : null,
               colorId:
                 s.kind === 'construction'

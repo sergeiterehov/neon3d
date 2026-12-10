@@ -29,7 +29,9 @@ import {
   setNodeHandle,
   setNodePosition,
   setSubpathClosed,
+  setNodeCurve,
   splitSubpathAtNode,
+  tangentCurve,
   translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
@@ -130,6 +132,10 @@ interface ProjectStore {
   toggleLayer: (key: keyof ViewLayers) => void;
   setReferenceOpacity: (value: number, history?: boolean) => void;
   setPathColor: (id: string, colorId: string | null) => void;
+  /** Paint several paths at once, in one history entry. */
+  setPathsColor: (ids: string[], colorId: string | null) => void;
+  setPathsRouteMode: (ids: string[], mode: TapeRouteMode | null) => void;
+  setPathsOutlineSize: (ids: string[], value: number | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
   renameGroup: (id: string, name: string) => void;
@@ -169,13 +175,16 @@ interface ProjectStore {
   deleteNodeAt: (id: string, index: number) => void;
   insertNodeAt: (id: string, x: number, y: number) => void;
   setNodeKind: (id: string, index: number, kind: NodeKind) => void;
+  /** Angle (degrees) and handle length (mm) of a smooth node. */
+  setNodeCurve: (id: string, index: number, angle: number, tension: number) => void;
+  /** Aim the handles so the curve flows through the neighbours. */
+  fitNodeTangent: (id: string, index: number) => void;
   setNodeFillet: (id: string, index: number, radius: number, history?: boolean) => void;
   /** Break the path at a node: two paths for open, one open path for a loop. */
   splitAtNode: (id: string, index: number) => void;
   toggleClosed: (id: string) => void;
   reverse: (id: string) => void;
   setSeamOffset: (id: string, value: number, history?: boolean) => void;
-  setHoleMode: (id: string, mode: Subpath['holeMode']) => void;
   setSubpaths: (subpaths: Subpath[], history?: boolean) => void;
   fitPathsToWorkArea: () => void;
   fitSelectionToWorkArea: () => void;
@@ -396,6 +405,36 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (!target) return;
       if (colorId) target.colorId = colorId;
       else delete target.colorId;
+    });
+  },
+  setPathsColor: (ids, colorId) => {
+    get().commit((draft) => {
+      for (const id of ids) {
+        const target = draft.subpaths.find((item) => item.id === id);
+        if (!target || target.kind === 'construction') continue;
+        if (colorId) target.colorId = colorId;
+        else delete target.colorId;
+      }
+    });
+  },
+  setPathsRouteMode: (ids, mode) => {
+    get().commit((draft) => {
+      for (const id of ids) {
+        const target = draft.subpaths.find((item) => item.id === id);
+        if (!target || target.kind === 'construction') continue;
+        if (mode) target.routeMode = mode;
+        else delete target.routeMode;
+      }
+    });
+  },
+  setPathsOutlineSize: (ids, value) => {
+    get().commit((draft) => {
+      for (const id of ids) {
+        const target = draft.subpaths.find((item) => item.id === id);
+        if (!target || target.kind === 'construction') continue;
+        if (value === null) delete target.outlineSize;
+        else target.outlineSize = value;
+      }
     });
   },
   renamePath: (id, name) => {
@@ -1092,6 +1131,23 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
     });
   },
+  setNodeCurve: (id, index, angle, tension) => {
+    const subpath = get().doc.subpaths.find((sp) => sp.id === id);
+    if (!subpath || subpath.cloneOf) return;
+    const next = setNodeCurve(subpath, index, angle, tension);
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
+    });
+  },
+  fitNodeTangent: (id, index) => {
+    const subpath = get().doc.subpaths.find((sp) => sp.id === id);
+    if (!subpath || subpath.cloneOf) return;
+    const { angle, tension } = tangentCurve(subpath, index);
+    const next = setNodeCurve(subpath, index, angle, tension);
+    get().commit((draft) => {
+      draft.subpaths = draft.subpaths.map((sp) => (sp.id === id ? next : sp));
+    });
+  },
   deleteNodeAt: (id, index) => {
     const subpath = get().doc.subpaths.find((sp) => sp.id === id);
     if (!subpath || subpath.cloneOf) return;
@@ -1181,13 +1237,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const subpath = draft.subpaths.find((sp) => sp.id === id);
       if (subpath) subpath.seamOffset = value;
     }, history);
-  },
-  setHoleMode: (id, mode) => {
-    if (get().doc.subpaths.find((sp) => sp.id === id)?.cloneOf) return;
-    get().commit((draft) => {
-      const subpath = draft.subpaths.find((sp) => sp.id === id);
-      if (subpath) subpath.holeMode = mode;
-    });
   },
   setSubpaths: (subpaths, history = true) => {
     get().mutate((draft) => {

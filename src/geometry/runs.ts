@@ -1,4 +1,4 @@
-import type { BuildHole, ProjectDoc, Subpath, SubpathHoleMode } from '../types/project';
+import type { BuildHole, HoleMode, ProjectDoc, Subpath } from '../types/project';
 import { flattenSubpath } from '../path/segments';
 import { effectivePathColor } from '../path/colors';
 import { isOutlinePath, pathOutlineSize } from '../path/route';
@@ -68,14 +68,14 @@ interface Chain {
   kind: RunKind;
   points: Pt[];
   closed: boolean;
-  holeMode: SubpathHoleMode;
+  holeMode: HoleMode;
   seamOffset: number;
 }
 
 const cache = new WeakMap<ProjectDoc, TapeRuns>();
 
-function defaultHoleMode(doc: ProjectDoc, subpath: Subpath): SubpathHoleMode {
-  return subpath.holeMode ?? doc.tape.defaultHoleMode;
+function defaultHoleMode(doc: ProjectDoc): HoleMode {
+  return doc.tape.defaultHoleMode;
 }
 
 function tangentFrom(points: Pt[], atStart: boolean): Pt {
@@ -389,13 +389,10 @@ function holesOf(
   const isNear = (point: Pt, target?: Pt) =>
     !!target && Math.hypot(point.x - target.x, point.y - target.y) < 0.6;
   // A cut end is always terminated by a wire hole; the natural ends follow the
-  // path's hole mode.
+  // project's hole mode.
   const wants = (point: Pt): boolean => {
-    if (isNear(point, naturalStart)) {
-      return run.holeMode === 'start' || run.holeMode === 'both';
-    }
-    if (isNear(point, naturalEnd)) {
-      return run.holeMode === 'end' || run.holeMode === 'both';
+    if (isNear(point, naturalStart) || isNear(point, naturalEnd)) {
+      return run.holeMode !== 'none';
     }
     return true;
   };
@@ -466,7 +463,7 @@ export function computeTapeRuns(doc: ProjectDoc): TapeRuns {
   const bandFaces: FacePoly[] = [];
   for (const { subpath, index } of entries) {
     const color = effectivePathColor(doc, subpath);
-    const holeMode = defaultHoleMode(doc, subpath);
+    const holeMode = defaultHoleMode(doc);
     if (isOutlinePath(doc, subpath)) {
       outlinePathIds.push(subpath.id);
       const size = pathOutlineSize(doc, subpath);

@@ -28,7 +28,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   ruler or either end, listed in the tree under **Rulers**. “Calibrate size” takes the real
   length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
 - **Strip:** width (4 mm by default), height (12 mm), cut pitch, wire-hole diameter, and the width
-  tolerance of the channel; wire holes can be off, at the start or at both ends of a path.
+  tolerance of the channel; wire holes are off, at the start or at both ends of every path. The
+  magnet tolerance lives in the work-area settings popover.
 - **Tape routing:** two ways to lay the LED tape. *Centre* (default) runs it along the drawn path,
   so the cut pitch and its magnet apply. *Outline* first builds an outline of the set size around
   the path and runs the tape along its contour: an open path becomes one loop with round caps, a
@@ -386,9 +387,17 @@ src/
   **Model** (base, then the **Tape routing**, **Back wall** and **Profile** subsections),
   **Print cut** (the project switch, bed and joint), **Checks** with a count badge (orange for
   warnings, red for errors) and the contextual **Cut** (scissors, when a cut is selected) and
-  **Path** tabs with their subsections.
+  **Path** tabs.
   Every tab uses the same subsection heading: a small dimmed label followed by a hairline rule,
   without a card and without side padding.
+- The **Path** tab has no card: a bare name field with the colour swatch beside it, then the
+  tape routing tab (project default / along path / around path) and the outline size when the
+  outline routing is in play. With several paths selected only what applies to all of them stays:
+  the colour and the routing, where a value the selection disagrees on is left blank and a number
+  shows its range as a placeholder. Selecting a node adds the **Point** subsection — delete and
+  split icons in its heading, X/Y, then corner / curve / fillet; a fillet has its radius, a curve
+  has its handle angle and tension plus a button that aims the handles through the neighbours.
+  The strip length of the selection (or of the whole drawing) is shown in the status bar.
 - Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
   2D geometry opacity, statistics and the “Build” button) live in the window behind the
   **Display** button in the viewport. They are stored in the project, so a reopened file keeps the

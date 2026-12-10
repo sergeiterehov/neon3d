@@ -62,7 +62,6 @@ export function makeClone(
     id: makeId('path'),
     closed: root.closed,
     seamOffset: root.seamOffset,
-    holeMode: root.holeMode,
     kind: root.kind,
     groupId,
     cloneOf: root.id,
@@ -108,7 +107,6 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       nodes: cloneNodes(source, offset),
       closed: source.closed,
       seamOffset: source.seamOffset,
-      holeMode: source.holeMode,
       kind: source.kind,
       routeMode: source.kind === 'construction' ? undefined : source.routeMode,
       outlineSize: source.kind === 'construction' ? undefined : source.outlineSize,
@@ -121,7 +119,6 @@ export function syncClones(doc: ProjectDoc): ProjectDoc {
       sameNodes(next.nodes, clone.nodes) &&
       next.closed === clone.closed &&
       next.seamOffset === clone.seamOffset &&
-      next.holeMode === clone.holeMode &&
       next.kind === clone.kind &&
       next.routeMode === clone.routeMode &&
       next.outlineSize === clone.outlineSize &&

@@ -167,12 +167,12 @@ describe('outline tape runs', () => {
       tape: { ...base.tape, defaultHoleMode: 'none' },
     };
     expect(computeTapeRuns(loopNone).holes).toHaveLength(0);
-    // A per-path override still wins over the project default.
-    const overridden: ProjectDoc = {
-      ...none,
-      subpaths: [line('a', { x: -50, y: 0 }, { x: 50, y: 0 }, { holeMode: 'both' })],
+    // Turning the holes back on returns both ends of an open run.
+    const both: ProjectDoc = {
+      ...base,
+      tape: { ...base.tape, routeMode: 'center', defaultHoleMode: 'both' },
     };
-    expect(computeTapeRuns(overridden).holes).toHaveLength(2);
+    expect(computeTapeRuns(both).holes).toHaveLength(2);
   });
 
   it('lets a single path override the project mode and its size', () => {

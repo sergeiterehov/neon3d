@@ -49,6 +49,20 @@ export function WorkAreaSection({ variant }: { variant?: SectionVariant } = {}) 
             ]}
             allowDeselect={false}
           />
+          <NumberField
+            label={t('strip.snapTolerance')}
+            value={doc.tape.snapTolerance}
+            min={0.05}
+            max={doc.tape.cutPitch / 2}
+            step={0.1}
+            precision={2}
+            suffix=" mm"
+            onChange={(value) =>
+              commit((draft) => {
+                draft.tape.snapTolerance = value;
+              })
+            }
+          />
           <Group gap={4} wrap="nowrap">
             <Checkbox
               size="xs"

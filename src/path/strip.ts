@@ -102,7 +102,7 @@ export function computeHoles(doc: ProjectDoc): BuildHole[] {
     if (subpath.kind === 'construction') continue;
     const flat = flattenSubpath(subpath);
     if (flat.length < 1e-6) continue;
-    const mode = subpath.holeMode ?? doc.tape.defaultHoleMode;
+    const mode = doc.tape.defaultHoleMode;
     if (mode === 'none') continue;
     if (subpath.closed) {
       const at = modulo(subpath.seamOffset, flat.length);
@@ -115,7 +115,7 @@ export function computeHoles(doc: ProjectDoc): BuildHole[] {
       holes.push({ subpathId: subpath.id, x: p.point.x, y: p.point.y, at });
     };
     if (mode === 'start' || mode === 'both') add(0);
-    if (mode === 'end' || mode === 'both') add(flat.length);
+    if (mode === 'both') add(flat.length);
   }
   return holes;
 }

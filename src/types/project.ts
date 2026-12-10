@@ -45,7 +45,6 @@ export interface PathArc {
 }
 
 export type HoleMode = 'none' | 'both' | 'start';
-export type SubpathHoleMode = 'none' | 'start' | 'end' | 'both';
 /** Strip paths get a channel and holes; construction paths only shape the base. */
 export type SubpathKind = 'strip' | 'construction';
 
@@ -63,8 +62,6 @@ export interface Subpath {
   closed: boolean;
   /** Phase of the cut grid for closed loops, mm from the subpath start. */
   seamOffset: number;
-  /** Overrides the global hole template for open subpaths. */
-  holeMode?: SubpathHoleMode;
   /** Optional group membership; groups can be nested. */
   groupId?: string | null;
   arcs?: PathArc[];
