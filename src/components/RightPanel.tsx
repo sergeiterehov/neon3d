@@ -118,7 +118,7 @@ export function RightPanel() {
         <Tabs.Panel value="workArea" p="sm">
           <WorkAreaSection variant="panel" />
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
-            <ReferenceSection variant="sub" />
+            <ReferenceSection variant="panel" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="tape" p="sm">

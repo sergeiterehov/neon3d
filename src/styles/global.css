@@ -362,6 +362,7 @@ textarea {
   top: 4px;
   right: 4px;
   opacity: 0;
+  cursor: pointer;
   transition: opacity 120ms ease;
 }
 

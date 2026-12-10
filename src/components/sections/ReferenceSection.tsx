@@ -71,38 +71,38 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
     >
       {ref.dataUrl ? (
         <>
-          <Tooltip label={t('reference.replace')} withArrow openDelay={400} position="bottom">
-            <Box
-              className="reference-thumb"
-              aria-label={t('reference.replace')}
-              onClick={() => inputRef.current?.click()}
-            >
+          <Box
+            className="reference-thumb"
+            aria-label={t('reference.replace')}
+            onClick={() => inputRef.current?.click()}
+          >
+            <Tooltip label={t('reference.replace')} withArrow openDelay={400} position="bottom">
               <Image src={ref.dataUrl} alt={ref.fileName ?? ''} h={92} fit="contain" />
-              <Tooltip label={t('reference.remove')} withArrow openDelay={250}>
-                <ActionIcon
-                  className="reference-thumb-action"
-                  size="sm"
-                  variant="default"
-                  color="red"
-                  aria-label={t('reference.remove')}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    commit((draft) => {
-                      draft.reference = {
-                        ...draft.reference,
-                        dataUrl: undefined,
-                        fileName: undefined,
-                        naturalWidth: 0,
-                        naturalHeight: 0,
-                      };
-                    });
-                  }}
-                >
-                  <IconTrash size={14} />
-                </ActionIcon>
-              </Tooltip>
-            </Box>
-          </Tooltip>
+            </Tooltip>
+            <Tooltip label={t('reference.remove')} withArrow openDelay={250}>
+              <ActionIcon
+                className="reference-thumb-action"
+                size="sm"
+                variant="default"
+                color="red"
+                aria-label={t('reference.remove')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  commit((draft) => {
+                    draft.reference = {
+                      ...draft.reference,
+                      dataUrl: undefined,
+                      fileName: undefined,
+                      naturalWidth: 0,
+                      naturalHeight: 0,
+                    };
+                  });
+                }}
+              >
+                <IconTrash size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </Box>
           <Text size="xs" c="dimmed">
             {t('reference.dimensions')}: {ref.naturalWidth} × {ref.naturalHeight} px
           </Text>
