@@ -78,7 +78,7 @@ export function TapeRoutingSection({ variant }: { variant?: SectionVariant } = {
         />
       </Group>
       <div>
-        <Text size="xs" mb={4}>
+        <Text className="field-label" mb={4}>
           {t('tape.defaultHoleMode')}
         </Text>
         <SegmentedControl

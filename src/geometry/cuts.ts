@@ -1152,6 +1152,23 @@ export function buildFrameCuts(
   return result;
 }
 
+/**
+ * Effective seam settings of one run: the cut template with the seam's own
+ * overrides on top. Clearing an override hands the value back to the template.
+ */
+export function seamAt(cut: ProjectDoc['cut']['cuts'][number], index: number): CutSeamSettings {
+  const override = cut.seams?.[index];
+  if (!override) return cut.seam;
+  return {
+    kind: override.kind ?? cut.seam.kind,
+    position: override.position ?? cut.seam.position,
+    width: override.width ?? cut.seam.width,
+    depth: override.depth ?? cut.seam.depth,
+    angle: override.angle ?? cut.seam.angle,
+    direction: override.direction ?? cut.seam.direction,
+  };
+}
+
 /** Seam points around one tab: its root corner, the far side in reverse, the other corner. */
 export function seamDetour(polygon: Vec2[]): Vec2[] {
   const entry = polygon[0];
@@ -1308,7 +1325,7 @@ export function createCutPlan(
     if (!runs) return;
     const seamCount = Math.max(1, runs.runs.length);
     for (let index = 0; index < seamCount; index += 1) {
-      const seamSettings = cut.seams?.[index] ?? cut.seam;
+      const seamSettings = seamAt(cut, index);
       if (seamSettings.kind !== 'dovetail') continue;
       const placement = placeDovetail(
         {

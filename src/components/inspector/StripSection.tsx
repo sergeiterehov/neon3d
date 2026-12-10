@@ -186,7 +186,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                 </Group>
                 {subpath.kind === 'construction' ? null : (
                   <div onClick={(event) => event.stopPropagation()}>
-                    <Text size="xs" mb={3}>
+                    <Text className="field-label" mb={3}>
                       {t('strip.route')}
                     </Text>
                     <SegmentedControl
@@ -270,7 +270,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                 {subpath.closed && !outline ? (
                   <div onClick={(event) => event.stopPropagation()}>
                     <Group justify="space-between">
-                      <Text size="xs">{t('strip.seamOffset')}</Text>
+                      <Text className="field-label">{t('strip.seamOffset')}</Text>
                       <Text size="xs" c="dimmed" className="mono">
                         {seamValue.toFixed(1)} mm
                       </Text>
@@ -299,7 +299,7 @@ export function StripSection({ variant }: { variant?: SectionVariant } = {}) {
                   </div>
                 ) : (
                   <div onClick={(event) => event.stopPropagation()}>
-                    <Text size="xs" mb={3}>
+                    <Text className="field-label" mb={3}>
                       {t('strip.holeMode')}
                     </Text>
                     <SegmentedControl

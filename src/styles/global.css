@@ -117,6 +117,12 @@ textarea {
   color: var(--mantine-color-dimmed);
 }
 
+/* Field captions share the weight of Mantine's input labels */
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .mono {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
@@ -256,6 +262,10 @@ textarea {
 .mantine-SegmentedControl-root {
   background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-7));
   border: 1px solid transparent;
+}
+
+.mantine-SegmentedControl-label {
+  font-weight: 400;
 }
 
 .mantine-SegmentedControl-indicator {

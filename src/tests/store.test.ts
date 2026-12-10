@@ -581,11 +581,16 @@ describe('selection and grouping', () => {
     cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
     expect(cut?.seams?.[2].width).toBe(20);
 
-    store.resetCutSeam(id, 2);
+    // Clearing a value hands it back to the cut template instead of resetting the seam.
+    store.setCutSeam(id, { width: undefined }, 2);
     cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
-    expect(cut?.seams?.[2].kind).toBe(useProjectStore.getState().doc.cut.seam.kind);
-    expect(cut?.seams?.[2].position).toBe(0.5);
-    expect(cut?.seams?.[2].width).toBe(useProjectStore.getState().doc.cut.seam.width);
+    expect(cut?.seams?.[2].width).toBeUndefined();
+    expect(cut?.seams?.[2].kind).toBe('dovetail');
+    // Clearing the last key drops the override list entirely.
+    store.setCutSeam(id, { kind: undefined }, 2);
+    cut = useProjectStore.getState().doc.cut.cuts.find((item) => item.id === id);
+    expect(cut?.seams).toBeUndefined();
+    expect(cut?.seam.width).toBe(useProjectStore.getState().doc.cut.seam.width);
 
     store.setCutSeam(id, { kind: 'dovetail', width: 20 }, 2);
     store.applyCutSeamToAll(id, 2);

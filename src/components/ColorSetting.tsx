@@ -76,7 +76,7 @@ export function ColorSetting({
 
   return (
     <Group justify="space-between" wrap="nowrap">
-      <Text size="xs">{label}</Text>
+      <Text className="field-label">{label}</Text>
       <Group gap={6} wrap="nowrap">
         {inherited ? (
           <Text size="xs" c="dimmed">

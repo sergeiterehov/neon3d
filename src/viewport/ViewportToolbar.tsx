@@ -237,7 +237,7 @@ export function ViewportToolbar() {
                 ))}
                 <div>
                   <Group justify="space-between">
-                    <Text size="xs">{t('viewport.overlayOpacity')}</Text>
+                    <Text className="field-label">{t('viewport.overlayOpacity')}</Text>
                     <Text size="xs" c="dimmed" className="mono">
                       {Math.round(viewSettings.overlayOpacity * 100)}%
                     </Text>
@@ -254,7 +254,7 @@ export function ViewportToolbar() {
                 {hasReference ? (
                   <div>
                     <Group justify="space-between">
-                      <Text size="xs">{t('viewport.referenceOpacity')}</Text>
+                      <Text className="field-label">{t('viewport.referenceOpacity')}</Text>
                       <Text size="xs" c="dimmed" className="mono">
                         {Math.round(referenceOpacity * 100)}%
                       </Text>

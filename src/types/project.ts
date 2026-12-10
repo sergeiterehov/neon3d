@@ -213,9 +213,10 @@ export interface FrameSettings {
 }
 
 
-export type JointKind = 'plate-glue' | 'plate-screw' | 'frame-bridge';
-
 export type SeamKind = 'butt' | 'dovetail';
+
+/** Only the keys a seam overrides; the rest follows the cut template. */
+export type CutSeamOverride = Partial<CutSeamSettings>;
 
 /** Shape of the seam between two base pieces. */
 export interface CutSeamSettings {
@@ -232,26 +233,6 @@ export interface CutSeamSettings {
   direction: 1 | -1;
 }
 
-/** Fastening settings for one cut line. */
-export interface CutJointSettings {
-  kind: JointKind;
-  plateLength: number;
-  plateWidth: number;
-  plateThickness: number;
-  /** Clearance between the plate/pins and the base holes. */
-  clearance: number;
-  pinDiameter: number;
-  pinDepth: number;
-  screwDiameter: number;
-  screwLength: number;
-  screwPilot: number;
-  screwPilotDepth: number;
-  /** Length of the frame segment bridging the seam, measured along the frame profile. */
-  bridgeLength: number;
-  /** Manual position of the plate along the cut, 0–1; undefined = auto. */
-  position?: number;
-}
-
 export interface CutLine {
   id: string;
   /** Line in the XY plane; the cut is the full vertical plane through it. */
@@ -260,7 +241,7 @@ export interface CutLine {
   /** Template seam settings; also the first seam's dovetail. */
   seam: CutSeamSettings;
   /** Per-seam overrides of the seam shape, ordered along the cut from a to b. */
-  seams?: CutSeamSettings[];
+  seams?: CutSeamOverride[];
   /** Frame cut offset for this cut, mm; the project value is used when absent. */
   frameOffset?: number;
 }

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { produce } from 'immer';
 import type {
   CutLine,
+  CutSeamOverride,
   CutSeamSettings,
   NodeKind,
   PathArc,
@@ -32,6 +33,7 @@ import {
   translateSubpath,
 } from '../path/edit';
 import { computeStripMetrics, magnetFitNode } from '../path/strip';
+import { seamAt } from '../geometry/cuts';
 import { effectivePathIds, topLevelGroups, descendantGroupIds, descendantPathIds } from '../path/groups';
 import {
   angleOf,
@@ -114,13 +116,12 @@ interface ProjectStore {
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
   /** Frame cut offset of one cut; cleared it follows the project value again. */
   setCutFrameOffset: (id: string, value: number | undefined) => void;
+  /** Write or clear one seam override; `undefined` restores the template value. */
   setCutSeam: (id: string, patch: Partial<CutSeamSettings>, seam?: number) => void;
   /** Project-wide seam template; also repaints every cut that follows it. */
   setCutSeamDefault: (patch: Partial<CutSeamSettings>) => void;
   /** Copy one seam's dovetail settings to every seam of the cut. */
   applyCutSeamToAll: (id: string, seam?: number) => void;
-  /** Drop a seam's overrides and go back to the defaults (middle of the seam). */
-  resetCutSeam: (id: string, seam?: number) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
   /** Display settings are part of the project; they never enter the undo history. */
@@ -752,29 +753,24 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       const cut = draft.cut.cuts.find((item) => item.id === id);
       if (!cut) return;
       const seams = [...(cut.seams ?? [])];
-      const settings = { ...(seams[seam] ?? cut.seam), ...patch };
-      seams[seam] = settings;
-      cut.seams = seams;
-      if (seam === 0) cut.seam = settings;
-    });
-  },
-  resetCutSeam: (id, seam = 0) => {
-    const defaults = { ...get().doc.cut.seam, position: 0.5 };
-    get().commit((draft) => {
-      const cut = draft.cut.cuts.find((item) => item.id === id);
-      if (!cut) return;
-      const seams = [...(cut.seams ?? [])];
-      while (seams.length <= seam) seams.push({ ...cut.seam });
-      seams[seam] = { ...defaults };
-      cut.seams = seams;
-      if (seam === 0) cut.seam = { ...defaults };
+      // Undefined means "follow the cut template" again, so the key is dropped.
+      const next: CutSeamOverride = { ...(seams[seam] ?? {}) };
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) delete next[key as keyof CutSeamOverride];
+        else (next as Record<string, unknown>)[key] = value;
+      }
+      seams[seam] = next;
+      // No override left anywhere: drop the array so the cut follows the template.
+      cut.seams = seams.some((item) => item && Object.keys(item).length > 0)
+        ? seams
+        : undefined;
     });
   },
   applyCutSeamToAll: (id, seam = 0) => {
     get().commit((draft) => {
       const cut = draft.cut.cuts.find((item) => item.id === id);
       if (!cut) return;
-      cut.seam = { ...(cut.seams?.[seam] ?? cut.seam) };
+      cut.seam = seamAt(cut, seam);
       cut.seams = undefined;
     });
   },

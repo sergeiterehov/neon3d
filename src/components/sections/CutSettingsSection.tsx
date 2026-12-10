@@ -1,9 +1,9 @@
-import { Box, Group, SegmentedControl, Switch, Text, Tooltip } from '@mantine/core';
+import { Box, Group, SegmentedControl, Switch, Tooltip } from '@mantine/core';
 import { IconPuzzle } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
 import { NumberField } from '../NumberField';
-import { Hint } from '../Hint';
+import { FieldLabel } from '../Hint';
 import { useProjectStore } from '../../store/projectStore';
 import type { SeamKind } from '../../types/project';
 
@@ -26,7 +26,6 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant } = {
         variant={variant}
         title={t('cut.title')}
         icon={<IconPuzzle size={13} />}
-        description={t('cut.hint')}
         actions={
           <Switch
             size="xs"
@@ -70,12 +69,7 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant } = {
         </Group>
         <Group grow gap="xs">
           <NumberField
-            label={
-              <Group gap={4} wrap="nowrap">
-                <Text size="xs">{t('cut.minPiece')}</Text>
-                <Hint text={t('cut.minPieceHint')} />
-              </Group>
-            }
+            label={<FieldLabel hint={t('cut.minPieceHint')}>{t('cut.minPiece')}</FieldLabel>}
             value={doc.cut.minPiece}
             min={0}
             max={30}
@@ -85,12 +79,7 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant } = {
             onChange={setCutMinPiece}
           />
           <NumberField
-            label={
-              <Group gap={4} wrap="nowrap">
-                <Text size="xs">{t('cut.gap')}</Text>
-                <Hint text={t('cut.gapHint')} />
-              </Group>
-            }
+            label={<FieldLabel hint={t('cut.gapHint')}>{t('cut.gap')}</FieldLabel>}
             value={doc.cut.gap}
             min={0}
             max={3}
@@ -104,10 +93,9 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant } = {
 
       <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
         <SectionCard variant="sub" title={t('cut.joint')}>
-          <Group gap={6} wrap="nowrap" mb={4}>
-            <Text size="xs">{t('cut.seamKind')}</Text>
-            <Hint text={t('cut.seamKindHint')} />
-          </Group>
+          <FieldLabel hint={t('cut.seamKindHint')} mb={4}>
+            {t('cut.seamKind')}
+          </FieldLabel>
           <SegmentedControl
             size="xs"
             fullWidth
@@ -187,10 +175,7 @@ export function CutSettingsSection({ variant }: { variant?: SectionVariant } = {
           {frameJoint.enabled && doc.frame.enabled ? (
             <NumberField
               label={
-                <Group gap={4} wrap="nowrap">
-                  <Text size="xs">{t('cut.frameOffset')}</Text>
-                  <Hint text={t('cut.frameOffsetHint')} />
-                </Group>
+                <FieldLabel hint={t('cut.frameOffsetHint')}>{t('cut.frameOffset')}</FieldLabel>
               }
               value={frameJoint.offset}
               min={1}

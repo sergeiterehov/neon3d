@@ -172,7 +172,7 @@ export function ExportDialog() {
     >
       <Stack gap="sm">
         <div>
-          <Text size="xs" mb={4}>
+          <Text className="field-label" mb={4}>
             {t('common.export')}
           </Text>
           <SegmentedControl
@@ -196,7 +196,7 @@ export function ExportDialog() {
 
         {format !== 'project' ? (
           <div>
-            <Text size="xs" mb={4}>
+            <Text className="field-label" mb={4}>
               {t('model.part')}
             </Text>
             <Select
@@ -232,7 +232,7 @@ export function ExportDialog() {
 
         {format === 'stl' ? (
           <div>
-            <Text size="xs" mb={4}>
+            <Text className="field-label" mb={4}>
               {t('export.quality')}
             </Text>
             <SegmentedControl

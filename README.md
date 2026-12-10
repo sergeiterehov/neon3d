@@ -260,8 +260,9 @@ model.
   inspector says “Lock reduced to W×D mm”.
 - **Seam points:** every seam shows a point in the viewport even when no lock could be placed
   (green — tab, amber — nothing), so a failed seam can be dragged and fixed instead of silently
-  disappearing. “Auto” searches width, depth, flank angle, tab side and offset for the selected
-  seam and applies the first lock that fits; “Reset” puts the seam back to the defaults.
+  disappearing. Fitting is always automatic: the lock is placed, shifted and shrunk on its own,
+  so there is no “Auto” button. The seam's width and depth are overrides — an empty field shows
+  the project value as a placeholder, and clearing it hands the value back to the project.
 - **Checks:** every piece must fit the bed; a cut must not cross a hole.
 - **Export:** with cutting enabled, “Export → All pieces (single STEP/STL)” writes every piece
   and wall arc into one file; “Pieces (ZIP)” writes each piece as a separate STEP/STL. The model

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import { clampIntoSeam, seamDetour, seamFraction } from '../geometry/cuts';
+import { clampIntoSeam, seamAt, seamDetour, seamFraction } from '../geometry/cuts';
 import { pointerToWorld } from './helpers';
 import type { Vec2 } from '../types/project';
 
@@ -290,7 +290,7 @@ export function CutEditor() {
           <>
             {seams.map((seam) => {
               const span = seam.end - seam.start;
-              const settings = selected.seams?.[seam.index] ?? selected.seam;
+              const settings = seamAt(selected, seam.index);
               const tab = plan.dovetails.find(
                 (item) => item.cutId === selected.id && item.seam === seam.index,
               );

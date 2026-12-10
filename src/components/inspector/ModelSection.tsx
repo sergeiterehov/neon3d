@@ -161,7 +161,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
       </Group>
       <div>
         <Group justify="space-between">
-          <Text size="xs">{t('model.opacity')}</Text>
+          <Text className="field-label">{t('model.opacity')}</Text>
           <Text size="xs" c="dimmed" className="mono">
             {Math.round(modelOpacity * 100)}%
           </Text>
@@ -177,7 +177,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
       </div>
       <div>
         <Group justify="space-between">
-          <Text size="xs">{t('model.explode')}</Text>
+          <Text className="field-label">{t('model.explode')}</Text>
           <Text size="xs" c="dimmed" className="mono">
             {Math.round(explode * 100)}%
           </Text>
@@ -192,7 +192,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
         />
       </div>
       <div>
-        <Text size="xs" mb={3}>
+        <Text className="field-label" mb={3}>
           {t('viewport.base')}
         </Text>
         <SegmentedControl
@@ -208,7 +208,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
         />
       </div>
       <div>
-        <Text size="xs" mb={3}>
+        <Text className="field-label" mb={3}>
           {t('viewport.frame')}
         </Text>
         <SegmentedControl

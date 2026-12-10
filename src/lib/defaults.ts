@@ -5,6 +5,7 @@ import type {
   Vec2,
   CutLine,
   CutSeamSettings,
+  CutSeamOverride,
   CutSettings,
   DisplayMode,
   FrameSettings,
@@ -465,9 +466,11 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
         seam.position = 0.5;
       }
       const seams = Array.isArray(cut.seams)
-        ? cut.seams.map((item) => normalizeSeam(item, seam))
+        ? cut.seams.map((item) => normalizeSeamOverride(item))
         : [];
-      if (legacySeam) for (const item of seams) item.position = 0.5;
+      if (legacySeam) {
+        for (const item of seams) if (item.position !== undefined) item.position = 0.5;
+      }
       cuts.push({
         id: cut.id,
         a: { x: cut.a.x, y: cut.a.y },
@@ -506,6 +509,27 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
     frame: frameJoint,
     seam: legacySeam ? { ...seamDefaults, position: 0.5 } : seamDefaults,
   };
+}
+
+/** A seam override keeps only the keys the file actually sets. */
+function normalizeSeamOverride(input: unknown): CutSeamOverride {
+  const source = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const number = (value: unknown, min: number, max: number): number | undefined => {
+    const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
+    return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : undefined;
+  };
+  const override: CutSeamOverride = {};
+  if (source.kind === 'dovetail' || source.kind === 'butt') override.kind = source.kind;
+  const position = number(source.position, 0, 1);
+  if (position !== undefined) override.position = position;
+  const width = number(source.width, 8, 120);
+  if (width !== undefined) override.width = width;
+  const depth = number(source.depth, 2, 40);
+  if (depth !== undefined) override.depth = depth;
+  const angle = number(source.angle, 0, 30);
+  if (angle !== undefined) override.angle = angle;
+  if (source.direction === 1 || source.direction === -1) override.direction = source.direction;
+  return override;
 }
 
 function normalizeSeam(input: unknown, fallback: CutSeamSettings): CutSeamSettings {

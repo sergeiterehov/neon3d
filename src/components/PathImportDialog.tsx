@@ -79,7 +79,7 @@ export function PathImportDialog() {
         />
         <Group grow align="flex-end">
           <div>
-            <Text size="xs" mb={4}>
+            <Text className="field-label" mb={4}>
               {t('svg.scaleMode')}
             </Text>
             <SegmentedControl
