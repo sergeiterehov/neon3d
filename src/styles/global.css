@@ -341,9 +341,20 @@ textarea {
   border-bottom-color: transparent;
 }
 
-/* Icon buttons that sit next to inputs share their surface: flat, no outline */
+/*
+ * Icon buttons that sit next to inputs share their surface: flat, no outline.
+ * Mantine puts its variant variables inline on the element, so these need
+ * importance to win.
+ */
 .flat-action {
-  --ai-bd: transparent;
+  --ai-bd: transparent !important;
+}
+
+/* Toggles such as the aspect lock light up while they are on */
+.flat-action[aria-pressed='true'] {
+  --ai-bg: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4)) !important;
+  --ai-hover: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3)) !important;
+  --ai-color: var(--mantine-color-bright) !important;
 }
 
 /* Reference preview: clicking it replaces the picture, the trash shows on hover */
