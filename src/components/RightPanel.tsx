@@ -13,6 +13,8 @@ import { useTranslation } from 'react-i18next';
 import { WorkAreaSection } from './sections/WorkAreaSection';
 import { ReferenceSection } from './sections/ReferenceSection';
 import { TapeSection } from './sections/TapeSection';
+import { TapeUsageSection } from './sections/TapeUsageSection';
+import { TapeRoutingSection } from './sections/TapeRoutingSection';
 import { BaseSection } from './sections/BaseSection';
 import { FrameSection } from './sections/FrameSection';
 import { ProfileSection } from './sections/ProfileSection';
@@ -123,6 +125,9 @@ export function RightPanel() {
         </Tabs.Panel>
         <Tabs.Panel value="tape" p="sm">
           <TapeSection variant="panel" />
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <TapeUsageSection variant="panel" />
+          </div>
         </Tabs.Panel>
         <Tabs.Panel value="model" p="sm">
           <BaseSection variant="panel" />
@@ -131,6 +136,9 @@ export function RightPanel() {
           </div>
           <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
             <ProfileSection variant="sub" />
+          </div>
+          <div style={{ marginTop: 'var(--mantine-spacing-md)' }}>
+            <TapeRoutingSection variant="sub" />
           </div>
         </Tabs.Panel>
         <Tabs.Panel value="cut" p="sm">

@@ -396,10 +396,12 @@ src/
   the hole marker colour, cut icons use the cut line colour. There is a single, native row
   highlight. SVG import lives in the “File” menu.
 - The fastening settings in the cut inspector are a plain subsection, without a card.
-- The right panel is a set of icon tabs: **Work area** (reference as a subsection), **Strip**,
-  **Model** (base + frame), **Print cut**, **Checks** with a count badge (orange for warnings, red
-  for errors) and the contextual **Path** tab with the “Strip and cut pitch” and “Selected node”
-  subsections. Subsections use a subtitle, without a card and without side padding.
+- The right panel is a set of icon tabs: **Work area** (reference as a subsection), **LED strip**
+  (palette, size, cut pitch and tolerance, voltage and power, then the **Tape usage** section),
+  **Model** (base, frame, profile and the tape routing with its wire holes and channel fit),
+  **Print cut**, **Checks** with a count badge (orange for warnings, red for errors) and the
+  contextual **Path** tab with the “Strip and cut pitch” and “Selected node” subsections.
+  Subsections use a subtitle, without a card and without side padding.
 - Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
   2D geometry opacity, statistics and the “Build” button) live in the window behind the
   **Display** button in the viewport. They are stored in the project, so a reopened file keeps the
