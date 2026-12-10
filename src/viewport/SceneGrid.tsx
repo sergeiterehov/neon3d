@@ -2,11 +2,10 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useComputedColorScheme } from '@mantine/core';
 import { useProjectStore } from '../store/projectStore';
-import { useUIStore } from '../store/uiStore';
 
 export function SceneGrid() {
   const work = useProjectStore((state) => state.doc.workArea);
-  const visible = useUIStore((state) => state.show.grid);
+  const visible = useProjectStore((state) => state.doc.view.layers.grid);
   const scheme = useComputedColorScheme('dark');
   const extent = Math.max(work.width, work.height) * 2.4;
   const cell = work.width > 350 ? 10 : work.width > 100 ? 5 : 1;

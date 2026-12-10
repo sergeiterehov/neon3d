@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
 import { Line } from './FatLine';
 import { useProjectStore } from '../store/projectStore';
-import { useUIStore } from '../store/uiStore';
 
 export function WorkAreaGuides() {
   const work = useProjectStore((state) => state.doc.workArea);
-  const visible = useUIStore((state) => state.show.guides);
+  const visible = useProjectStore((state) => state.doc.view.layers.guides);
   const w = work.width / 2;
   const h = work.height / 2;
   const outline = useMemo<[number, number, number][]>(

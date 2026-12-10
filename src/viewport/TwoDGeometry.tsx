@@ -3,6 +3,7 @@ import { Line } from './FatLine';
 import { useComputedColorScheme } from '@mantine/core';
 import * as THREE from 'three';
 import { useUIStore } from '../store/uiStore';
+import { useProjectStore } from '../store/projectStore';
 import { usePlanStore } from '../store/planStore';
 import { ringPolylines, ringSegments, ringsOf, shapesGeometry } from './faceGeometry';
 
@@ -18,10 +19,11 @@ interface TapeStripView {
 /** Flat preview of the base, the strip and its channel while editing in 2D. */
 export function TwoDGeometry() {
   const mode = useUIStore((state) => state.mode);
-  const showBase = useUIStore((state) => state.show.base);
-  const showBaseContour = useUIStore((state) => state.show.baseContour);
-  const showChannel = useUIStore((state) => state.show.channelContour);
-  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const view = useProjectStore((state) => state.doc.view);
+  const showBase = view.layers.base;
+  const showBaseContour = view.layers.baseContour;
+  const showChannel = view.layers.channelContour;
+  const overlayOpacity = view.overlayOpacity;
   const scheme = useComputedColorScheme('dark');
 
   const plan = usePlanStore((state) => state.plan);

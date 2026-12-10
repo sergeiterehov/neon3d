@@ -25,17 +25,18 @@ export function Scene() {
   const pieces = useModelStore((state) => state.pieces);
   const jointParts = useModelStore((state) => state.jointParts);
   const cutEnabled = useProjectStore((state) => state.doc.cut.enabled);
-  const baseDisplay = useUIStore((state) => state.baseDisplay);
-  const frameDisplay = useUIStore((state) => state.frameDisplay);
-  const showEdges = useUIStore((state) => state.showEdges);
-  const showBase = useUIStore((state) => state.show.base);
-  const showFrame = useUIStore((state) => state.show.frame);
-  const showGlow = useUIStore((state) => state.show.glow);
+  const view = useProjectStore((state) => state.doc.view);
+  const baseDisplay = view.baseDisplay;
+  const frameDisplay = view.frameDisplay;
+  const showEdges = view.showEdges;
+  const showBase = view.layers.base;
+  const showFrame = view.layers.frame;
+  const showGlow = view.layers.glow;
   // Without the tape there is nothing to glow.
-  const showTape = useUIStore((state) => state.show.tape);
-  const explode = useUIStore((state) => state.explode);
+  const showTape = view.layers.tape;
+  const explode = view.explode;
+  const modelOpacity = view.modelOpacity;
   const mode = useUIStore((state) => state.mode);
-  const modelOpacity = useUIStore((state) => state.modelOpacity);
   const frameDepth = useProjectStore((state) => state.doc.frame.depth);
 
   const dark = scheme === 'dark';

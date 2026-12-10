@@ -3,19 +3,16 @@ import { Suspense, useEffect, useMemo } from 'react';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
-import { useUIStore } from '../store/uiStore';
 import { fittedImageSize } from '../lib/image';
 
 interface ReferenceMeshProps {
   url: string;
   width: number;
   height: number;
-  offsetX: number;
-  offsetY: number;
   opacity: number;
 }
 
-function ReferenceMesh({ url, width, height, offsetX, offsetY, opacity }: ReferenceMeshProps) {
+function ReferenceMesh({ url, width, height, opacity }: ReferenceMeshProps) {
   const texture = useTexture(url);
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -23,7 +20,7 @@ function ReferenceMesh({ url, width, height, offsetX, offsetY, opacity }: Refere
     texture.needsUpdate = true;
   }, [texture]);
   return (
-    <mesh position={[offsetX, offsetY, -0.2]} renderOrder={0}>
+    <mesh position={[0, 0, -0.2]} renderOrder={0}>
       <planeGeometry args={[width, height]} />
       <meshBasicMaterial
         map={texture}
@@ -40,7 +37,7 @@ function ReferenceMesh({ url, width, height, offsetX, offsetY, opacity }: Refere
 export function ReferencePlane() {
   const reference = useProjectStore((state) => state.doc.reference);
   const work = useProjectStore((state) => state.doc.workArea);
-  const visible = useUIStore((state) => state.show.reference);
+  const visible = useProjectStore((state) => state.doc.view.layers.reference);
   const size = useMemo(
     () =>
       fittedImageSize(
@@ -61,8 +58,6 @@ export function ReferencePlane() {
         url={reference.dataUrl}
         width={size.width}
         height={size.height}
-        offsetX={reference.offsetX}
-        offsetY={reference.offsetY}
         opacity={reference.opacity}
       />
     </Suspense>

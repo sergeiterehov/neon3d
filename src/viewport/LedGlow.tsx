@@ -40,8 +40,9 @@ interface GlowStrip {
 export function LedGlow() {
   const doc = useProjectStore((state) => state.doc);
   const mode = useUIStore((state) => state.mode);
-  const glow = useUIStore((state) => state.show.glow);
-  const tape = useUIStore((state) => state.show.tape);
+  const view = useProjectStore((state) => state.doc.view);
+  const glow = view.layers.glow;
+  const tape = view.layers.tape;
   const dragging = useUIStore((state) => state.dragging);
   // The 3D model waits for the end of a drag, so the glow does too: extruding every
   // run and its halos anew for each pointer position would stall the frame.

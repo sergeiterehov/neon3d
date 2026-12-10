@@ -39,17 +39,19 @@ export function ViewportToolbar() {
   const setTool = useUIStore((state) => state.setTool);
   const mode = useUIStore((state) => state.mode);
   const setMode = useUIStore((state) => state.setMode);
-  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
-  const setOverlayOpacity = useUIStore((state) => state.setOverlayOpacity);
   const snapGrid = useUIStore((state) => state.snapGrid);
   const magnet = useUIStore((state) => state.magnet);
   const setSnapGrid = useUIStore((state) => state.setSnapGrid);
   const setMagnet = useUIStore((state) => state.setMagnet);
   const view = useUIStore((state) => state.view);
   const setView = useUIStore((state) => state.setView);
-  const show = useUIStore((state) => state.show);
-  const toggleShow = useUIStore((state) => state.toggleShow);
   const openModal = useUIStore((state) => state.openModal);
+  const viewSettings = useProjectStore((state) => state.doc.view);
+  const toggleLayer = useProjectStore((state) => state.toggleLayer);
+  const updateView = useProjectStore((state) => state.updateView);
+  const referenceOpacity = useProjectStore((state) => state.doc.reference.opacity);
+  const hasReference = useProjectStore((state) => !!state.doc.reference.dataUrl);
+  const setReferenceOpacity = useProjectStore((state) => state.setReferenceOpacity);
   const storedPalette = useProjectStore((state) => state.doc.tape.palette);
   const palette = useMemo(() => normalizePalette(storedPalette), [storedPalette]);
   const activeColor = useProjectStore((state) => state.doc.tape.activeColor);
@@ -228,15 +230,15 @@ export function ViewportToolbar() {
                     key={key}
                     size="xs"
                     label={label}
-                    checked={show[key]}
-                    onChange={() => toggleShow(key)}
+                    checked={viewSettings.layers[key]}
+                    onChange={() => toggleLayer(key)}
                   />
                 ))}
                 <div>
                   <Group justify="space-between">
                     <Text size="xs">{t('viewport.overlayOpacity')}</Text>
                     <Text size="xs" c="dimmed" className="mono">
-                      {Math.round(overlayOpacity * 100)}%
+                      {Math.round(viewSettings.overlayOpacity * 100)}%
                     </Text>
                   </Group>
                   <Slider
@@ -244,10 +246,28 @@ export function ViewportToolbar() {
                     min={0.1}
                     max={1}
                     step={0.01}
-                    value={overlayOpacity}
-                    onChange={setOverlayOpacity}
+                    value={viewSettings.overlayOpacity}
+                    onChange={(value) => updateView({ overlayOpacity: value })}
                   />
                 </div>
+                {hasReference ? (
+                  <div>
+                    <Group justify="space-between">
+                      <Text size="xs">{t('viewport.referenceOpacity')}</Text>
+                      <Text size="xs" c="dimmed" className="mono">
+                        {Math.round(referenceOpacity * 100)}%
+                      </Text>
+                    </Group>
+                    <Slider
+                      size="xs"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      value={referenceOpacity}
+                      onChange={setReferenceOpacity}
+                    />
+                  </div>
+                ) : null}
                 <Divider />
                 <Button
                   size="compact-xs"

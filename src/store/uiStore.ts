@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../types/project';
+import { useProjectStore } from './projectStore';
 
 export type Tool = 'select' | 'pen' | 'arc' | 'cut' | 'ruler';
 export type EditorMode = '2d' | '3d';
@@ -15,23 +16,6 @@ export interface ArcState {
 const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });
 export type CameraView = 'front' | 'top' | 'iso';
 export type RightTab = 'workArea' | 'tape' | 'model' | 'cut' | 'path' | 'ruler' | 'checks';
-export type DisplayMode = 'solid' | 'ghost' | 'hidden';
-
-export interface ShowFlags {
-  grid: boolean;
-  guides: boolean;
-  reference: boolean;
-  base: boolean;
-  frame: boolean;
-  path: boolean;
-  cutMarks: boolean;
-  holes: boolean;
-  rulers: boolean;
-  baseContour: boolean;
-  channelContour: boolean;
-  tape: boolean;
-  glow: boolean;
-}
 
 interface UIStore {
   mode: EditorMode;
@@ -45,13 +29,6 @@ interface UIStore {
   view: CameraView;
   viewRequest: number;
   ortho: boolean;
-  show: ShowFlags;
-  baseDisplay: DisplayMode;
-  frameDisplay: DisplayMode;
-  showEdges: boolean;
-  modelOpacity: number;
-  overlayOpacity: number;
-  explode: number;
   snapGrid: boolean;
   /** Lightweight marker while dragging a joint slider (no rebuild yet). */
   cutPreview: { cutId: string; position: number } | null;
@@ -77,15 +54,8 @@ interface UIStore {
   setSelectedPiece: (id: string | null) => void;
   setArc: (patch: Partial<ArcState>) => void;
   resetArc: () => void;
-  setModelOpacity: (value: number) => void;
-  setOverlayOpacity: (value: number) => void;
   setView: (view: CameraView) => void;
   setOrtho: (ortho: boolean) => void;
-  toggleShow: (key: keyof ShowFlags) => void;
-  setBaseDisplay: (mode: DisplayMode) => void;
-  setFrameDisplay: (mode: DisplayMode) => void;
-  setShowEdges: (show: boolean) => void;
-  setExplode: (explode: number) => void;
   setSnapGrid: (value: boolean) => void;
   setCutPreview: (preview: { cutId: string; position: number } | null) => void;
   setDragging: (dragging: boolean) => void;
@@ -116,27 +86,6 @@ export const useUIStore = create<UIStore>()((set) => ({
   view: 'iso',
   viewRequest: 0,
   ortho: true,
-  show: {
-    grid: true,
-    guides: true,
-    reference: true,
-    base: true,
-    frame: true,
-    path: true,
-    cutMarks: true,
-    holes: true,
-    rulers: true,
-    baseContour: true,
-    channelContour: true,
-    tape: true,
-    glow: true,
-  },
-  baseDisplay: 'solid',
-  frameDisplay: 'solid',
-  showEdges: true,
-  modelOpacity: 1,
-  overlayOpacity: 0.9,
-  explode: 0,
   snapGrid: true,
   cutPreview: null,
   dragging: false,
@@ -153,34 +102,19 @@ export const useUIStore = create<UIStore>()((set) => ({
   // Each mode keeps its own camera pose in the rig, so switching never moves it.
   setMode: (mode) => set({ mode, ortho: mode === '2d' }),
   setRightTab: (rightTab) => set({ rightTab }),
-  setTool: (tool) =>
-    set((state) => ({
-      tool,
-      arc: emptyArc(),
-      penTargetId: null,
-      // Drawing a cut or a ruler only makes sense with its lines visible.
-      show:
-        tool === 'cut'
-          ? { ...state.show, cutMarks: true }
-          : tool === 'ruler'
-            ? { ...state.show, rulers: true }
-            : state.show,
-    })),
+  setTool: (tool) => {
+    // Drawing a cut or a ruler only makes sense with its layer visible.
+    if (tool === 'cut') useProjectStore.getState().setLayer('cutMarks', true);
+    if (tool === 'ruler') useProjectStore.getState().setLayer('rulers', true);
+    set({ tool, arc: emptyArc(), penTargetId: null });
+  },
   setSelectedCut: (selectedCutId) => set({ selectedCutId, selectedJoint: 0 }),
   setSelectedRuler: (selectedRulerId) => set({ selectedRulerId }),
   openCalibrate: (id) => set({ calibrateRulerId: id, modal: 'calibrate' }),
   setArc: (patch) => set((state) => ({ arc: { ...state.arc, ...patch } })),
   resetArc: () => set({ arc: emptyArc() }),
-  setModelOpacity: (modelOpacity) => set({ modelOpacity }),
-  setOverlayOpacity: (overlayOpacity) => set({ overlayOpacity }),
   setView: (view) => set((state) => ({ view, viewRequest: state.viewRequest + 1 })),
   setOrtho: (ortho) => set({ ortho }),
-  toggleShow: (key) =>
-    set((state) => ({ show: { ...state.show, [key]: !state.show[key] } })),
-  setBaseDisplay: (baseDisplay) => set({ baseDisplay }),
-  setFrameDisplay: (frameDisplay) => set({ frameDisplay }),
-  setShowEdges: (showEdges) => set({ showEdges }),
-  setExplode: (explode) => set({ explode }),
   setSnapGrid: (snapGrid) => set({ snapGrid }),
   setCutPreview: (cutPreview) => set({ cutPreview }),
   setDragging: (dragging) => set({ dragging }),

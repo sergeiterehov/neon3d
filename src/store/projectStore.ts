@@ -11,6 +11,8 @@ import type {
   Subpath,
   TapeRouteMode,
   Vec2,
+  ViewLayers,
+  ViewSettings,
 } from '../types/project';
 import { cloneProject, createDefaultProject, normalizeProject, STORAGE_KEY } from '../lib/defaults';
 import { scaleDocumentPoints } from '../path/scale';
@@ -112,6 +114,11 @@ interface ProjectStore {
   resetCutSeam: (id: string, seam?: number) => void;
   deleteCut: (id: string) => void;
   setCuts: (lines: { a: Vec2; b: Vec2 }[]) => void;
+  /** Display settings are part of the project; they never enter the undo history. */
+  updateView: (patch: Partial<ViewSettings>) => void;
+  setLayer: (key: keyof ViewLayers, value: boolean) => void;
+  toggleLayer: (key: keyof ViewLayers) => void;
+  setReferenceOpacity: (value: number, history?: boolean) => void;
   setPathColor: (id: string, color: string | null) => void;
   setPathKind: (id: string, kind: 'strip' | 'construction') => void;
   renamePath: (id: string, name: string) => void;
@@ -346,6 +353,26 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       activeSubpathId: clones[0]?.id ?? null,
     });
   },
+  updateView: (patch) => {
+    get().mutate((draft) => {
+      draft.view = { ...draft.view, ...patch };
+    }, false);
+  },
+  setLayer: (key, value) => {
+    get().mutate((draft) => {
+      draft.view.layers[key] = value;
+    }, false);
+  },
+  toggleLayer: (key) => {
+    get().mutate((draft) => {
+      draft.view.layers[key] = !draft.view.layers[key];
+    }, false);
+  },
+  setReferenceOpacity: (value, history = false) => {
+    get().mutate((draft) => {
+      draft.reference.opacity = Math.min(1, Math.max(0.05, value));
+    }, history);
+  },
   setPathColor: (id, color) => {
     const subpath = get().doc.subpaths.find((item) => item.id === id);
     if (!subpath || subpath.kind === 'construction') return;
@@ -570,28 +597,21 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
     const reference = doc.reference;
     const scaleReference = !!area.scaleModel || !!area.scaleReference;
     let referenceScale = reference.scale;
-    let referenceX = reference.offsetX;
-    let referenceY = reference.offsetY;
-    if (reference.dataUrl) {
-      if (scaleReference) {
-        referenceX = reference.offsetX * sx;
-        referenceY = reference.offsetY * sy;
-      } else {
-        const before = fittedImageSize(
-          reference.naturalWidth,
-          reference.naturalHeight,
-          area.width,
-          area.height,
-        );
-        const after = fittedImageSize(
-          reference.naturalWidth,
-          reference.naturalHeight,
-          nextWidth,
-          nextHeight,
-        );
-        const factor = before.width > 0 ? after.width / before.width : 1;
-        referenceScale = factor > 0 ? reference.scale / factor : reference.scale;
-      }
+    if (reference.dataUrl && !scaleReference) {
+      const before = fittedImageSize(
+        reference.naturalWidth,
+        reference.naturalHeight,
+        area.width,
+        area.height,
+      );
+      const after = fittedImageSize(
+        reference.naturalWidth,
+        reference.naturalHeight,
+        nextWidth,
+        nextHeight,
+      );
+      const factor = before.width > 0 ? after.width / before.width : 1;
+      referenceScale = factor > 0 ? reference.scale / factor : reference.scale;
     }
     get().commit((draft) => {
       draft.workArea.width = nextWidth;
@@ -600,8 +620,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       draft.rulers = scaled.rulers;
       draft.cut.cuts = scaled.cut.cuts;
       draft.reference.scale = referenceScale;
-      draft.reference.offsetX = referenceX;
-      draft.reference.offsetY = referenceY;
     });
   },
   addRuler: (a, b) => {

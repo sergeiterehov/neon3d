@@ -4,6 +4,7 @@ import {
   IconBox,
   IconBulb,
   IconCircleCheck,
+  IconFrame,
   IconRoute,
   IconRuler2,
   IconScissors,
@@ -53,7 +54,7 @@ export function RightPanel() {
   const groupOnly = selectedGroupIds.length === 1 && selectedPathIds.length === 0;
 
   const tabs: { value: RightTab; icon: ReactNode; label: string; badge?: ReactNode }[] = [
-    { value: 'workArea', icon: <IconRuler2 size={17} />, label: t('sections.workArea') },
+    { value: 'workArea', icon: <IconFrame size={17} />, label: t('sections.workArea') },
     { value: 'tape', icon: <IconBulb size={17} />, label: t('sections.tape') },
     { value: 'model', icon: <IconBox size={17} />, label: t('sections.model') },
     { value: 'cut', icon: <IconScissors size={17} />, label: t('cut.title') },

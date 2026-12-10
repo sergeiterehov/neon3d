@@ -232,7 +232,7 @@ export function CutEditor() {
   const preview = useUIStore((state) => state.cutPreview);
   const cuts = useProjectStore((state) => state.doc.cut.cuts);
   const selectedJoint = useUIStore((state) => state.selectedJoint);
-  const showMarks = useUIStore((state) => state.show.cutMarks);
+  const showMarks = useProjectStore((state) => state.doc.view.layers.cutMarks);
   const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const plannedCut = usePlanStore((state) => state.plan?.cut ?? null);

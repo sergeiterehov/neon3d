@@ -6,8 +6,12 @@ import type {
   CutLine,
   CutSeamSettings,
   CutSettings,
+  DisplayMode,
   PathArc,
   ProjectDoc,
+  ReferenceSettings,
+  ViewLayers,
+  ViewSettings,
 } from '../types/project';
 import { syncClones } from '../path/clones';
 import { DEFAULT_PALETTE, isHexColor, normalizePalette } from '../path/colors';
@@ -17,6 +21,34 @@ export const STORAGE_KEY = 'neon3d.project.v1';
 
 /** Bumped when stored data needs a migration (2: seam offsets became seam-relative). */
 export const SCHEMA_VERSION = 2;
+
+const DEFAULT_LAYERS: ViewLayers = {
+  grid: true,
+  guides: true,
+  reference: true,
+  base: true,
+  frame: true,
+  path: true,
+  cutMarks: true,
+  holes: true,
+  rulers: true,
+  baseContour: true,
+  channelContour: true,
+  tape: true,
+  glow: true,
+};
+
+export function defaultViewSettings(): ViewSettings {
+  return {
+    layers: { ...DEFAULT_LAYERS },
+    baseDisplay: 'solid',
+    frameDisplay: 'solid',
+    showEdges: true,
+    modelOpacity: 1,
+    overlayOpacity: 0.9,
+    explode: 0,
+  };
+}
 
 export function createDefaultProject(): ProjectDoc {
   return {
@@ -36,8 +68,6 @@ export function createDefaultProject(): ProjectDoc {
       naturalHeight: 0,
       opacity: 0.55,
       scale: 1,
-      offsetX: 0,
-      offsetY: 0,
     },
     tape: {
       width: 4,
@@ -83,6 +113,7 @@ export function createDefaultProject(): ProjectDoc {
     subpaths: [createSampleSubpath()],
     groups: [],
     rulers: [],
+    view: defaultViewSettings(),
     cut: {
       enabled: false,
       printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
@@ -161,6 +192,51 @@ function normalizeRulers(input: unknown): RulerLine[] {
   return rulers;
 }
 
+/** Keep only the fields the reference actually has; older files carried offsets. */
+function normalizeReference(
+  input: unknown,
+  fallback: ReferenceSettings,
+): ReferenceSettings {
+  const source = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const positive = (value: unknown, otherwise: number): number =>
+    Number.isFinite(value) && (value as number) > 0 ? (value as number) : otherwise;
+  return {
+    dataUrl: typeof source.dataUrl === 'string' ? source.dataUrl : undefined,
+    fileName: typeof source.fileName === 'string' ? source.fileName : undefined,
+    naturalWidth: positive(source.naturalWidth, fallback.naturalWidth),
+    naturalHeight: positive(source.naturalHeight, fallback.naturalHeight),
+    opacity: Math.min(1, Math.max(0.05, positive(source.opacity, fallback.opacity))),
+    scale: positive(source.scale, fallback.scale),
+  };
+}
+
+function ratio(value: unknown, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value as number)) : fallback;
+}
+
+function normalizeView(input: unknown, fallback: ViewSettings): ViewSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<ViewSettings>) : {};
+  const layers = source.layers && typeof source.layers === 'object' ? source.layers : {};
+  const display = (value: unknown, otherwise: DisplayMode): DisplayMode =>
+    value === 'solid' || value === 'ghost' || value === 'hidden' ? value : otherwise;
+  return {
+    layers: Object.fromEntries(
+      Object.entries(fallback.layers).map(([key, value]) => [
+        key,
+        typeof (layers as Record<string, unknown>)[key] === 'boolean'
+          ? ((layers as Record<string, boolean>)[key])
+          : value,
+      ]),
+    ) as unknown as ViewLayers,
+    baseDisplay: display(source.baseDisplay, fallback.baseDisplay),
+    frameDisplay: display(source.frameDisplay, fallback.frameDisplay),
+    showEdges: source.showEdges === undefined ? fallback.showEdges : !!source.showEdges,
+    modelOpacity: ratio(source.modelOpacity, fallback.modelOpacity),
+    overlayOpacity: ratio(source.overlayOpacity, fallback.overlayOpacity),
+    explode: ratio(source.explode, fallback.explode),
+  };
+}
+
 function normalizeBase(input: unknown, fallback: BaseSettings): BaseSettings {
   const source = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   // Legacy "contour" base filled closed paths; it became the stroke fill flag.
@@ -196,7 +272,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
       scaleReference:
         !!doc.workArea?.scaleModel || doc.workArea?.scaleReference !== false,
     },
-    reference: { ...base.reference, ...(doc.reference ?? {}) },
+    reference: normalizeReference(doc.reference, base.reference),
     tape: {
       ...base.tape,
       ...(doc.tape ?? {}),
@@ -279,6 +355,7 @@ export function normalizeProject(input: unknown): ProjectDoc {
     groups: normalizeGroups(doc.groups),
     rulers: normalizeRulers(doc.rulers),
     cut: normalizeCut(doc.cut, base.cut, doc.schemaVersion !== SCHEMA_VERSION),
+    view: normalizeView(doc.view, base.view),
   };
 
   const groupIds = new Set(result.groups.map((group) => group.id));

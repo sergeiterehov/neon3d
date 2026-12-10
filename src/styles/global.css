@@ -341,6 +341,11 @@ textarea {
   border-bottom-color: transparent;
 }
 
+/* Inputs inside popovers sit on the popover surface: give them a lighter fill */
+.mantine-Popover-dropdown .mantine-Input-input {
+  --input-bg: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-5));
+}
+
 /* Ruler length label drawn over the 2D view */
 .ruler-label {
   display: inline-block;

@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { MeshData } from '../types/project';
-import type { DisplayMode } from '../store/uiStore';
+import type { DisplayMode, MeshData } from '../types/project';
 
 interface ModelMeshProps {
   data?: MeshData;

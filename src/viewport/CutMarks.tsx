@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
-import { useUIStore } from '../store/uiStore';
 import { modulo } from '../path/strip';
 import { usePlanStore } from '../store/planStore';
 import { pointAlongPolyline, polylineLength } from '../geometry/polyline';
@@ -34,8 +33,9 @@ export function CutMarks() {
   const thickness = useProjectStore((state) => state.doc.base.thickness);
   const pitchSetting = useProjectStore((state) => state.doc.tape.cutPitch);
   const plan = usePlanStore((state) => state.plan);
-  const show = useUIStore((state) => state.show.cutMarks);
-  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const view = useProjectStore((state) => state.doc.view);
+  const show = view.layers.cutMarks;
+  const overlayOpacity = view.overlayOpacity;
   const z = thickness + 0.14;
 
   const data = useMemo(() => {

@@ -2,22 +2,26 @@ import { useRef, useState } from 'react';
 import {
   ActionIcon,
   Box,
-  Button,
   FileButton,
   Group,
   Image,
   Progress,
   Stack,
   Text,
+  Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconPhoto, IconTrash, IconUpload } from '@tabler/icons-react';
+import {
+  IconArrowsMaximize,
+  IconPhoto,
+  IconTrash,
+  IconUpload,
+} from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { SectionCard, type SectionVariant } from '../SectionCard';
-import { DeferredSlider } from '../DeferredSlider';
 import { NumberField } from '../NumberField';
 import { useProjectStore } from '../../store/projectStore';
-import { fittedImageSize, processReferenceImage } from '../../lib/image';
+import { processReferenceImage } from '../../lib/image';
 
 export function ReferenceSection({ variant }: { variant?: SectionVariant } = {}) {
   const { t } = useTranslation();
@@ -39,8 +43,6 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
           naturalWidth: image.width,
           naturalHeight: image.height,
           scale: 1,
-          offsetX: 0,
-          offsetY: 0,
         };
       });
     } catch (error) {
@@ -51,22 +53,12 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
     }
   };
 
-  const fitted = fittedImageSize(
-    ref.naturalWidth,
-    ref.naturalHeight,
-    doc.workArea.width,
-    doc.workArea.height,
-    ref.scale,
-  );
-
   const fitAreaToImage = () => {
     if (!ref.naturalWidth || !ref.naturalHeight) return;
     const aspect = ref.naturalWidth / ref.naturalHeight;
     commit((draft) => {
       draft.workArea.height = Math.round((draft.workArea.width / aspect) * 100) / 100;
       draft.workArea.lockAspect = true;
-      draft.reference.offsetX = 0;
-      draft.reference.offsetY = 0;
       draft.reference.scale = 1;
     });
   };
@@ -126,89 +118,37 @@ export function ReferenceSection({ variant }: { variant?: SectionVariant } = {})
           >
             <Image src={ref.dataUrl} alt={ref.fileName ?? ''} h={92} fit="contain" />
           </Box>
-          <Group justify="space-between" gap={4}>
-            <Text size="xs" c="dimmed">
-              {t('reference.dimensions')}: {ref.naturalWidth} × {ref.naturalHeight} px
-            </Text>
-            <Text size="xs" c="dimmed">
-              {t('reference.fitInfo', {
-                w: fitted.width.toFixed(1),
-                h: fitted.height.toFixed(1),
-              })}
-            </Text>
+          <Text size="xs" c="dimmed">
+            {t('reference.dimensions')}: {ref.naturalWidth} × {ref.naturalHeight} px
+          </Text>
+          <Group gap="xs" wrap="nowrap" align="flex-end">
+            <div style={{ flex: 1 }}>
+              <NumberField
+                label={t('reference.scale')}
+                value={ref.scale}
+                min={0.05}
+                max={20}
+                step={0.05}
+                precision={2}
+                suffix="×"
+                onChange={(value) =>
+                  commit((draft) => {
+                    draft.reference.scale = value;
+                  })
+                }
+              />
+            </div>
+            <Tooltip label={t('reference.lockAreaToImage')} withArrow openDelay={250}>
+              <ActionIcon
+                size={30}
+                variant="subtle"
+                aria-label={t('reference.lockAreaToImage')}
+                onClick={fitAreaToImage}
+              >
+                <IconArrowsMaximize size={15} />
+              </ActionIcon>
+            </Tooltip>
           </Group>
-          <Box>
-            <Group justify="space-between">
-              <Text size="xs">{t('reference.opacity')}</Text>
-              <Text size="xs" c="dimmed" className="mono">
-                {Math.round(ref.opacity * 100)}%
-              </Text>
-            </Group>
-            <DeferredSlider
-              size="xs"
-              min={0.05}
-              max={1}
-              step={0.05}
-              value={ref.opacity}
-              onCommit={(value) =>
-                commit((draft) => {
-                  draft.reference.opacity = value;
-                })
-              }
-            />
-          </Box>
-          <Group grow gap="xs">
-            <NumberField
-              label={t('reference.scale')}
-              value={ref.scale}
-              min={0.05}
-              max={20}
-              step={0.05}
-              precision={2}
-              suffix="×"
-              onChange={(value) =>
-                commit((draft) => {
-                  draft.reference.scale = value;
-                })
-              }
-            />
-            <NumberField
-              label={t('reference.offsetX')}
-              value={ref.offsetX}
-              min={-5000}
-              max={5000}
-              step={1}
-              precision={1}
-              suffix=" mm"
-              onChange={(value) =>
-                commit((draft) => {
-                  draft.reference.offsetX = value;
-                })
-              }
-            />
-            <NumberField
-              label={t('reference.offsetY')}
-              value={ref.offsetY}
-              min={-5000}
-              max={5000}
-              step={1}
-              precision={1}
-              suffix=" mm"
-              onChange={(value) =>
-                commit((draft) => {
-                  draft.reference.offsetY = value;
-                })
-              }
-            />
-          </Group>
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconPhoto size={14} />}
-            onClick={fitAreaToImage}
-          >
-            {t('reference.lockAreaToImage')}
-          </Button>
         </>
       ) : (
         <Box

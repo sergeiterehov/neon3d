@@ -15,11 +15,14 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 
 ## Features
 
-- **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; opacity, scale,
-  offset; “fit the work area to the image” in one click.
-- **Work area:** dimensions in mm, aspect lock, grid, Photoshop-style guides, axes and
-  dimension labels. “Scale the model” makes paths, cuts and rulers follow the area when it is
-  resized; strip, base and frame parameters stay untouched.
+- **Reference:** PNG/JPG/WebP, drag & drop, aspect-preserving fit and centring; the image scale
+  field carries a one-click “fit the work area to the image ratio” button next to it, and its
+  opacity sits with the other display settings.
+- **Work area:** dimensions in mm with the aspect lock as a toggle button beside them, the grid
+  and the remaining options (grid step, “scale the model”, “scale the reference”) behind the gear
+  icon in the section header, plus Photoshop-style guides, axes and dimension labels. “Scale the
+  model” makes paths, cuts and rulers follow the area when it is resized; strip, base and frame
+  parameters stay untouched.
 - **Rulers:** measuring segments drawn over the 2D view with their length on the label; drag the
   ruler or either end, listed in the tree under **Rulers**. “Calibrate size” takes the real
   length of a ruler and scales the work area, paths, cuts and the other rulers to match it.
@@ -396,8 +399,10 @@ src/
   **Model** (base + frame), **Print cut**, **Checks** with a count badge (orange for warnings, red
   for errors) and the contextual **Path** tab with the “Strip and cut pitch” and “Selected node”
   subsections. Subsections use a subtitle, without a card and without side padding.
-- Display settings (body/frame modes, transparency, explode, edges, layers, statistics and the
-  “Build” button) live in the window behind the **Display** button in the viewport.
+- Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
+  2D geometry opacity, statistics and the “Build” button) live in the window behind the
+  **Display** button in the viewport. They are stored in the project, so a reopened file keeps the
+  layers and transparency it was saved with; changing them never enters the undo history.
 - Number fields apply on Enter or blur; sliders that change the document apply on release (a
   light marker is drawn while dragging). Explanatory texts live in tooltips; options are
   checkboxes; switches with four or more items become dropdowns. Inputs, cards and panels are

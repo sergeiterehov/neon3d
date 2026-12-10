@@ -34,7 +34,7 @@ export function CutPieces({
   baseDisplay,
   frameDisplay,
 }: CutPiecesProps) {
-  const explode = useUIStore((state) => state.explode);
+  const explode = useProjectStore((state) => state.doc.view.explode);
   const selectedPiece = useUIStore((state) => state.selectedPiece);
   const printer = useProjectStore((state) => state.doc.cut.printer);
 

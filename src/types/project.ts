@@ -87,6 +87,39 @@ export interface PathGroup {
   parentId: string | null;
 }
 
+export type DisplayMode = 'solid' | 'ghost' | 'hidden';
+
+/** Which overlay layers the editor draws. */
+export interface ViewLayers {
+  grid: boolean;
+  guides: boolean;
+  reference: boolean;
+  base: boolean;
+  frame: boolean;
+  path: boolean;
+  cutMarks: boolean;
+  holes: boolean;
+  rulers: boolean;
+  baseContour: boolean;
+  channelContour: boolean;
+  tape: boolean;
+  glow: boolean;
+}
+
+/**
+ * Display settings live in the document, so a reopened project looks exactly the
+ * way it was left: layers, body modes, transparency and the exploded view.
+ */
+export interface ViewSettings {
+  layers: ViewLayers;
+  baseDisplay: DisplayMode;
+  frameDisplay: DisplayMode;
+  showEdges: boolean;
+  modelOpacity: number;
+  overlayOpacity: number;
+  explode: number;
+}
+
 export type SceneNodeKind = 'path' | 'group';
 
 export type BaseMethod = 'rect' | 'stroke';
@@ -116,8 +149,6 @@ export interface ReferenceSettings {
   naturalHeight: number;
   opacity: number;
   scale: number;
-  offsetX: number;
-  offsetY: number;
 }
 
 export interface TapeSettings {
@@ -268,6 +299,7 @@ export interface ProjectDoc {
   rulers: RulerLine[];
   /** Print-bed splitting and joint settings. */
   cut: CutSettings;
+  view: ViewSettings;
 }
 
 export interface BuildHole {

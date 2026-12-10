@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
-import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
 
 export function HoleMarkers() {
   const doc = useProjectStore((state) => state.doc);
-  const show = useUIStore((state) => state.show.holes);
-  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const view = useProjectStore((state) => state.doc.view);
+  const show = view.layers.holes;
+  const overlayOpacity = view.overlayOpacity;
   const plan = usePlanStore((state) => state.plan);
   const z = doc.base.thickness + 0.18;
   const radius = Math.max(0.2, doc.tape.holeDiameter / 2);

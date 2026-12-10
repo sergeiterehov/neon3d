@@ -16,6 +16,7 @@ import { SectionCard, type SectionVariant } from '../SectionCard';
 import { useModelStore } from '../../store/modelStore';
 import { useUIStore } from '../../store/uiStore';
 import { useProjectStore } from '../../store/projectStore';
+import type { DisplayMode } from '../../types/project';
 import { ensureModelBuilt } from '../../geometry/useModelBuild';
 import { usePlanStore } from '../../store/planStore';
 
@@ -30,18 +31,16 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
   const building = useModelStore((state) => state.building);
   const occtReady = useModelStore((state) => state.occtReady);
   const error = useModelStore((state) => state.error);
-  const explode = useUIStore((state) => state.explode);
-  const setExplode = useUIStore((state) => state.setExplode);
-  const baseDisplay = useUIStore((state) => state.baseDisplay);
-  const frameDisplay = useUIStore((state) => state.frameDisplay);
-  const setBaseDisplay = useUIStore((state) => state.setBaseDisplay);
-  const setFrameDisplay = useUIStore((state) => state.setFrameDisplay);
-  const showEdges = useUIStore((state) => state.showEdges);
-  const setShowEdges = useUIStore((state) => state.setShowEdges);
   const mode = useUIStore((state) => state.mode);
-  const modelOpacity = useUIStore((state) => state.modelOpacity);
-  const setModelOpacity = useUIStore((state) => state.setModelOpacity);
   const doc = useProjectStore((state) => state.doc);
+  const updateView = useProjectStore((state) => state.updateView);
+  const {
+    explode,
+    baseDisplay,
+    frameDisplay,
+    showEdges,
+    modelOpacity,
+  } = doc.view;
   const buildRevision = useModelStore((state) => state.buildRevision);
   const planRevision = usePlanStore((state) => state.plan?.revision ?? -1);
   const dirty = planRevision !== buildRevision;
@@ -173,7 +172,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
           max={1}
           step={0.01}
           value={modelOpacity}
-          onChange={setModelOpacity}
+          onChange={(value) => updateView({ modelOpacity: value })}
         />
       </div>
       <div>
@@ -183,7 +182,14 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
             {Math.round(explode * 100)}%
           </Text>
         </Group>
-        <Slider size="xs" min={0} max={1} step={0.01} value={explode} onChange={setExplode} />
+        <Slider
+          size="xs"
+          min={0}
+          max={1}
+          step={0.01}
+          value={explode}
+          onChange={(value) => updateView({ explode: value })}
+        />
       </div>
       <div>
         <Text size="xs" mb={3}>
@@ -193,7 +199,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
           size="xs"
           fullWidth
           value={baseDisplay}
-          onChange={(value) => setBaseDisplay(value as 'solid' | 'ghost' | 'hidden')}
+          onChange={(value) => updateView({ baseDisplay: value as DisplayMode })}
           data={[
             { value: 'solid', label: t('common.solid') },
             { value: 'ghost', label: t('common.ghost') },
@@ -209,7 +215,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
           size="xs"
           fullWidth
           value={frameDisplay}
-          onChange={(value) => setFrameDisplay(value as 'solid' | 'ghost' | 'hidden')}
+          onChange={(value) => updateView({ frameDisplay: value as DisplayMode })}
           data={[
             { value: 'solid', label: t('common.solid') },
             { value: 'ghost', label: t('common.ghost') },
@@ -221,7 +227,7 @@ export function ModelSection({ variant }: { variant?: SectionVariant } = {}) {
         size="xs"
         label={t('model.showEdges')}
         checked={showEdges}
-        onChange={(event) => setShowEdges(event.currentTarget.checked)}
+        onChange={(event) => updateView({ showEdges: event.currentTarget.checked })}
       />
     </SectionCard>
   );

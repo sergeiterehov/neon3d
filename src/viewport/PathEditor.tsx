@@ -145,13 +145,13 @@ export function PathEditor() {
   const selectedGroupIds = useProjectStore((state) => state.selectedGroupIds);
   const tool = useUIStore((state) => state.tool);
   const mode = useUIStore((state) => state.mode);
-  const showPath = useUIStore((state) => state.show.path);
+  const showPath = useProjectStore((state) => state.doc.view.layers.path);
   const rawCursor = useUIStore((state) => state.cursor);
   const snapGrid = useUIStore((state) => state.snapGrid);
   const penTargetId = useUIStore((state) => state.penTargetId);
   const zoom = useUIStore((state) => state.zoom);
   const setPenTargetId = useUIStore((state) => state.setPenTargetId);
-  const overlayOpacity = useUIStore((state) => state.overlayOpacity);
+  const overlayOpacity = useProjectStore((state) => state.doc.view.overlayOpacity);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
   const controls = useThree((state) => state.controls) as unknown as { enabled: boolean } | null;
