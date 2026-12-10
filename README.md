@@ -390,9 +390,9 @@ src/
   **Path** tabs.
   Every tab uses the same subsection heading: a small dimmed label followed by a hairline rule,
   without a card and without side padding.
-- The **Path** tab has no card: a bare name field with the colour swatch beside it, then the
-  tape routing tab (project default / along path / around path) and the outline size when the
-  outline routing is in play. With several paths selected only what applies to all of them stays:
+- The **Path** tab keeps its heading with the colour swatch at its right; the body starts with a
+  labelled name field, then the tape routing tab (project default / along path / around path) and
+  the outline size when the outline routing is in play. With several paths selected only what applies to all of them stays:
   the colour and the routing, where a value the selection disagrees on is left blank and a number
   shows its range as a placeholder. Selecting a node adds the **Point** subsection — delete and
   split icons in its heading, X/Y, then corner / curve / fillet; a fillet has its radius, a curve

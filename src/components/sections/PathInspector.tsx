@@ -1,6 +1,6 @@
-import { Group, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
+import { SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { SectionVariant } from '../SectionCard';
+import { SectionCard, type SectionVariant } from '../SectionCard';
 import { PaletteColorControl } from '../PaletteColorControl';
 import { NodeSection } from '../inspector/NodeSection';
 import { useProjectStore } from '../../store/projectStore';
@@ -69,122 +69,85 @@ export function PathInspector({ variant }: { variant?: SectionVariant } = {}) {
   const effectiveColor =
     colorsMixed || stripPaths.length === 0 ? MIXED_COLOR : effectivePathColor(doc, stripPaths[0]);
 
+  const colourControl =
+    stripPaths.length === 0 ? null : (
+      <PaletteColorControl
+        colorId={colorId}
+        effective={effectiveColor}
+        palette={palette}
+        clone={!!single?.cloneOf}
+        onChange={(next) => setPathsColor(single ? [single.id] : ids, next)}
+      />
+    );
+
   return (
     <Stack gap="md">
-      <Stack gap="xs">
-        {single ? (
-          <Group gap="xs" wrap="nowrap" align="center">
-            <TextInput
-              key={single.id}
-              size="xs"
-              style={{ flex: 1 }}
-              aria-label={t('path.nameLabel')}
-              placeholder={pathLabel(doc.subpaths, single, t('path.defaultName'))}
-              defaultValue={single.name ?? ''}
-              onBlur={(event) => {
-                if (event.currentTarget.value.trim() !== (single.name ?? '')) {
-                  renamePath(single.id, event.currentTarget.value);
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  renamePath(single.id, event.currentTarget.value);
-                  event.currentTarget.blur();
-                }
-              }}
-            />
-            {single.kind === 'construction' ? null : (
-              <PaletteColorControl
-                colorId={single.colorId}
-                effective={effectivePathColor(doc, single)}
-                palette={palette}
-                clone={!!single.cloneOf}
-                onChange={(next) => setPathsColor([single.id], next)}
-              />
-            )}
-          </Group>
-        ) : group ? (
-          <Group gap="xs" wrap="nowrap" align="center">
-            <TextInput
-              key={group.id}
-              size="xs"
-              style={{ flex: 1 }}
-              aria-label={t('sections.group')}
-              defaultValue={group.name}
-              onBlur={(event) => {
-                if (event.currentTarget.value.trim() !== group.name) {
-                  renameGroup(group.id, event.currentTarget.value);
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  renameGroup(group.id, event.currentTarget.value);
-                  event.currentTarget.blur();
-                }
-              }}
-            />
-            {stripPaths.length > 0 ? (
-              <PaletteColorControl
-                colorId={colorId ?? undefined}
-                effective={effectiveColor}
-                palette={palette}
-                clone={false}
-                onChange={(next) => setPathsColor(ids, next)}
-              />
-            ) : null}
-          </Group>
-        ) : (
-          <Group justify="space-between" wrap="nowrap">
-            <Text size="xs" c="dimmed">
-              {t('path.summary', { count: paths.length })}
-            </Text>
-            {stripPaths.length > 0 ? (
-              <PaletteColorControl
-                colorId={colorId ?? undefined}
-                effective={effectiveColor}
-                palette={palette}
-                clone={false}
-                onChange={(next) => setPathsColor(ids, next)}
-              />
-            ) : null}
-          </Group>
-        )}
-
-        {stripPaths.length > 0 ? (
-          <>
-            <SegmentedControl
-              size="xs"
-              fullWidth
-              value={routeMode}
-              onChange={(value) =>
-                setPathsRouteMode(
-                  ids,
-                  value === 'inherit' ? null : (value as TapeRouteMode),
-                )
+      <SectionCard
+        variant={variant}
+        title={group ? t('sections.group') : t('sections.path')}
+        actions={colourControl}
+      >
+        {single || group ? (
+          <TextInput
+            key={single?.id ?? group?.id}
+            size="xs"
+            label={single ? t('path.nameLabel') : t('path.groupNameLabel')}
+            placeholder={
+              single ? pathLabel(doc.subpaths, single, t('path.defaultName')) : undefined
+            }
+            defaultValue={single ? single.name ?? '' : group?.name ?? ''}
+            onBlur={(event) => {
+              const value = event.currentTarget.value;
+              if (!value.trim()) return;
+              if (single) {
+                if (value.trim() !== (single.name ?? '')) renamePath(single.id, value);
+              } else if (group && value.trim() !== group.name) {
+                renameGroup(group.id, value);
               }
-              data={[
-                { value: 'inherit', label: t('strip.routeInherit') },
-                { value: 'center', label: t('tape.routeCenter') },
-                { value: 'outline', label: t('tape.routeOutline') },
-              ]}
-            />
-            {outlineSizes.length > 0 ? (
-              <NumberField
-                label={t('strip.outlineSize')}
-                value={outlineMixed ? undefined : outlineSizes[0]}
-                placeholder={numberRange(outlineSizes)}
-                min={0.5}
-                max={200}
-                step={0.5}
-                precision={1}
-                suffix=" mm"
-                onChange={(value) => setPathsOutlineSize(ids, value)}
-                onClear={() => setPathsOutlineSize(ids, null)}
-              />
-            ) : null}
-          </>
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              const value = event.currentTarget.value;
+              if (single) renamePath(single.id, value);
+              else if (group) renameGroup(group.id, value);
+              event.currentTarget.blur();
+            }}
+          />
+        ) : (
+          <Text size="xs" c="dimmed">
+            {t('path.summary', { count: paths.length })}
+          </Text>
+        )}
+        {stripPaths.length > 0 ? (
+          <SegmentedControl
+            size="xs"
+            fullWidth
+            value={routeMode}
+            onChange={(value) =>
+              setPathsRouteMode(ids, value === 'inherit' ? null : (value as TapeRouteMode))
+            }
+            data={[
+              { value: 'inherit', label: t('strip.routeInherit') },
+              { value: 'center', label: t('tape.routeCenter') },
+              { value: 'outline', label: t('tape.routeOutline') },
+            ]}
+          />
         ) : null}
-      </Stack>
+        {outlineSizes.length > 0 ? (
+          <NumberField
+            label={t('strip.outlineSize')}
+            value={outlineMixed ? undefined : outlineSizes[0]}
+            placeholder={numberRange(outlineSizes)}
+            min={0.5}
+            max={200}
+            step={0.5}
+            precision={1}
+            suffix=" mm"
+            onChange={(value) => setPathsOutlineSize(ids, value)}
+            onClear={() => setPathsOutlineSize(ids, null)}
+          />
+        ) : null}
+      </SectionCard>
       {single && selection?.subpathId === single.id ? (
         <NodeSection variant={variant === 'card' ? 'card' : 'sub'} />
       ) : null}
