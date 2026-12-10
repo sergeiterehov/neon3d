@@ -10,8 +10,10 @@ import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import {
   areaOfFaces,
   differenceFaces,
+  differenceRings,
   insetFaces,
   intersectFaces,
+  offsetRings,
   orientRings,
   unionRings,
   type FacePoly,
@@ -52,9 +54,10 @@ export interface DovetailPlacement {
   cutId: string;
   /** Index of the base seam this tab belongs to. */
   seam: number;
-  /** Tab polygon on the male piece; the female piece gets it outset by the clearance. */
+  /** Tab polygon on the male piece; the female cell gets it cut out. */
   polygon: Vec2[];
   center: Vec2;
+  /** Glue gap the piece outlines are offset by, mm. */
   clearance: number;
   /** Effective position inside its seam (0..1); may differ from the requested one. */
   position: number;
@@ -885,7 +888,6 @@ export function dovetailPolygonAt(
   ux: number,
   uy: number,
   seam: CutSeamSettings,
-  chamfer = 0,
 ): Vec2[] | null {
   const nx = -uy;
   const ny = ux;
@@ -898,22 +900,7 @@ export function dovetailPolygonAt(
     x: center.x + ux * u + nx * v,
     y: center.y + uy * u + ny * v,
   });
-  const far = seam.depth * s;
-  // The two corners of the tip are chamfered so the tab matches the chamfer of the
-  // socket corner instead of poking a sharp spike into it.
-  const flank = Math.hypot(tip - neck, seam.depth) || 1;
-  const cut = Math.min(Math.max(0, chamfer), tip * 0.4, flank * 0.3);
-  if (cut < 0.01) return [at(-neck, 0), at(neck, 0), at(tip, far), at(-tip, far)];
-  const along = (from: number, du: number, dv: number, by: number) =>
-    at(from + (du / flank) * by, far + (dv / flank) * by);
-  return [
-    at(-neck, 0),
-    at(neck, 0),
-    along(tip, neck - tip, -seam.depth, cut),
-    at(tip - cut, far),
-    at(-tip + cut, far),
-    along(-tip, tip - neck, -seam.depth, cut),
-  ];
+  return [at(-neck, 0), at(neck, 0), at(tip, seam.depth * s), at(-tip, seam.depth * s)];
 }
 
 /** Tab polygon of a dovetail seam placed at a fraction of the cut; null when the flanks are impossible. */
@@ -1144,13 +1131,7 @@ function placeDovetail(
             ...settings,
             position: span > 1e-6 ? (along - run.start) / span : requested,
           };
-          const polygon = dovetailPolygonAt(
-            center,
-            runs.extendedUx,
-            runs.extendedUy,
-            seam,
-            cut.clearance,
-          );
+          const polygon = dovetailPolygonAt(center, runs.extendedUx, runs.extendedUy, seam);
           if (!polygon) continue;
           if (
             !tabFits(
@@ -1438,6 +1419,14 @@ export function buildFrameCuts(
   return result;
 }
 
+/** Seam points around one tab: its root corner, the far side in reverse, the other corner. */
+export function seamDetour(polygon: Vec2[]): Vec2[] {
+  const entry = polygon[0];
+  const exit = polygon[1];
+  if (!entry || !exit) return [];
+  return [entry, ...polygon.slice(2).reverse(), exit];
+}
+
 /** Material runs of a cut through the base: one fastening per run. */
 export function seamsOf(
   cut: { a: Vec2; b: Vec2 },
@@ -1451,6 +1440,74 @@ export function seamsOf(
 /** The other cuts of the document, which bound where one cut runs. */
 export function othersOf<T extends { a: Vec2; b: Vec2 }>(cuts: T[], index: number): { a: Vec2; b: Vec2 }[] {
   return cuts.filter((_, other) => other !== index).map((cut) => ({ a: cut.a, b: cut.b }));
+}
+
+/**
+ * Turns the 2D cells into the outlines the pieces are cut from: the tab goes to its
+ * own half, the socket is taken from the other one, and every piece steps back half of
+ * the glue gap from its boundary. Doing it here instead of fusing a tab into the
+ * finished solid keeps the seam a single clean cut — no fuse crease and no thin wedge
+ * where a tab meets the kerf face.
+ */
+export function pieceCells(
+  cells: CutCellPlan[],
+  dovetails: DovetailPlacement[],
+  gap: number,
+): CutCellPlan[] {
+  const outlines = cells.map((cell) => cell.polygon.map((point) => ({ ...point })));
+  const half = Math.max(0, gap) / 2;
+  for (const tab of dovetails) {
+    const [p0, p1, p2, p3] = tab.polygon;
+    if (!p0 || !p1 || !p2 || !p3) continue;
+    const root = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+    const tip = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+    const length = Math.hypot(tip.x - root.x, tip.y - root.y) || 1;
+    const ux = (tip.x - root.x) / length;
+    const uy = (tip.y - root.y) / length;
+    const male = outlines.findIndex((ring) =>
+      pointInPolygon({ x: root.x - ux * 2, y: root.y - uy * 2 }, ring),
+    );
+    const female = outlines.findIndex((ring) =>
+      pointInPolygon({ x: tip.x + ux * 1.5, y: tip.y + uy * 1.5 }, ring),
+    );
+    // The tab root lies exactly on the cut plane, so a plain union would only touch the
+    // male cell along a line: push the root into that half to make the union solid.
+    const back = 0.6;
+    const ring = [
+      { x: p0.x - ux * back, y: p0.y - uy * back },
+      { x: p1.x - ux * back, y: p1.y - uy * back },
+      p2,
+      p3,
+    ];
+    if (male >= 0) {
+      const face = biggestFace(unionRings([outlines[male], ring]));
+      if (face) outlines[male] = face;
+    }
+    if (female >= 0 && female !== male) {
+      const face = biggestFace(differenceRings([outlines[female]], [ring]));
+      if (face) outlines[female] = face;
+    }
+  }
+  return cells.map((cell, index) => {
+    const ring = outlines[index];
+    if (half <= 0.0001) return { ...cell, polygon: ring };
+    // Every piece steps back from the seam, so the two halves never butt together.
+    const shrunk = biggestFace(offsetRings([ring], -half, { join: 'miter' }));
+    return { ...cell, polygon: shrunk ?? ring };
+  });
+}
+
+function biggestFace(faces: FacePoly[]): Vec2[] | null {
+  let best: FacePoly | null = null;
+  let bestArea = 0;
+  for (const face of faces) {
+    const area = Math.abs(areaOfFaces([face]));
+    if (area > bestArea) {
+      best = face;
+      bestArea = area;
+    }
+  }
+  return best ? best.outer : null;
 }
 
 export function createCutPlan(
@@ -1594,7 +1651,7 @@ export function createCutPlan(
   }
   return {
     bounds,
-    cells: labeled,
+    cells: pieceCells(labeled, dovetails, doc.cut.gap),
     joints,
     dovetails,
     frameCuts,

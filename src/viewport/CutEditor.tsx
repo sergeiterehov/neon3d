@@ -5,7 +5,13 @@ import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import { clampIntoSeam, seamFraction, type CutCellPlan, type JointPlacement } from '../geometry/cuts';
+import {
+  clampIntoSeam,
+  seamDetour,
+  seamFraction,
+  type CutCellPlan,
+  type JointPlacement,
+} from '../geometry/cuts';
 import { shapesGeometry } from './faceGeometry';
 import { pointerToWorld } from './helpers';
 import type { Vec2 } from '../types/project';
@@ -265,13 +271,11 @@ export function CutEditor() {
           .filter((item) => item.cutId === cut.id)
           .sort((left, right) => alongOf(left.center) - alongOf(right.center))
           .forEach((tab) => {
-            const [entry, exit, farEnd, farStart] = tab.polygon;
-            seamPoints.push(
-              [entry.x, entry.y, z],
-              [farStart.x, farStart.y, z],
-              [farEnd.x, farEnd.y, z],
-              [exit.x, exit.y, z],
-            );
+            // A tab is a trapezoid or a chamfered hexagon; the detour walks its far side
+            // in reverse, so both shapes read as part of the cut.
+            for (const point of seamDetour(tab.polygon)) {
+              seamPoints.push([point.x, point.y, z]);
+            }
           });
         seamPoints.push([end.x, end.y, z]);
         return (

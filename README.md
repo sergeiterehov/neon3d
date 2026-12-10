@@ -245,8 +245,10 @@ model.
   glue. The same value opens the dovetail socket, so the gap is the only play of the lock and a
   zero gap leaves it tight; the tab root reaches back across the gap to stay on its half.
 - **Seam type:** butt or dovetail (dovetail by default) — independent of the fastening. A dovetail has an offset along
-  the cut, width, depth, flank angle and tab side. The tab is added to one half and the matching
-  socket is cut from the other half with clearance. The key automatically shifts to the nearest
+  the cut, width, depth, flank angle and tab side. The tab and the socket are cut into the outline
+  of each piece before the pieces are booleaned out of the body: the tab half keeps the tab, the
+  other half gets it cut away, and both outlines step back by half the cut gap — one clean cut, no
+  fused-on tab and no knife edge at its root. The key automatically shifts to the nearest
   spot where it fits (without touching the channel, frame or holes); if there is no such spot a
   warning appears.
 - **Per seam:** a cut that crosses several runs of the plate produces one seam per run, and every

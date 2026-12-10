@@ -22,7 +22,7 @@ import type {
   WorkerRequest,
   WorkerResponse,
 } from './types';
-import { pointInPolygon, type JointPlacement } from './cuts';
+import type { JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import { createPlan, type PlanPayload } from './plan';
 import { createBuildRequest } from './request';
@@ -32,8 +32,6 @@ import {
   differenceFaces,
   facesToRings,
   insetFaces,
-  intersectFaces,
-  outsetFaces,
   ringPointAt,
   unionRings,
   type FacePoly,
@@ -308,70 +306,6 @@ function buildPlateShape(joint: JointPlacement, warnings: BuildWarning[]): Shape
   }
 }
 
-function applyDovetail(
-  shape: Shape3D,
-  polygon: Vec2[],
-  cell: Vec2[],
-  clearance: number,
-  thickness: number,
-  warnings: BuildWarning[],
-  gap = 0,
-): Shape3D {
-  const p0 = polygon[0];
-  const p1 = polygon[1];
-  // A chamfered tab is a hexagon: the tip edge is the pair just after the first flank.
-  const tipIndex = polygon.length >= 6 ? 3 : 2;
-  const p2 = polygon[tipIndex];
-  const p3 = polygon[tipIndex + 1];
-  if (!p0 || !p1 || !p2 || !p3) return shape;
-  const root = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
-  const tip = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
-  const dx = tip.x - root.x;
-  const dy = tip.y - root.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const ux = dx / length;
-  const uy = dy / length;
-  const male = pointInPolygon({ x: root.x - ux * 2, y: root.y - uy * 2 }, cell);
-  const female = pointInPolygon({ x: tip.x + ux * 1.5, y: tip.y + uy * 1.5 }, cell);
-  if (male) {
-    // The piece steps back from the cut plane by the glue gap, so the tab root has to
-    // reach back across it to stay attached. The root flares out at 45° on both sides:
-    // a straight extension would leave a knife-thin wedge where the flank leaves the
-    // kerf face.
-    const back = gap + 0.5;
-    const ex = p1.x - p0.x;
-    const ey = p1.y - p0.y;
-    const edge = Math.hypot(ex, ey) || 1;
-    const fx = (ex / edge) * back;
-    const fy = (ey / edge) * back;
-    const tabPolygon = [
-      p0,
-      { x: p0.x - ux * back - fx, y: p0.y - uy * back - fy },
-      { x: p1.x - ux * back + fx, y: p1.y - uy * back + fy },
-      ...polygon.slice(1),
-    ];
-    const tab = cellPrism(tabPolygon, 0, thickness);
-    if (!tab) return shape;
-    try {
-      return shape.fuse(tab);
-    } catch (error) {
-      warnings.push({
-        code: 'buildFailed',
-        severity: 'warning',
-        message: `Could not add the dovetail: ${error instanceof Error ? error.message : String(error)}`,
-      });
-      return shape;
-    }
-  }
-  if (!female) {
-    const overlap = intersectFaces([{ outer: polygon, holes: [] }], [{ outer: cell, holes: [] }]);
-    if (Math.abs(areaOfFaces(overlap)) < 0.1) return shape;
-  }
-  const grown = outsetFaces([{ outer: polygon, holes: [] }], clearance);
-  const cutter = extrudeFaces(grown, thickness + 1, -0.5, warnings);
-  return safeCut(shape, cutter, warnings, 'the dovetail slot');
-}
-
 function frameCutSlab(
   segment: { a: Vec2; b: Vec2 },
   kerf: number,
@@ -524,21 +458,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   onProgress?.('frame', frameShape ? { frame: meshShape(frameShape, 0.18) } : {}, 0.8);
 
   const cutPlan = request.cutPlan;
-  if (cutPlan && cutPlan.gap > 0.001) {
-    // Glue gap: every piece steps back half of the gap from the cut plane, so the two
-    // pieces of a seam never butt against each other and the joint has room for glue.
-    const slabs = cutPlan.extents
-      .map((extent) => frameCutSlab(extent, cutPlan.gap, -1, base.thickness + 2, warnings))
-      .filter((shape): shape is Shape3D => !!shape);
-    const gapTool = fuseShapes(slabs, warnings);
-    if (gapTool) {
-      baseShape = safeCut(baseShape, gapTool, warnings, 'the cut gap');
-      // A frame kept whole across the seam (frame-bridge) must not be split by it.
-      if (frameShape && !cutPlan.frameBridge) {
-        frameShape = safeCut(frameShape, gapTool, warnings, 'the cut gap in the frame');
-      }
-    }
-  }
   const pieces: PiecePayload[] = [];
   const pieceShapes = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
   const plateShapes: { id: string; cutId: string; shape: Shape3D }[] = [];
@@ -627,19 +546,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
           severity: 'warning',
           message: `Could not split base piece ${cell.label}: ${error instanceof Error ? error.message : String(error)}`,
         });
-      }
-      if (basePiece) {
-        for (const dovetail of cutPlan.dovetails) {
-          basePiece = applyDovetail(
-            basePiece,
-            dovetail.polygon,
-            cell.polygon,
-            dovetail.clearance,
-            base.thickness,
-            warnings,
-            cutPlan.gap,
-          );
-        }
       }
       if (frameShape && !useFrameParts) {
         try {
