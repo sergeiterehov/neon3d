@@ -17,12 +17,10 @@ import type { BuildWarning, MeshData, ModelStats, ProjectDoc, Vec2 } from '../ty
 import type {
   BuildRequest,
   BuildStage,
-  JointPartPayload,
   PiecePayload,
   WorkerRequest,
   WorkerResponse,
 } from './types';
-import type { JointPlacement } from './cuts';
 import { buildBaseFaces, buildChannelFaces, channelWidthFor } from './baseArea';
 import { createPlan, type PlanPayload } from './plan';
 import { createBuildRequest } from './request';
@@ -42,7 +40,6 @@ let initPromise: Promise<void> | null = null;
 let cachedBase: Shape3D | null = null;
 let cachedFrame: Shape3D | null = null;
 let cachedPieces = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
-let cachedPlates = new Map<string, Shape3D>();
 
 function addMeshTransfers(mesh: MeshData | undefined, transfer: Transferable[]): void {
   if (!mesh) return;
@@ -237,74 +234,6 @@ function cellPrism(polygon: Vec2[], z0: number, height: number): Shape3D | null 
   }
 }
 
-function plateOutline(joint: JointPlacement): [number, number][] {
-  const cos = Math.cos(joint.angle);
-  const sin = Math.sin(joint.angle);
-  const halfLength = joint.length / 2;
-  const halfWidth = joint.width / 2;
-  return [
-    [-halfLength, -halfWidth],
-    [halfLength, -halfWidth],
-    [halfLength, halfWidth],
-    [-halfLength, halfWidth],
-  ].map(([u, v]) => [
-    joint.center.x + cos * u - sin * v,
-    joint.center.y + sin * u + cos * v,
-  ]);
-}
-
-function buildPlateShape(joint: JointPlacement, warnings: BuildWarning[]): Shape3D | null {
-  const settings = joint.settings;
-  try {
-    const face = makePolygon(plateOutline(joint));
-    let plate: Shape3D | null = basicFaceExtrusion(
-      face,
-      new Vector([0, 0, settings.plateThickness]),
-    ).translate(0, 0, -settings.plateThickness);
-    if (joint.mode === 'pins') {
-      const pins: Shape3D[] = [];
-      for (const point of joint.points) {
-        pins.push(
-          makeCylinder(
-            Math.max(0.4, settings.pinDiameter / 2),
-            Math.max(0.5, settings.pinDepth - 0.2),
-            [point.x, point.y, 0],
-          ),
-        );
-      }
-      plate = fuseShapes([plate, ...pins], warnings);
-    } else {
-      const tools: Shape3D[] = [];
-      for (const point of joint.points) {
-        tools.push(
-          makeCylinder(
-            Math.max(0.8, (settings.screwDiameter + settings.clearance) / 2),
-            settings.plateThickness + 1,
-            [point.x, point.y, -settings.plateThickness - 0.5],
-          ),
-        );
-        tools.push(
-          makeCylinder(
-            Math.max(1.6, settings.screwDiameter / 2 + 1.5),
-            1.7,
-            [point.x, point.y, -settings.plateThickness - 0.1],
-          ),
-        );
-      }
-      const tool = fuseShapes(tools, warnings);
-      plate = safeCut(plate, tool, warnings, 'the screw holes in the plate');
-    }
-    return plate;
-  } catch (error) {
-    warnings.push({
-      code: 'buildFailed',
-      severity: 'warning',
-      message: `Could not build the joint plate: ${error instanceof Error ? error.message : String(error)}`,
-    });
-    return null;
-  }
-}
-
 function frameCutSlab(
   segment: { a: Vec2; b: Vec2 },
   kerf: number,
@@ -341,7 +270,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   meshes: { base: MeshData | undefined; frame: MeshData | undefined };
   pieces: PiecePayload[];
   pieceShapes: Map<string, { base?: Shape3D; frame?: Shape3D }>;
-  plateShapes: { id: string; cutId: string; shape: Shape3D }[];
 } {
   const started = performance.now();
   const warnings: BuildWarning[] = [];
@@ -430,48 +358,10 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
   const cutPlan = request.cutPlan;
   const pieces: PiecePayload[] = [];
   const pieceShapes = new Map<string, { base?: Shape3D; frame?: Shape3D }>();
-  const plateShapes: { id: string; cutId: string; shape: Shape3D }[] = [];
   if (cutPlan) {
-    const jointHoles: Shape3D[] = [];
-    for (const joint of cutPlan.joints) {
-      const settings = joint.settings;
-      for (const point of joint.points) {
-        try {
-          if (joint.mode === 'pins') {
-            jointHoles.push(
-              makeCylinder(
-                Math.max(0.8, (settings.pinDiameter + settings.clearance) / 2),
-                settings.pinDepth + 0.4,
-                [point.x, point.y, -0.5],
-              ),
-            );
-          } else {
-            jointHoles.push(
-              makeCylinder(
-                Math.max(0.8, settings.screwPilot / 2),
-                settings.screwPilotDepth + 0.4,
-                [point.x, point.y, -0.5],
-              ),
-            );
-          }
-        } catch {
-          // ignore invalid joint points
-        }
-      }
-    }
-    const jointHoleTool = fuseShapes(jointHoles, warnings);
-    baseShape = safeCut(baseShape, jointHoleTool, warnings, 'the joint holes');
-
-    for (const joint of cutPlan.joints) {
-      const shape = buildPlateShape(joint, warnings);
-      if (shape) {
-        plateShapes.push({ id: `plate-${joint.cutId}-${joint.seam}`, cutId: joint.cutId, shape });
-      }
-    }
-
     const frameParts: { id: string; label: string; shape: Shape3D }[] = [];
     const useFrameParts =
-      cutPlan.frameBridge && !!frameShape && cutPlan.frameCuts.length > 0;
+      cutPlan.frameSplit && !!frameShape && cutPlan.frameCuts.length > 0;
     if (useFrameParts && frameShape) {
       const slabs = cutPlan.frameCuts
         .map((segment) =>
@@ -588,7 +478,6 @@ function build(request: BuildRequest, onProgress?: BuildProgress): {
     meshes: { base: baseMesh, frame: frameMesh },
     pieces,
     pieceShapes,
-    plateShapes,
   };
 }
 
@@ -657,19 +546,6 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         );
       };
       const result = build(cached.request, progress);
-      const jointParts: JointPartPayload[] = [];
-      for (const plate of result.plateShapes) {
-        const mesh = meshShape(plate.shape, 0.08);
-        if (mesh && mesh.indices.length > 0) {
-          jointParts.push({
-            id: plate.id,
-            kind: 'plate',
-            cutId: plate.cutId,
-            mesh,
-            bbox: shapeBounds(plate.shape),
-          });
-        }
-      }
       const transfer: Transferable[] = [];
       addMeshTransfers(result.meshes.base, transfer);
       addMeshTransfers(result.meshes.frame, transfer);
@@ -677,16 +553,13 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         addMeshTransfers(piece.base, transfer);
         addMeshTransfers(piece.frame, transfer);
       }
-      for (const part of jointParts) addMeshTransfers(part.mesh, transfer);
 
       const oldBase = cachedBase;
       const oldFrame = cachedFrame;
       const oldPieces = cachedPieces;
-      const oldPlates = cachedPlates;
       cachedBase = result.base;
       cachedFrame = result.frame;
       cachedPieces = result.pieceShapes;
-      cachedPlates = new Map(result.plateShapes.map((plate) => [plate.id, plate.shape]));
       try {
         oldBase?.delete();
         oldFrame?.delete();
@@ -694,7 +567,6 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           piece.base?.delete();
           piece.frame?.delete();
         }
-        for (const plate of oldPlates.values()) plate.delete();
       } catch {
         // ignore OCCT cleanup errors
       }
@@ -707,7 +579,6 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             base: result.meshes.base,
             frame: result.meshes.frame,
             pieces: result.pieces,
-            jointParts,
             stats: result.stats,
             warnings: result.warnings,
           },
@@ -750,9 +621,6 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             });
           }
         }
-        for (const [plateId, shape] of cachedPlates) {
-          entries.push({ shape, name: plateId, color: '#d0a15a' });
-        }
       }
       if (message.part === 'piece') {
         const piece = cachedPieces.get(message.pieceId ?? '');
@@ -773,11 +641,6 @@ scope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             entries.push({ shape: piece.frame, name: `piece-${message.pieceId}-frame`, color: '#c9a35b' });
           }
         }
-      }
-      if (message.part === 'plate') {
-        const shape = cachedPlates.get(message.pieceId ?? '');
-        if (!shape) throw new Error('Plate is not built');
-        entries.push({ shape, name: `plate-${message.pieceId}`, color: '#d0a15a' });
       }
       if (entries.length === 0) throw new Error('Nothing to export');
       let blob: Blob;

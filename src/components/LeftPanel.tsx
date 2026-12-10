@@ -207,7 +207,7 @@ export function LeftPanel() {
       setSelectedPiece(null);
       setSelectedRuler(null);
       setSelectedCut(value.slice(4));
-      setRightTab('cut');
+      setRightTab('seam');
       return;
     }
     if (value.startsWith('hole:')) {
@@ -377,9 +377,10 @@ export function LeftPanel() {
                 <IconVectorSpline size={14} />
               );
             const inactive = !!cut && (plan?.cut?.inactiveCuts ?? []).includes(cut.id);
+            // A dovetail that could not be placed leaves the seam plain: flag it.
             const warning =
-              cut && doc.cut.enabled && !inactive && cut.joint.kind !== 'frame-bridge'
-                ? !(plan?.cut?.joints ?? []).some((joint) => joint.cutId === cut.id)
+              cut && doc.cut.enabled && !inactive && cut.seam.kind === 'dovetail'
+                ? !(plan?.cut?.dovetails ?? []).some((tab) => tab.cutId === cut.id)
                 : false;
             const draggable = value.startsWith('path:') || value.startsWith('group:');
             const dropTarget =

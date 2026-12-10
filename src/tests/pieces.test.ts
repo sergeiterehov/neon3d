@@ -3,7 +3,7 @@ import { countOversizedPieces, pieceBedFit, usableBed } from '../geometry/pieces
 import type { PiecePayload } from '../geometry/types';
 import type { CutSettings } from '../types/project';
 
-const printer: CutSettings['printer'] = { bedX: 240, bedY: 240, bedZ: 240, margin: 8 };
+const printer: CutSettings['printer'] = { bedX: 240, bedY: 240, bedZ: 240 };
 
 const piece = (id: string, width: number, depth: number, height = 6): PiecePayload => ({
   id,
@@ -12,8 +12,8 @@ const piece = (id: string, width: number, depth: number, height = 6): PiecePaylo
 });
 
 describe('piece bed fit', () => {
-  it('uses the printable area after the margin', () => {
-    expect(usableBed(printer)).toEqual({ x: 224, y: 224, z: 240 });
+  it('uses the whole bed', () => {
+    expect(usableBed(printer)).toEqual({ x: 240, y: 240, z: 240 });
   });
 
   it('reports a fitting piece', () => {
@@ -23,11 +23,11 @@ describe('piece bed fit', () => {
   });
 
   it('reports the overshoot on the widest axis', () => {
-    const fit = pieceBedFit(piece('b', 250, 230), printer);
+    const fit = pieceBedFit(piece('b', 250, 260), printer);
     expect(fit.fits).toBe(false);
-    expect(fit.overX).toBeCloseTo(26, 6);
-    expect(fit.overY).toBeCloseTo(6, 6);
-    expect(fit.excess).toBeCloseTo(26, 6);
+    expect(fit.overX).toBeCloseTo(10, 6);
+    expect(fit.overY).toBeCloseTo(20, 6);
+    expect(fit.excess).toBeCloseTo(20, 6);
   });
 
   it('counts pieces that are too tall for the bed', () => {

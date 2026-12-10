@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { JointPartPayload, PiecePayload } from '../geometry/types';
+import type { PiecePayload } from '../geometry/types';
 import { pieceBedFit } from '../geometry/pieces';
 import { useUIStore } from '../store/uiStore';
 import { useProjectStore } from '../store/projectStore';
@@ -7,10 +7,8 @@ import { ModelMesh } from './ModelMesh';
 
 interface CutPiecesProps {
   pieces: PiecePayload[];
-  jointParts: JointPartPayload[];
   baseColor: string;
   frameColor: string;
-  plateColor: string;
   edgeColor: string;
   showEdges: boolean;
   opacity: number;
@@ -22,10 +20,8 @@ interface CutPiecesProps {
 
 export function CutPieces({
   pieces,
-  jointParts,
   baseColor,
   frameColor,
-  plateColor,
   edgeColor,
   showEdges,
   opacity,
@@ -107,17 +103,6 @@ export function CutPieces({
           </group>
         );
       })}
-      {jointParts.map((part) => (
-        <ModelMesh
-          key={part.id}
-          data={part.mesh}
-          color={plateColor}
-          edgeColor={edgeColor}
-          display="solid"
-          showEdges={showEdges}
-          opacity={opacity}
-        />
-      ))}
     </>
   );
 }

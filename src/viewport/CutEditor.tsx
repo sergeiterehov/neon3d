@@ -1,40 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Line } from './FatLine';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useProjectStore } from '../store/projectStore';
 import { useUIStore } from '../store/uiStore';
 import { usePlanStore } from '../store/planStore';
-import {
-  clampIntoSeam,
-  seamDetour,
-  seamFraction,
-  type CutCellPlan,
-  type JointPlacement,
-} from '../geometry/cuts';
-import { shapesGeometry } from './faceGeometry';
+import { clampIntoSeam, seamDetour, seamFraction } from '../geometry/cuts';
 import { pointerToWorld } from './helpers';
 import type { Vec2 } from '../types/project';
-
-function CellFill({ cell, z, color }: { cell: CutCellPlan; z: number; color: string }) {
-  const geometry = useMemo(
-    () => shapesGeometry([{ outer: cell.polygon, holes: [] }], z),
-    [cell, z],
-  );
-  if (!geometry) return null;
-  return (
-    <mesh geometry={geometry} renderOrder={1}>
-      <meshBasicMaterial
-        color={color}
-        transparent
-        opacity={0.055}
-        depthWrite={false}
-        depthTest={false}
-        side={THREE.DoubleSide}
-      />
-    </mesh>
-  );
-}
 
 function circlePoints(x: number, y: number, radius: number, z: number): [number, number, number][] {
   const points: [number, number, number][] = [];
@@ -44,41 +17,6 @@ function circlePoints(x: number, y: number, radius: number, z: number): [number,
     points.push([x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z]);
   }
   return points;
-}
-
-function PlateMarker({ joint, z }: { joint: JointPlacement; z: number }) {
-  const cos = Math.cos(joint.angle);
-  const sin = Math.sin(joint.angle);
-  const corners: [number, number, number][] = [
-    [-joint.length / 2, -joint.width / 2],
-    [joint.length / 2, -joint.width / 2],
-    [joint.length / 2, joint.width / 2],
-    [-joint.length / 2, joint.width / 2],
-  ].map(([u, v]) => [
-    joint.center.x + cos * u - sin * v,
-    joint.center.y + sin * u + cos * v,
-    z,
-  ]);
-  corners.push(corners[0]);
-  const radius =
-    joint.mode === 'pins'
-      ? Math.max(1, joint.settings.pinDiameter / 2)
-      : Math.max(1, joint.settings.screwPilot / 2);
-  return (
-    <>
-      <Line points={corners} color="#e0b35f" lineWidth={1.4} depthTest={false} renderOrder={26} />
-      {joint.points.map((point, index) => (
-        <Line
-          key={`${joint.cutId}-pin-${index}`}
-          points={circlePoints(point.x, point.y, radius + 0.5, z)}
-          color="#e0b35f"
-          lineWidth={1.1}
-          depthTest={false}
-          renderOrder={27}
-        />
-      ))}
-    </>
-  );
 }
 
 interface JointHandleProps {
@@ -209,7 +147,7 @@ function SeamHit({ cutId, seam, center, z, radius }: SeamHitProps) {
         event.stopPropagation();
         setSelectedCut(cutId);
         setSelectedJoint(seam);
-        setRightTab('cut');
+        setRightTab('seam');
       }}
       onPointerOver={(event) => {
         event.stopPropagation();
@@ -233,7 +171,6 @@ export function CutEditor() {
   const cuts = useProjectStore((state) => state.doc.cut.cuts);
   const selectedJoint = useUIStore((state) => state.selectedJoint);
   const showMarks = useProjectStore((state) => state.doc.view.layers.cutMarks);
-  const setCutJoint = useProjectStore((state) => state.setCutJoint);
   const setCutSeam = useProjectStore((state) => state.setCutSeam);
   const plannedCut = usePlanStore((state) => state.plan?.cut ?? null);
   const plan = doc.cut.enabled ? plannedCut : null;
@@ -243,14 +180,6 @@ export function CutEditor() {
 
   return (
     <group>
-      {plan.cells.map((cell, index) => (
-        <CellFill
-          key={cell.id}
-          cell={cell}
-          z={z - 0.12}
-          color={index % 2 === 0 ? '#5b8def' : '#59c3a8'}
-        />
-      ))}
       {doc.cut.cuts.map((cut) => {
         const selected = cut.id === selectedCutId;
         const extent = plan.extents.find((item) => item.cutId === cut.id) ?? cut;
@@ -330,8 +259,8 @@ export function CutEditor() {
             [segment.a.x, segment.a.y, z],
             [segment.b.x, segment.b.y, z],
           ]}
-          color={segment.bridge ? '#f0913a' : '#c9a35b'}
-          lineWidth={segment.bridge ? 2.2 : 1.2}
+          color="#f0913a"
+          lineWidth={2}
           dashed
           dashSize={2}
           gapSize={1.5}
@@ -339,18 +268,12 @@ export function CutEditor() {
           renderOrder={24}
         />
       ))}
-      {plan.joints.map((joint) => (
-        <PlateMarker key={`${joint.cutId}-${joint.seam}`} joint={joint} z={z + 0.04} />
-      ))}
-      {[
-        ...plan.dovetails.map((item) => ({ ...item, kind: 'tab' })),
-        ...plan.joints.map((item) => ({ ...item, kind: 'plate' })),
-      ].map((item) => (
+      {plan.seams.map((seam) => (
         <SeamHit
-          key={`seam-hit-${item.kind}-${item.cutId}-${item.seam}`}
-          cutId={item.cutId}
-          seam={item.seam}
-          center={item.center}
+          key={`seam-hit-${seam.cutId}-${seam.index}`}
+          cutId={seam.cutId}
+          seam={seam.index}
+          center={seam.center}
           z={z + 0.26}
           radius={7}
         />
@@ -359,7 +282,6 @@ export function CutEditor() {
         const selected = cuts.find((cut) => cut.id === selectedCutId);
         if (!selected) return null;
         const seams = plan.seams.filter((seam) => seam.cutId === selected.id);
-        const length = Math.hypot(selected.b.x - selected.a.x, selected.b.y - selected.a.y);
         const at = (fraction: number): Vec2 => ({
           x: selected.a.x + (selected.b.x - selected.a.x) * fraction,
           y: selected.a.y + (selected.b.y - selected.a.y) * fraction,
@@ -369,31 +291,19 @@ export function CutEditor() {
             {seams.map((seam) => {
               const span = seam.end - seam.start;
               const settings = selected.seams?.[seam.index] ?? selected.seam;
-              const plate = plan.joints.find(
-                (joint) => joint.cutId === selected.id && joint.seam === seam.index,
-              );
               const tab = plan.dovetails.find(
                 (item) => item.cutId === selected.id && item.seam === seam.index,
               );
               const active = seam.index === selectedJoint;
-              const plateFraction = plate
-                ? ((plate.center.x - selected.a.x) * (selected.b.x - selected.a.x) +
-                    (plate.center.y - selected.a.y) * (selected.b.y - selected.a.y)) /
-                  Math.max(1e-6, length * length)
-                : 0.5;
               const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
               // Where the seam settings ask the fastening to be.
               const requested = at(seam.start + span * clamp01(settings.position));
               // Where it actually ended up: the placed tab, the placed plate or the
               // requested spot when nothing could be placed.
-              const placed = tab
-                ? at(seam.start + span * clamp01(tab.position))
-                : plate && span > 1e-6
-                  ? at(seam.start + span * clamp01((plateFraction - seam.start) / span))
-                  : requested;
+              const placed = tab ? at(seam.start + span * clamp01(tab.position)) : requested;
               const point = placed;
               const shifted = Math.hypot(placed.x - requested.x, placed.y - requested.y) > 0.3;
-              const color = tab ? '#7bd88f' : plate ? '#2ee6c5' : '#f0a13a';
+              const color = tab ? '#7bd88f' : '#f0a13a';
               return (
                 <group key={`seam-${selected.id}-${seam.index}`}>
                   {!active ? (
@@ -413,18 +323,6 @@ export function CutEditor() {
                         radius={6}
                       />
                     </>
-                  ) : null}
-                  {active && plate ? (
-                    <JointHandle
-                      key={`handle-plate-${selected.id}-${seam.index}`}
-                      cut={selected}
-                      center={plate.center}
-                      z={z + 0.3}
-                      color="#2ee6c5"
-                      onCommit={(position) =>
-                        setCutJoint(selected.id, { position }, seam.index)
-                      }
-                    />
                   ) : null}
                   {active && shifted ? (
                     <>

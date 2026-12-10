@@ -49,7 +49,6 @@ export function ExportDialog() {
     await ensureModelBuilt(doc);
     const model = useModelStore.getState();
     const pieces = model.pieces ?? [];
-    const plates = model.jointParts ?? [];
     if (pieces.length === 0) {
       throw new Error(t('cut.noPieces'));
     }
@@ -80,15 +79,6 @@ export function ExportDialog() {
           zip.file(`${baseName}-${piece.label}-frame.stl`, buffer);
         }
       }
-    }
-    for (const plate of plates) {
-      const buffer = await geometryClient.exportPart(
-        'plate',
-        format === 'step' ? 'step' : 'stl',
-        tolerance,
-        plate.id,
-      );
-      zip.file(`${baseName}-${plate.id}.${format === 'step' ? 'step' : 'stl'}`, buffer);
     }
     const blob = await zip.generateAsync({ type: 'blob' });
     downloadBlob(blob, `${baseName}-pieces.zip`);

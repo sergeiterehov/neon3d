@@ -427,21 +427,35 @@ describe('selection and grouping', () => {
     expect(updated?.colorId).toBeUndefined();
   });
 
-  it('keeps per-cut joints while defaulting new cuts to the frame bridge', () => {
-    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
-    legacy.cut.joint.kind = 'plate-glue';
-    legacy.cut.cuts = [
+  it('turns a legacy frame bridge into the back-wall joint', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as Record<string, unknown>;
+    const cut = legacy.cut as Record<string, unknown>;
+    delete cut.frame;
+    cut.joint = { kind: 'frame-bridge', bridgeLength: 60 };
+    cut.cuts = [
       {
         id: 'legacy-cut',
         a: { x: 0, y: -100 },
         b: { x: 0, y: 100 },
-        joint: { ...legacy.cut.joint },
-        seam: { ...legacy.cut.seam },
+        joint: { kind: 'frame-bridge', bridgeLength: 60 },
+        seam: { ...(cut.seam as Record<string, unknown>) },
       },
     ];
     const doc = normalizeProject(legacy);
-    expect(doc.cut.joint.kind).toBe('frame-bridge');
-    expect(doc.cut.cuts[0].joint.kind).toBe('plate-glue');
+    expect(doc.cut.frame.enabled).toBe(true);
+    // The segment length of the old joint is twice the offset.
+    expect(doc.cut.frame.offset).toBe(30);
+    expect(doc.cut.cuts[0].frameOffset).toBe(30);
+    expect((doc.cut.cuts[0] as unknown as Record<string, unknown>).joint).toBeUndefined();
+  });
+
+  it('turns a legacy glue-plate cut into a plain wall cut', () => {
+    const legacy = JSON.parse(JSON.stringify(createDefaultProject())) as Record<string, unknown>;
+    const cut = legacy.cut as Record<string, unknown>;
+    delete cut.frame;
+    cut.joint = { kind: 'plate-glue' };
+    const doc = normalizeProject(legacy);
+    expect(doc.cut.frame.enabled).toBe(false);
   });
 
   it('fills the tape contour by default and keeps an explicit choice', () => {
@@ -490,7 +504,6 @@ describe('selection and grouping', () => {
         id: 'legacy-cut',
         a: { x: 0, y: -100 },
         b: { x: 0, y: 100 },
-        joint: { ...legacy.cut.joint },
         seam: { ...legacy.cut.seam },
       },
     ];
@@ -509,7 +522,6 @@ describe('selection and grouping', () => {
         id: 'cut-1',
         a: { x: 0, y: -100 },
         b: { x: 0, y: 100 },
-        joint: { ...cut.joint },
         seam: { ...cut.seam, kind: 'dovetail', position: 0.12 },
         seams: [{ ...cut.seam, kind: 'dovetail', position: 0.37 }],
       },
@@ -521,18 +533,13 @@ describe('selection and grouping', () => {
     expect(doc.cut.cuts[0].seams?.[0].position).toBe(0.5);
   });
 
-  it('keeps per-seam joint and seam overrides through normalization', () => {
+  it('keeps per-seam seam overrides through normalization', () => {
     const doc = JSON.parse(JSON.stringify(createDefaultProject())) as ProjectDoc;
     doc.cut.cuts = [
       {
         id: 'cut-1',
         a: { x: 0, y: -100 },
         b: { x: 0, y: 100 },
-        joint: { ...doc.cut.joint },
-        joints: [
-          { ...doc.cut.joint },
-          { ...doc.cut.joint, kind: 'plate-screw', plateLength: 40 },
-        ],
         seam: { ...doc.cut.seam, kind: 'dovetail', width: 24 },
         seams: [
           { ...doc.cut.seam, kind: 'butt' },
@@ -542,11 +549,22 @@ describe('selection and grouping', () => {
     ];
     const normalized = normalizeProject(doc);
     const cut = normalized.cut.cuts[0];
-    expect(cut.joints?.[1].kind).toBe('plate-screw');
-    expect(cut.joints?.[1].plateLength).toBe(40);
     expect(cut.seams?.[0].kind).toBe('butt');
     expect(cut.seams?.[1].width).toBe(48);
     expect(cut.seams?.[1].depth).toBe(12);
+  });
+
+  it('repaints every cut when the default seam changes', () => {
+    const store = useProjectStore.getState();
+    const id = store.addCut({ x: 0, y: -100 }, { x: 0, y: 100 });
+    store.setCutSeam(id, { width: 30 }, 2);
+    store.setCutSeamDefault({ kind: 'dovetail', width: 20 });
+    const state = useProjectStore.getState();
+    expect(state.doc.cut.seam.width).toBe(20);
+    const cut = state.doc.cut.cuts.find((item) => item.id === id);
+    expect(cut?.seam.width).toBe(20);
+    // A shape change drops the per-seam overrides so every seam follows it.
+    expect(cut?.seams).toBeUndefined();
   });
 
   it('writes seam settings to the chosen seam only', () => {

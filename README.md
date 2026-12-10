@@ -111,9 +111,10 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
 - **Build progress:** the model builds in the worker and reports its percentage by stage
   (base outline, back-wall groove, channel, holes, back wall) while partial meshes are shown.
 - **Print cutting:** vertical cuts in XY (pieces stay flat and print face-up), automatic layout
-  for a 240×240 mm bed (configurable) plus manual lines; back plates glued or screwed (M3×8),
-  bed/hole/collision checks, exploded 3D view and a per-piece ZIP export. Pieces that do not fit
-  the usable bed are flagged in red in 3D and in the tree, with the overshoot in millimetres.
+  for a 240×240 mm bed (configurable) plus manual lines; a glued butt seam or a dovetail lock,
+  and a back-wall joint that keeps the wall in one piece across the seam; bed/hole checks,
+  exploded 3D view and a per-piece ZIP export. Pieces that do not fit the bed are flagged in red
+  in 3D and in the tree, with the overshoot in millimetres.
 - **Cut pitch:** length, section count, Δ remainder, cut marks, a flattened “strip unwrap”,
   snapping while dragging and one-click fitting.
 - **Wire holes:** start/end for open strips, the seam for closed ones, per-path modes, or none at
@@ -210,81 +211,61 @@ The tool exists to print large bases on a small bed. The model is cut by **verti
 (normal in XY): layers stay in XY planes, every piece prints face-up exactly like the solid
 model.
 
-- **Bed:** X/Y/Z and margin are set in the “Print cut” tab (240×240×240 and 8 mm by default).
-  “Cut for printer” builds the minimal grid of cuts; lines can be added with the “Cut” tool
-  (`C`) and removed from the list.
+- **Bed:** X/Y/Z are set in the “Print cut” tab (240×240×240 by default); the whole bed is
+  usable. “Cut for printer” builds the minimal grid of cuts; lines can be added with the “Cut”
+  tool (`C`) and removed from the list.
 - **Cut trimming:** a drawn or automatic cut is extended at both ends to the **work area** border
   or to the nearest other cut — whichever is closer (outwards first, inwards when the line
   already sticks out). The trimmed segment is what the 2D view and the layout use. In 2D the
   selected cut can be dragged as a whole (by its middle) or by either endpoint — on release the
   trimming runs again, so the ends land on the area border or on a neighbouring cut. Selecting a
-  cut in the viewport switches the right panel to the “Print cut” tab.
+  cut in the viewport opens its own “Cut” tab next to the scissors icon.
 - **Pieces:** the base is cut by the cut planes; a piece is the intersection of the finished body
-  with the 2D cell prism, so the channel, holes and profile are preserved. The frame is cut by
-  the same planes, or — in frame-segment mode — as separate arcs around the seams. In 2D you see
-  the cells, cut lines (frame cuts included), keys and fastening markers; in 3D the pieces with
+  with the 2D cell prism, so the channel, holes and profile are preserved. The back wall is cut
+  by the same planes too, unless the back-wall joint is on — then it becomes separate arcs cut
+  beside the seams. 2D shows the cut lines and the placed locks; 3D shows the pieces with
   explode.
 - **No slivers:** a piece whose material is thinner than “Smallest piece” (6 mm by default) is merged
   into its smallest solid neighbour, so a cut that grazes the plate cannot leave an unprintable
   strip. A cut whose seams were all merged away separates nothing: it keeps its line in the viewport
-  but gets no fastening and no warning marker.
-- **Bed fit:** every piece is measured against the usable bed (bed X/Y minus the margin, full Z).
-  A piece that is too big glows red in 3D and its row in the “Parts” tree gets a red icon and a
-  red `+<mm>` overshoot; the parts row shows the number of such pieces as `!N`.
-- **Default fastening — back plate:** a printed plate of at least 16×10×3 mm (64×24 by default)
-  sits on the back side, inside the frame cavity. Its position along the cut is set by the
-  “Plate position” slider (the “Auto” button restores automatic search). The “glue” variant uses
-  4 pins Ø2.4 in Ø2.5–2.7 holes and CA glue; the “screws” variant uses 4 M3×8 screws (Ø2.5×5
-  pilot, Ø3.2 plate hole, Ø6 countersink). The plate is hidden at the back, the front seam is
-  straight and covered by the LED strip in the channel. The plate is area-checked: it must lie
-  entirely in solid base material and must not enter the frame.
-- **Profile constraint:** 1.5 mm of material remains under the channel, so rear pockets and
-  “under-channel” screws are not used. A plate may cross the channel, but pins/screws are placed
-  only in solid zones; on a narrow stroke the tool falls back to 2 pins/screws (one per piece).
-  If there is no solid run at all the cut is flagged with a warning — move the cut, shrink the
-  plate or set its position manually.
-- **Several fastenings per cut:** a cut may cross several runs of the base — each run gets its
-  own fastening with its own position and parameters. The inspector lets you pick the fastening
-  (1…N); up to four entries are shown as segments, more as a dropdown.
-- **Frame segment (default):** the frame is not cut at the base seam. It is cut once at every
-  crossing with the seam, half of the segment length away from it (50 mm by default, measured
-  along the contour rather than straight), so the frame stays continuous across the seam and ties
-  the halves together — without a loose little segment to lose. The side of the offset is picked
-  by `balanceRingCuts`, which tries both candidates and keeps the one that makes the frame pieces
-  most even. In this mode the frame is produced as separate arcs (F1…Fn) and is not part of the
-  base pieces; such cuts get no plate. Frame cuts are built on every frame contour and only where
-  the seam really separates plates.
+  but is marked as inactive.
+- **Bed fit:** every piece is measured against the bed (X/Y/Z). A piece that is too big glows red
+  in 3D and its row in the “Parts” tree gets a red icon and a red `+<mm>` overshoot; the parts
+  row shows the number of such pieces as `!N`.
+- **Joint:** one project-wide choice — “None” (a plain glued butt seam) or a dovetail. The
+  dovetail has a width, a depth and a flank angle for the whole project; each seam keeps its own
+  tab direction and size override. The tab and the socket are cut into the outline of each piece
+  before the pieces are booleaned out of the body: the tab half keeps the tab, the other half gets
+  it cut away, and both outlines step back by half the cut gap — one clean cut, no fused-on tab
+  and no knife edge at its root. The key automatically shifts to the nearest spot where it fits
+  (without touching the channel, frame or holes); if there is no such spot a warning appears.
+- **Back-wall joint (on by default):** instead of cutting the wall on the base seam, the wall is
+  cut once per crossing with the seam, `cut offset` millimetres away from it along the wall
+  contour (25 mm by default). The offset always runs in one direction; the side is picked
+  automatically so the larger part is the one trimmed. The wall therefore spans the seam and holds
+  the two base pieces together, and it is produced as separate arcs (F1…Fn) rather than as part of
+  the base pieces. Each cut can override the offset; while its field is empty the project value is
+  shown as a placeholder. The switch is disabled while the back wall itself is off.
 - **Cut gap:** “Cut gap” (0.2 mm by default) is the glue gap of every seam: each piece steps back
   half of it from the cut plane, so the two pieces never butt together and the seam has room for
   glue. The same value opens the dovetail socket, so the gap is the only play of the lock and a
   zero gap leaves it tight; the tab root reaches back across the gap to stay on its half.
-- **Seam type:** butt or dovetail (dovetail by default) — independent of the fastening. A dovetail has an offset along
-  the cut, width, depth, flank angle and tab side. The tab and the socket are cut into the outline
-  of each piece before the pieces are booleaned out of the body: the tab half keeps the tab, the
-  other half gets it cut away, and both outlines step back by half the cut gap — one clean cut, no
-  fused-on tab and no knife edge at its root. The key automatically shifts to the nearest
-  spot where it fits (without touching the channel, frame or holes); if there is no such spot a
-  warning appears.
 - **Per seam:** a cut that crosses several runs of the plate produces one seam per run, and every
-  seam keeps its own fastening *and* its own seam shape (butt/dovetail, size, tab side, offset).
-  The offset is a fraction of the seam itself, so 50% is always its middle. Pick the seam with the
-  numbers in the inspector or by clicking its point in the viewport; “To all seams” copies the
+  seam keeps its own lock (tab direction, width, depth, offset). The offset is a fraction of the
+  seam itself, so 50% is always its middle; it is dragged in the 2D viewport. Pick the seam with
+  the numbers in the inspector or by clicking its point in the viewport; “To all seams” copies the
   current one onto the whole cut.
 - **Shrinking lock:** when the requested tab does not fit a seam, it is reduced step by step
   (down to 6×2.5 mm, then the other tab side) until it fits instead of leaving the seam empty; the
   inspector says “Lock reduced to W×D mm”.
 - **Seam points:** every seam shows a point in the viewport even when no lock could be placed
-  (green — tab, teal — plate, amber — nothing), so a failed seam can be dragged and fixed instead
-  of silently disappearing. “Auto” searches width, depth, flank angle, tab side and offset for the
-  selected seam and applies the first lock that fits; “Reset” puts the seam back to the defaults.
-- **Frame without a bridge:** cut by the same planes; the seam is a butt joint with CA (the base
-  remains the structural element).
-- **Checks:** every piece must fit the bed with the margin; the plate must lie fully inside the
-  base and must not reach into the frame; fasteners must avoid the channel, holes and frame and
-  must not break through the front face; a cut must not cross a hole.
-- **Export:** with cutting enabled, “Export → All pieces (single STEP/STL)” writes every piece,
-  frame arc and fastening plate into one file; “Pieces (ZIP)” writes each piece as a separate
-  STEP/STL. The model comes from the last successful worker build.
+  (green — tab, amber — nothing), so a failed seam can be dragged and fixed instead of silently
+  disappearing. “Auto” searches width, depth, flank angle, tab side and offset for the selected
+  seam and applies the first lock that fits; “Reset” puts the seam back to the defaults.
+- **Checks:** every piece must fit the bed; a cut must not cross a hole.
+- **Export:** with cutting enabled, “Export → All pieces (single STEP/STL)” writes every piece
+  and wall arc into one file; “Pieces (ZIP)” writes each piece as a separate STEP/STL. The model
+  comes from the last successful worker build.
 
 ## Controls
 
@@ -317,12 +298,11 @@ can be dragged, with `Shift` constraining the move to an axis.
 
 - **All pieces (single STEP/STL)** — with cutting enabled (the default): one file where every base
   and frame piece sits in its original position. STEP contains separate named bodies, STL is a
-  single binary mesh; mesh quality is selectable (draft/normal/precise). Fastening plates are
-  part of the same file: separate `plate-…` bodies in STEP and shells in STL.
+  single binary mesh; mesh quality is selectable (draft/normal/precise).
 - **Whole base/frame (no cuts)** — solid bodies, as before cutting.
 - **STEP without cuts** — the assembly (base + frame as separate bodies) or separate pieces; STL
   exports the base and frame separately.
-- **Pieces (ZIP)** — every cut piece and every plate as its own STEP/STL file.
+- **Pieces (ZIP)** — every cut piece as its own STEP/STL file.
 - **JSON project** — all parameters, paths, cuts and the reference (data URL); open it back via
   the “File” menu.
 
@@ -336,10 +316,9 @@ Units are millimetres. Export runs in the worker from the last successful build.
   base groove (CA/epoxy). The 0.15 mm clearance can be tuned to your printer.
 - The back wall cavity holds wiring and the power supply; check its inner volume in the “Model”
   panel.
-- **Split bases:** pieces meet at vertical seams; the plate goes on the back side inside the frame
-  cavity. For the CA variant clean/degrease the faces and the plate, insert the pins and clamp;
-  for screws assemble over the plate and drive the M3×8 screws. The seam in the channel is closed
-  by the strip, so channel alignment matters.
+- **Split bases:** pieces meet at vertical seams. Glue the seam and clamp it; with the back-wall
+  joint the wall part spans the seam and holds both halves, without a loose plate to print or
+  lose. The seam in the channel is closed by the strip, so channel alignment matters.
 - There is no joint test coupon export yet — it is worth checking the first cut on a small
   fragment or a test print.
 
@@ -400,12 +379,13 @@ src/
   are violet, construction labels use the icon colour, normal labels are standard. Hole icons use
   the hole marker colour, cut icons use the cut line colour. There is a single, native row
   highlight. SVG import lives in the “File” menu.
-- The fastening settings in the cut inspector are a plain subsection, without a card.
+- The joint settings of one cut are a plain subsection of its tab, without a card.
 - The right panel is a set of icon tabs: **Work area** (reference as a subsection), **LED strip**
   (palette, size, cut pitch and tolerance, voltage and power, then the **Tape usage** subsection),
   **Model** (base, then the **Tape routing**, **Back wall** and **Profile** subsections),
-  **Print cut**, **Checks** with a count badge (orange for warnings, red for errors) and the
-  contextual **Path** tab with the “Strip and cut pitch” and “Selected node” subsections.
+  **Print cut** (the project switch, bed and joint), **Checks** with a count badge (orange for
+  warnings, red for errors) and the contextual **Cut** (scissors, when a cut is selected) and
+  **Path** tabs with their subsections.
   Every tab uses the same subsection heading: a small dimmed label followed by a hairline rule,
   without a card and without side padding.
 - Display settings (body/frame modes, transparency, explode, edges, layers, reference opacity,
@@ -432,11 +412,10 @@ GitHub Pages deployment (<https://sergeiterehov.github.io/neon3d/>).
   segment removes the parametric behaviour (a plain curve remains).
 - Joining adds a straight segment between distant ends; coincident ends are welded.
 - Groups are organisational: they do not change geometry and are not separate bodies.
-- No driver mounts or cable glands inside the cavity (a cable entry in the wall is an option).
-- Cuts are straight only; fastenings are the back plate (glue/pins or screws) and the frame
-  segment; the seam type is butt or dovetail. Through tenons, integrated and detachable latches
-  are future work.
-- The plate is not sealed; add sealant along the seam if needed.
+- No driver mounts or cable glands inside the cavity.
+- Cuts are straight only; pieces are joined with a glued butt seam or a dovetail lock, plus the
+  back-wall joint. Through tenons, screws, plates and detachable latches are future work.
+- The seam is not sealed; add sealant along it if needed.
 - Millimetres only; a single material; no slicer integration.
 - OCCT WASM is large: the first run downloads it, and complex paths take a few seconds to rebuild
   (in the worker, so the UI stays responsive).

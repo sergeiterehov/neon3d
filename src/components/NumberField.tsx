@@ -3,8 +3,12 @@ import { NumberInput } from '@mantine/core';
 
 interface NumberFieldProps {
   label: ReactNode;
-  value: number;
+  /** Absent renders an empty field, e.g. when the value is inherited. */
+  value?: number;
   onChange: (value: number) => void;
+  /** Called when an optional field is cleared. */
+  onClear?: () => void;
+  placeholder?: string;
   min?: number;
   max?: number;
   step?: number;
@@ -14,7 +18,8 @@ interface NumberFieldProps {
   description?: string;
 }
 
-const format = (value: number) => (Number.isFinite(value) ? String(value) : '');
+const format = (value?: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
 
 /**
  * Numeric field that only pushes the value on Enter or blur, so a half-typed
@@ -31,6 +36,8 @@ export function NumberField({
   suffix,
   disabled,
   description,
+  onClear,
+  placeholder,
 }: NumberFieldProps) {
   const [draft, setDraft] = useState(() => format(value));
   const [lastValue, setLastValue] = useState(value);
@@ -41,14 +48,20 @@ export function NumberField({
   }
 
   const commit = () => {
-    const parsed = Number.parseFloat(String(draft).replace(',', '.'));
+    const raw = String(draft).trim();
+    if (raw === '') {
+      if (value !== undefined) onClear?.();
+      setDraft(format(value === undefined ? undefined : value));
+      return;
+    }
+    const parsed = Number.parseFloat(raw.replace(',', '.'));
     if (!Number.isFinite(parsed)) {
       setDraft(format(value));
       return;
     }
     const next = Math.min(max, Math.max(min, parsed));
     setDraft(format(next));
-    if (Math.abs(next - value) > 1e-9) onChange(next);
+    if (value === undefined || Math.abs(next - value) > 1e-9) onChange(next);
   };
 
   return (
@@ -79,6 +92,7 @@ export function NumberField({
       decimalScale={precision}
       allowDecimal={precision > 0}
       suffix={suffix}
+      placeholder={placeholder}
       disabled={disabled}
       clampBehavior="blur"
     />

@@ -15,7 +15,15 @@ export interface ArcState {
 
 const emptyArc = (): ArcState => ({ center: null, start: null, cursor: null });
 export type CameraView = 'front' | 'top' | 'iso';
-export type RightTab = 'workArea' | 'tape' | 'model' | 'cut' | 'path' | 'ruler' | 'checks';
+export type RightTab =
+  | 'workArea'
+  | 'tape'
+  | 'model'
+  | 'cut'
+  | 'seam'
+  | 'path'
+  | 'ruler'
+  | 'checks';
 
 interface UIStore {
   mode: EditorMode;

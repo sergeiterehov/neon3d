@@ -163,7 +163,7 @@ export function ObjectMenuItems({ value }: { value: string }) {
           onClick={() => {
             clearSelection();
             setSelectedCut(id);
-            setRightTab('cut');
+            setRightTab('seam');
           }}
         >
           {t('cut.settings')}

@@ -19,8 +19,8 @@ export type PrinterBed = CutSettings['printer'];
 /** Usable bed size after the safety margin on both sides. */
 export function usableBed(printer: PrinterBed): { x: number; y: number; z: number } {
   return {
-    x: Math.max(1, printer.bedX - printer.margin * 2),
-    y: Math.max(1, printer.bedY - printer.margin * 2),
+    x: Math.max(1, printer.bedX),
+    y: Math.max(1, printer.bedY),
     z: Math.max(1, printer.bedZ),
   };
 }

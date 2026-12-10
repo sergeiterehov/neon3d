@@ -52,19 +52,10 @@ export interface PiecePayload {
   bbox: { min: [number, number, number]; max: [number, number, number] } | null;
 }
 
-export interface JointPartPayload {
-  id: string;
-  kind: 'plate';
-  cutId: string;
-  mesh: MeshData;
-  bbox: { min: [number, number, number]; max: [number, number, number] } | null;
-}
-
 export interface BuildPayload {
   base?: MeshData;
   frame?: MeshData;
   pieces?: PiecePayload[];
-  jointParts?: JointPartPayload[];
   stats?: ModelStats;
   warnings: BuildWarning[];
 }
@@ -76,7 +67,7 @@ export type WorkerRequest =
   | {
       type: 'export';
       requestId: number;
-      part: 'base' | 'frame' | 'assembly' | 'cutAssembly' | 'piece' | 'plate';
+      part: 'base' | 'frame' | 'assembly' | 'cutAssembly' | 'piece';
       pieceId?: string;
       body?: 'base' | 'frame';
       format: 'step' | 'stl';

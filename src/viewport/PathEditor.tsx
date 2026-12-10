@@ -611,7 +611,7 @@ export function PathEditor() {
           if (!project.doc.cut.enabled) project.setCutEnabled(true);
           project.clearSelection();
           ui.setSelectedCut(id);
-          ui.setRightTab('cut');
+          ui.setRightTab('seam');
         }
         setCutDraft(null);
         return;
@@ -875,7 +875,7 @@ export function PathEditor() {
       project.clearSelection();
       ui.setSelectedPiece(null);
       ui.setSelectedCut(cut.id);
-      ui.setRightTab('cut');
+      ui.setRightTab('seam');
       ui.setCanvasMenu({ ...position, value: `cut:${cut.id}` });
       return;
     }
@@ -946,7 +946,7 @@ export function PathEditor() {
         project.clearSelection();
         ui.setSelectedRuler(null);
         ui.setSelectedCut(hitCut.id);
-        ui.setRightTab('cut');
+        ui.setRightTab('seam');
         const handle = 9 / zoomLevel();
         const mode: 'move' | 'a' | 'b' =
           Math.hypot(world.x - hitCut.a.x, world.y - hitCut.a.y) <= handle

@@ -257,28 +257,32 @@ export interface CutLine {
   /** Line in the XY plane; the cut is the full vertical plane through it. */
   a: Vec2;
   b: Vec2;
-  /** Template settings; also the first seam's fastening. */
-  joint: CutJointSettings;
-  /** Per-seam overrides, ordered along the cut from a to b. */
-  joints?: CutJointSettings[];
   /** Template seam settings; also the first seam's dovetail. */
   seam: CutSeamSettings;
   /** Per-seam overrides of the seam shape, ordered along the cut from a to b. */
   seams?: CutSeamSettings[];
+  /** Frame cut offset for this cut, mm; the project value is used when absent. */
+  frameOffset?: number;
 }
 
 export interface CutSettings {
   enabled: boolean;
-  printer: { bedX: number; bedY: number; bedZ: number; margin: number };
+  printer: { bedX: number; bedY: number; bedZ: number };
   /** Pieces narrower than this (mm) are merged into the smallest neighbour. */
   minPiece: number;
   /** Glue gap left between the pieces on both sides of every cut, mm. */
   gap: number;
+  /** The back wall spans the base seams; it is cut beside them. */
+  frame: CutFrameJointSettings;
   auto: boolean;
   cuts: CutLine[];
-  /** Defaults copied into each new cut. */
-  joint: CutJointSettings;
   seam: CutSeamSettings;
+}
+
+export interface CutFrameJointSettings {
+  enabled: boolean;
+  /** Distance of the frame cut from the base seam along the frame, mm. */
+  offset: number;
 }
 
 export interface ProjectDoc {

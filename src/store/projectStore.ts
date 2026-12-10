@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { produce } from 'immer';
 import type {
-  CutJointSettings,
   CutLine,
   CutSeamSettings,
   NodeKind,
@@ -100,7 +99,8 @@ interface ProjectStore {
   setCutPrinter: (patch: Partial<ProjectDoc['cut']['printer']>) => void;
   setCutMinPiece: (value: number) => void;
   setCutGap: (value: number) => void;
-  setCutDefaultJoint: (patch: Partial<CutJointSettings>) => void;
+  /** The back-wall joint switch and its cut offset. */
+  setCutFrameJoint: (patch: Partial<ProjectDoc['cut']['frame']>) => void;
   /** Resize the work area; with `scaleModel` the drawing scales with it. */
   setWorkAreaScaleModel: (value: boolean) => void;
   setWorkAreaSize: (size: { width?: number; height?: number }) => void;
@@ -112,8 +112,11 @@ interface ProjectStore {
   calibrateRuler: (id: string, length: number) => void;
   addCut: (a: Vec2, b: Vec2) => string;
   updateCut: (id: string, patch: Partial<Pick<CutLine, 'a' | 'b'>>) => void;
-  setCutJoint: (id: string, patch: Partial<CutJointSettings>, seam?: number) => void;
+  /** Frame cut offset of one cut; cleared it follows the project value again. */
+  setCutFrameOffset: (id: string, value: number | undefined) => void;
   setCutSeam: (id: string, patch: Partial<CutSeamSettings>, seam?: number) => void;
+  /** Project-wide seam template; also repaints every cut that follows it. */
+  setCutSeamDefault: (patch: Partial<CutSeamSettings>) => void;
   /** Copy one seam's dovetail settings to every seam of the cut. */
   applyCutSeamToAll: (id: string, seam?: number) => void;
   /** Drop a seam's overrides and go back to the defaults (middle of the seam). */
@@ -611,9 +614,9 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       draft.cut.gap = Math.max(0, Math.min(3, value));
     });
   },
-  setCutDefaultJoint: (patch) => {
+  setCutFrameJoint: (patch) => {
     get().commit((draft) => {
-      draft.cut.joint = { ...draft.cut.joint, ...patch };
+      draft.cut.frame = { ...draft.cut.frame, ...patch };
     });
   },
   setWorkAreaScaleModel: (value) => {
@@ -714,7 +717,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         id,
         a: { x: a.x, y: a.y },
         b: { x: b.x, y: b.y },
-        joint: { ...draft.cut.joint },
         seam: { ...draft.cut.seam },
       });
     });
@@ -728,15 +730,21 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
       if (patch.b) cut.b = { x: patch.b.x, y: patch.b.y };
     });
   },
-  setCutJoint: (id, patch, seam = 0) => {
+  setCutFrameOffset: (id, value) => {
     get().commit((draft) => {
       const cut = draft.cut.cuts.find((item) => item.id === id);
       if (!cut) return;
-      const joints = [...(cut.joints ?? [])];
-      const settings = { ...(joints[seam] ?? cut.joint), ...patch };
-      joints[seam] = settings;
-      cut.joints = joints;
-      if (seam === 0) cut.joint = settings;
+      cut.frameOffset = value;
+    });
+  },
+  setCutSeamDefault: (patch) => {
+    get().commit((draft) => {
+      draft.cut.seam = { ...draft.cut.seam, ...patch };
+      for (const cut of draft.cut.cuts) {
+        cut.seam = { ...cut.seam, ...patch };
+        // A shape change applies to every seam; per-seam overrides are dropped.
+        if (patch.kind !== undefined) cut.seams = undefined;
+      }
     });
   },
   setCutSeam: (id, patch, seam = 0) => {
@@ -781,7 +789,6 @@ export const useProjectStore = create<ProjectStore>()((set, get) => ({
         id: makeId('cut'),
         a: { x: line.a.x, y: line.a.y },
         b: { x: line.b.x, y: line.b.y },
-        joint: { ...draft.cut.joint },
         seam: { ...draft.cut.seam },
       }));
     });

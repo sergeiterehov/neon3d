@@ -17,9 +17,9 @@ import {
   type Bounds,
 } from '../geometry/cuts';
 import { buildCutFaces } from '../geometry/cuts';
-import { areaOfFaces, intersectFaces, type FacePoly } from '../geometry/clipper';
+import type { FacePoly } from '../geometry/clipper';
 import { pointInPolygon } from '../geometry/cuts';
-import type { ProjectDoc, Subpath, Vec2 } from '../types/project';
+import type { ProjectDoc, Vec2 } from '../types/project';
 
 const bounds: Bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
 
@@ -79,7 +79,7 @@ describe('cut cells', () => {
   it('generates a fit-to-bed grid', () => {
     const lines = autoCutLines(
       { minX: 0, minY: 0, maxX: 600, maxY: 400 },
-      { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
+      { bedX: 240, bedY: 240, bedZ: 240 },
     );
     expect(lines).toHaveLength(3);
     expect(lines.filter((line) => Math.abs(line.a.x - line.b.x) < 1e-6)).toHaveLength(2);
@@ -102,7 +102,6 @@ describe('cut plan', () => {
             id: 'cut-1',
             a: { x: 0, y: -300 },
             b: { x: 0, y: 300 },
-            joint: { ...doc.cut.joint, kind: 'plate-glue' },
             seam: { ...doc.cut.seam },
           },
         ],
@@ -110,19 +109,16 @@ describe('cut plan', () => {
     };
   };
 
-  it('places a back plate on a solid base', () => {
+  it('labels both cells of a plain cut', () => {
     const doc = makeDoc();
     const request = createBuildRequest(doc);
     expect(request.cutPlan).not.toBeNull();
     const plan = request.cutPlan;
     if (!plan) return;
     expect(plan.cells.length).toBe(2);
-    expect(plan.joints.length).toBe(1);
-    const joint = plan.joints[0];
-    expect(joint.points).toHaveLength(4);
-    expect(joint.length).toBeGreaterThanOrEqual(18);
-    expect(joint.width).toBeGreaterThanOrEqual(14);
-    expect(joint.center.x).toBeCloseTo(0, 1);
+    expect(plan.seams).toHaveLength(1);
+    expect(plan.seams[0].center.x).toBeCloseTo(0, 1);
+    expect(plan.dovetails).toHaveLength(1);
   });
 
   it('builds cut faces and bounds for auto layout', () => {
@@ -135,113 +131,32 @@ describe('cut plan', () => {
     expect(box?.maxY).toBeCloseTo(200, 1);
   });
 
-  it('manually positions the plate along the cut', () => {
-    const doc = makeDoc();
-    doc.cut.cuts[0].joint.position = 0.3;
-    const request = createBuildRequest(doc);
-    const plan = request.cutPlan;
-    expect(plan).not.toBeNull();
-    const joint = plan?.joints[0];
-    expect(joint).toBeDefined();
-    if (!joint) return;
-    const cut = doc.cut.cuts[0];
-    const dx = cut.b.x - cut.a.x;
-    const dy = cut.b.y - cut.a.y;
-    const t =
-      ((joint.center.x - cut.a.x) * dx + (joint.center.y - cut.a.y) * dy) /
-      (dx * dx + dy * dy);
-    expect(t).toBeCloseTo(0.3, 2);
-  });
-
-  it('keeps the plate inside a narrow stroke and outside the frame', () => {
-    const path: Subpath = {
-      id: 'stroke',
-      closed: false,
-      seamOffset: 0,
-      groupId: null,
-      nodes: [
-        { x: -100, y: 0 },
-        { x: 100, y: 0 },
-      ],
-    };
-    const base = createDefaultProject();
-    const doc: ProjectDoc = {
-      ...base,
-      subpaths: [path],
-      base: { ...base.base, method: 'stroke', strokeWidth: 30 },
-      frame: { ...base.frame, enabled: true },
-      cut: {
-        ...base.cut,
-        enabled: true,
-        cuts: [
-          {
-            id: 'cut-1',
-            a: { x: 0, y: -20 },
-            b: { x: 0, y: 20 },
-            joint: { ...base.cut.joint },
-            seam: { ...base.cut.seam },
-          },
-        ],
-      },
-    };
-    const request = createBuildRequest(doc);
-    const plan = request.cutPlan;
-    expect(plan).not.toBeNull();
-    if (!plan) return;
-    const { baseFaces, frameRing } = buildCutFaces(request, doc.frame);
-    for (const joint of plan.joints) {
-      const cos = Math.cos(joint.angle);
-      const sin = Math.sin(joint.angle);
-      const corners = [
-        [-joint.length / 2, -joint.width / 2],
-        [joint.length / 2, -joint.width / 2],
-        [joint.length / 2, joint.width / 2],
-        [-joint.length / 2, joint.width / 2],
-      ].map(([u, v]) => ({
-        x: joint.center.x + cos * u - sin * v,
-        y: joint.center.y + sin * u + cos * v,
-      }));
-      const plate: FacePoly = { outer: corners, holes: [] };
-      const plateArea = Math.abs(joint.length * joint.width);
-      expect(Math.abs(areaOfFaces(intersectFaces([plate], baseFaces)))).toBeCloseTo(plateArea, 0);
-      expect(Math.abs(areaOfFaces(intersectFaces([plate], frameRing)))).toBeLessThan(0.05);
-      expect(joint.length).toBeLessThanOrEqual(64);
-      expect(joint.width).toBeLessThanOrEqual(24);
-    }
-  });
-
-  it('cuts the frame once at each crossing of a seam', () => {
+  it('cuts the frame once at each crossing, offset from the seam', () => {
     const doc = makeDoc();
     doc.frame = { ...doc.frame, enabled: true };
-    doc.cut.cuts[0].joint.kind = 'frame-bridge';
     const request = createBuildRequest(doc);
     const plan = request.cutPlan;
-    // One cut per crossing instead of a pair around a bridge segment: the frame
-    // stays continuous across the seam and is split in two places only.
+    // The wall is cut beside the seam instead of on it, once per crossing.
     expect(plan?.frameCuts).toHaveLength(2);
-    expect(plan?.frameCuts.every((cut) => cut.bridge)).toBe(true);
     for (const cut of plan?.frameCuts ?? []) {
       expect(Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y)).toBeCloseTo(
         doc.frame.thickness + 3,
         1,
       );
+      // The crossings are on the top and bottom edges, so the offset runs along x.
+      expect(Math.abs(cut.a.x)).toBeCloseTo(doc.cut.frame.offset, 1);
     }
-    // Both cuts sit half a segment length away from the seam (x = 0).
-    const offsets = (plan?.frameCuts ?? []).map((cut) => Math.abs(cut.a.x)).sort((a, b) => a - b);
-    expect(offsets.every((offset) => Math.abs(offset - doc.cut.cuts[0].joint.bridgeLength / 2) < 1.5)).toBe(true);
   });
 
-  it('places one fastening per base seam of the cut', () => {
+  it('lists one seam per base run of the cut', () => {
     const doc = createDefaultProject();
     doc.frame.enabled = false;
     doc.cut.enabled = true;
-    doc.cut.joint.kind = 'plate-glue';
     doc.cut.cuts = [
       {
         id: 'cut-1',
         a: { x: -200, y: 0 },
         b: { x: 200, y: 0 },
-        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
         seam: { ...doc.cut.seam },
       },
     ];
@@ -257,87 +172,18 @@ describe('cut plan', () => {
     const request = createBuildRequest(doc);
     const plan = createCutPlan(doc, request, faces, []);
     expect(plan).not.toBeNull();
-    const seams = plan?.joints.map((joint) => joint.seam).sort();
-    expect(seams).toEqual([0, 1, 2]);
+    expect(plan?.seams.map((seam) => seam.index)).toEqual([0, 1, 2]);
   });
 
-  it('keeps a frame segment when only one seam asks for a bridge', () => {
-    const doc = createDefaultProject();
-    doc.frame.enabled = true;
-    doc.cut.enabled = true;
-    doc.cut.cuts = [
-      {
-        id: 'cut-1',
-        a: { x: -200, y: 0 },
-        b: { x: 200, y: 0 },
-        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
-        joints: [
-          { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
-          { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 },
-          { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
-        ],
-        seam: { ...doc.cut.seam },
-      },
-    ];
-    const faces: FacePoly[] = [-120, 0, 120].map((offset) => ({
-      outer: [
-        { x: offset - 45, y: -60 },
-        { x: offset + 45, y: -60 },
-        { x: offset + 45, y: 60 },
-        { x: offset - 45, y: 60 },
-      ],
-      holes: [],
-    }));
-    const frameRing: FacePoly[] = [
-      {
-        outer: [
-          { x: -300, y: -200 },
-          { x: 300, y: -200 },
-          { x: 300, y: 200 },
-          { x: -300, y: 200 },
-        ],
-        holes: [
-          [
-            { x: -280, y: -180 },
-            { x: -280, y: 180 },
-            { x: 280, y: 180 },
-            { x: 280, y: -180 },
-          ],
-        ],
-      },
-    ];
-    const plan = createCutPlan(doc, createBuildRequest(doc), faces, frameRing);
-    expect(plan?.frameBridge).toBe(true);
-    expect(plan?.frameCuts.length).toBeGreaterThan(0);
-    expect(plan?.frameCuts.every((cut) => cut.bridge)).toBe(true);
-    // Seams 1 and 3 keep their plate, the bridged seam 2 gets none.
-    expect(plan?.joints.map((joint) => joint.seam)).toEqual([0, 2]);
-  });
-
-  it('keeps overlapping frame cuts apart and even', () => {
+  it('never emits the same frame cut twice', () => {
     const doc = makeDoc();
     doc.frame = { ...doc.frame, enabled: true };
-    doc.cut.joint.kind = 'frame-bridge';
-    doc.cut.joint.bridgeLength = 50;
     doc.cut.cuts = [
-      {
-        id: 'cut-1',
-        a: { x: 0, y: -300 },
-        b: { x: 0, y: 300 },
-        joint: { ...doc.cut.joint },
-        seam: { ...doc.cut.seam },
-      },
-      {
-        id: 'cut-2',
-        a: { x: 20, y: -300 },
-        b: { x: 20, y: 300 },
-        joint: { ...doc.cut.joint },
-        seam: { ...doc.cut.seam },
-      },
+      { id: 'cut-1', a: { x: 0, y: -300 }, b: { x: 0, y: 300 }, seam: { ...doc.cut.seam } },
+      { id: 'cut-2', a: { x: 20, y: -300 }, b: { x: 20, y: 300 }, seam: { ...doc.cut.seam } },
     ];
     const request = createBuildRequest(doc);
     const plan = request.cutPlan;
-    // Two seams close together give one cut per crossing (two per seam), never a duplicate.
     expect(plan?.frameCuts).toHaveLength(4);
     const signatures = new Set(
       (plan?.frameCuts ?? []).map((cut) => `${cut.a.x.toFixed(1)}:${cut.a.y.toFixed(1)}`),
@@ -352,25 +198,6 @@ describe('cut plan', () => {
     expect(balanceRingCuts([], [[25, 75]], 200)).toEqual([25]);
     // Seams that are not bridged keep their exact crossing.
     expect(balanceRingCuts([0, 200], [[100, 120]], 400).sort((a, b) => a - b)).toEqual([0, 100, 200]);
-  });
-
-  it('keeps a frame piece between two bridged seams from collapsing', () => {
-    const doc = makeDoc();
-    doc.frame = { ...doc.frame, enabled: true };
-    doc.cut.joint = { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 };
-    doc.cut.cuts = [
-      { id: 'cut-1', a: { x: 0, y: -300 }, b: { x: 0, y: 300 }, joint: { ...doc.cut.joint }, seam: { ...doc.cut.seam } },
-      { id: 'cut-2', a: { x: 20, y: -300 }, b: { x: 20, y: 300 }, joint: { ...doc.cut.joint }, seam: { ...doc.cut.seam } },
-    ];
-    const plan = createBuildRequest(doc).cutPlan;
-    const top = (plan?.frameCuts ?? [])
-      .filter((cut) => cut.a.y > 0)
-      .map((cut) => cut.a.x)
-      .sort((a, b) => a - b);
-    expect(top).toHaveLength(2);
-    // Both cuts would land 20 mm from each other if each seam kept the same side;
-    // the balancer flips one of them so the piece between them is the wider option.
-    expect(top[1] - top[0]).toBeGreaterThan(40);
   });
 
   it('opens the dovetail socket by the glue gap', () => {
@@ -422,7 +249,6 @@ describe('cut plan', () => {
       id: `cut-${index + 1}`,
       a: { x: index === 0 ? -20 : 20, y: -100 },
       b: { x: index === 0 ? -20 : 20, y: 100 },
-      joint: { ...doc.cut.joint },
       seam: { ...doc.cut.seam, direction: direction as 1 | -1 },
     }));
     const plan = createBuildRequest(doc).cutPlan;
@@ -469,7 +295,6 @@ describe('dovetail seam', () => {
             id: 'cut-1',
             a: { x: 0, y: -300 },
             b: { x: 0, y: 300 },
-            joint: { ...doc.cut.joint },
             seam: { ...doc.cut.seam, kind: 'dovetail' },
           },
         ],
@@ -541,7 +366,6 @@ describe('dovetail seam', () => {
         id: 'cut-1',
         a: { x: -200, y: 0 },
         b: { x: 200, y: 0 },
-        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
         seam: { ...doc.cut.seam, kind: 'dovetail', width: 24, depth: 8, position: 0.5 },
         seams: [
           { ...doc.cut.seam, kind: 'butt' },
@@ -599,7 +423,6 @@ describe('seam list and seam-relative dovetails', () => {
         id: 'cut-1',
         a: { x: -200, y: 0 },
         b: { x: 200, y: 0 },
-        joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
         seam: { ...doc.cut.seam, kind: 'dovetail', ...seam },
       },
     ];
@@ -806,7 +629,6 @@ describe('cut extents', () => {
       id: `cut-${index + 1}`,
       a: line.a,
       b: line.b,
-      joint: { ...doc.cut.joint },
       seam: { ...doc.cut.seam },
     }));
     return doc;
@@ -923,7 +745,6 @@ describe('sliver pieces', () => {
       id: `cut-${index + 1}`,
       a: line.a,
       b: line.b,
-      joint: { ...doc.cut.joint, kind: 'plate-glue', position: undefined },
       seam: { ...doc.cut.seam },
     }));
     return doc;
@@ -941,20 +762,19 @@ describe('sliver pieces', () => {
   it('keeps pieces that are wide enough', () => {
     const result = build(makeDoc(6, [horizontal(30)]));
     expect(result?.cells).toHaveLength(2);
-    expect(result?.joints).toHaveLength(1);
+    expect(result?.seams).toHaveLength(1);
   });
 
-  it('drops the fastening of a seam the merge removed', () => {
+  it('marks the cut a merge removed as inactive', () => {
     const result = build(makeDoc(6, [vertical(100), vertical(104)]), widePlate);
     expect(result?.cells).toHaveLength(2);
     // The 4 mm strip is merged with the right piece, so only the outer cut
-    // still separates two pieces and keeps its plate.
-    expect(result?.joints).toHaveLength(1);
+    // still separates two pieces.
     expect(result?.inactiveCuts).toEqual(['cut-2']);
   });
 });
 
-describe('frame bridge joint', () => {
+describe('back-wall joint', () => {
   const makeDoc = (): ProjectDoc => {
     const doc = createDefaultProject();
     return {
@@ -969,7 +789,6 @@ describe('frame bridge joint', () => {
             id: 'cut-1',
             a: { x: 0, y: -300 },
             b: { x: 0, y: 300 },
-            joint: { ...doc.cut.joint, kind: 'frame-bridge', bridgeLength: 50 },
             seam: { ...doc.cut.seam },
           },
         ],
@@ -977,28 +796,43 @@ describe('frame bridge joint', () => {
     };
   };
 
-  it('cuts the frame away from the seam and skips the back plate', () => {
+  it('cuts the wall beside the seam', () => {
     const doc = makeDoc();
     const request = createBuildRequest(doc);
     const plan = request.cutPlan;
     expect(plan).not.toBeNull();
     if (!plan) return;
-    expect(plan.frameBridge).toBe(true);
-    expect(plan.joints).toHaveLength(0);
+    expect(plan.frameSplit).toBe(true);
     expect(plan.frameCuts).toHaveLength(2);
     for (const segment of plan.frameCuts) {
-      expect(segment.bridge).toBe(true);
       const length = Math.hypot(segment.b.x - segment.a.x, segment.b.y - segment.a.y);
       expect(length).toBeGreaterThan(doc.frame.thickness);
       expect(length).toBeLessThan(doc.frame.thickness + 4);
     }
   });
 
-  it('does not offset frame cuts of a regular plate joint', () => {
+  it('uses the cut offset of one cut instead of the project value', () => {
     const doc = makeDoc();
-    doc.cut.cuts[0].joint.kind = 'plate-glue';
+    doc.cut.frame.offset = 10;
+    doc.cut.cuts[0].frameOffset = 40;
     const plan = createBuildRequest(doc).cutPlan;
-    expect(plan?.frameBridge).toBe(false);
+    for (const segment of plan?.frameCuts ?? []) {
+      expect(Math.abs(segment.a.x)).toBeCloseTo(40, 1);
+    }
+  });
+
+  it('leaves the wall to the base planes while the joint is off', () => {
+    const doc = makeDoc();
+    doc.cut.frame.enabled = false;
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.frameSplit).toBe(false);
     expect(plan?.frameCuts).toHaveLength(0);
+  });
+
+  it('does not split the wall when there is no wall', () => {
+    const doc = makeDoc();
+    doc.frame.enabled = false;
+    const plan = createBuildRequest(doc).cutPlan;
+    expect(plan?.frameSplit).toBe(false);
   });
 });

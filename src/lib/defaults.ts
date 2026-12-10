@@ -1,6 +1,6 @@
 import type {
   BaseSettings,
-  CutJointSettings,
+  CutFrameJointSettings,
   RulerLine,
   Vec2,
   CutLine,
@@ -110,25 +110,12 @@ export function createDefaultProject(): ProjectDoc {
     view: defaultViewSettings(),
     cut: {
       enabled: false,
-      printer: { bedX: 240, bedY: 240, bedZ: 240, margin: 8 },
+      printer: { bedX: 240, bedY: 240, bedZ: 240 },
       minPiece: 6,
       gap: 0.2,
       auto: false,
       cuts: [],
-      joint: {
-        kind: 'frame-bridge',
-        plateLength: 64,
-        plateWidth: 24,
-        plateThickness: 3,
-        clearance: 0.15,
-        pinDiameter: 2.4,
-        pinDepth: 3.2,
-        screwDiameter: 3,
-        screwLength: 8,
-        screwPilot: 2.5,
-        screwPilotDepth: 5,
-        bridgeLength: 50,
-      },
+      frame: { enabled: true, offset: 25 },
       seam: {
         kind: 'dovetail',
         position: 0.5,
@@ -419,35 +406,35 @@ export function normalizeProject(input: unknown): ProjectDoc {
   return syncClones(result);
 }
 
-function normalizeJoint(input: unknown, fallback: CutJointSettings): CutJointSettings {
-  const source = input && typeof input === 'object' ? (input as Partial<CutJointSettings>) : {};
+/**
+ * The back wall joint is a project switch now: legacy files stored it as a joint kind
+ * with the length of the wall segment spanning the seam, which is twice the offset.
+ */
+function normalizeFrameJoint(
+  input: unknown,
+  cutJoint: unknown,
+  fallback: CutFrameJointSettings,
+): CutFrameJointSettings {
+  const source = input && typeof input === 'object' ? (input as Partial<CutFrameJointSettings>) : {};
+  const joint = cutJoint && typeof cutJoint === 'object'
+    ? (cutJoint as { kind?: unknown; bridgeLength?: unknown })
+    : {};
   const number = (value: unknown, min: number, max: number, def: number): number => {
     const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value));
     return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : def;
   };
-  const kind: CutJointSettings['kind'] =
-    source.kind === 'plate-screw'
-      ? 'plate-screw'
-      : source.kind === 'frame-bridge'
-        ? 'frame-bridge'
-        : 'plate-glue';
+  const legacyKind = typeof joint.kind === 'string' ? joint.kind : null;
+  const enabled =
+    typeof source.enabled === 'boolean'
+      ? source.enabled
+      : legacyKind
+        ? legacyKind === 'frame-bridge'
+        : fallback.enabled;
+  const legacyOffset =
+    typeof joint.bridgeLength === 'number' ? Math.max(1, joint.bridgeLength / 2) : fallback.offset;
   return {
-    kind,
-    plateLength: number(source.plateLength, 16, 160, fallback.plateLength),
-    plateWidth: number(source.plateWidth, 10, 60, fallback.plateWidth),
-    plateThickness: number(source.plateThickness, 1.6, 8, fallback.plateThickness),
-    clearance: number(source.clearance, 0, 0.6, fallback.clearance),
-    pinDiameter: number(source.pinDiameter, 1.5, 6, fallback.pinDiameter),
-    pinDepth: number(source.pinDepth, 1.5, 5.5, fallback.pinDepth),
-    screwDiameter: number(source.screwDiameter, 2, 6, fallback.screwDiameter),
-    screwLength: number(source.screwLength, 4, 20, fallback.screwLength),
-    screwPilot: number(source.screwPilot, 1.4, 5.5, fallback.screwPilot),
-    screwPilotDepth: number(source.screwPilotDepth, 2, 5.5, fallback.screwPilotDepth),
-    bridgeLength: number(source.bridgeLength, 20, 200, fallback.bridgeLength),
-    position:
-      typeof source.position === 'number' && Number.isFinite(source.position)
-        ? Math.max(0, Math.min(1, source.position))
-        : undefined,
+    enabled,
+    offset: number(source.offset, 1, 200, legacyOffset),
   };
 }
 
@@ -470,16 +457,13 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
       if (!Number.isFinite(cut.b.x) || !Number.isFinite(cut.b.y)) continue;
       if (Math.hypot(cut.b.x - cut.a.x, cut.b.y - cut.a.y) < 0.5) continue;
       seen.add(cut.id);
-      const joint = normalizeJoint(cut.joint, fallback.joint);
       const seam = normalizeSeam(cut.seam, fallback.seam);
+      const legacyOffset = (cut as { joint?: { bridgeLength?: unknown } }).joint?.bridgeLength;
       // Older files stored the dovetail offset along the whole cut; it is now a
       // fraction of its own seam, so a legacy value cannot be reused.
       if (legacySeam) {
         seam.position = 0.5;
       }
-      const joints = Array.isArray(cut.joints)
-        ? cut.joints.map((item) => normalizeJoint(item, joint))
-        : [];
       const seams = Array.isArray(cut.seams)
         ? cut.seams.map((item) => normalizeSeam(item, seam))
         : [];
@@ -488,19 +472,20 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
         id: cut.id,
         a: { x: cut.a.x, y: cut.a.y },
         b: { x: cut.b.x, y: cut.b.y },
-        joint,
-        joints: joints.length > 0 ? joints : undefined,
         seam,
         seams: seams.length > 0 ? seams : undefined,
+        frameOffset:
+          typeof legacyOffset === 'number' && Number.isFinite(legacyOffset)
+            ? Math.max(1, Math.min(200, legacyOffset / 2))
+            : undefined,
       });
     }
   }
-  const jointDefaults = normalizeJoint(source.joint, fallback.joint);
-  // Glue plates were the legacy default; documents that never changed the template
-  // should hand the new default (frame bridge) to freshly created cuts.
-  if (jointDefaults.kind === 'plate-glue' && fallback.joint.kind !== 'plate-glue') {
-    jointDefaults.kind = fallback.joint.kind;
-  }
+  const frameJoint = normalizeFrameJoint(
+    (source as { frame?: unknown }).frame,
+    (source as { joint?: unknown }).joint,
+    fallback.frame,
+  );
   const seamDefaults = normalizeSeam(source.seam, fallback.seam);
   // Butt was the legacy default, so a template that still says "butt" was never
   // touched: give freshly created cuts the dovetail. Existing cuts keep their seam.
@@ -513,13 +498,12 @@ function normalizeCut(input: unknown, fallback: CutSettings, legacySeam = false)
       bedX: number(printer.bedX, 60, 2000, fallback.printer.bedX),
       bedY: number(printer.bedY, 60, 2000, fallback.printer.bedY),
       bedZ: number(printer.bedZ, 60, 2000, fallback.printer.bedZ),
-      margin: number(printer.margin, 0, 50, fallback.printer.margin),
     },
     auto: !!source.auto,
     minPiece: number(source.minPiece, 0, 30, fallback.minPiece),
     gap: number(source.gap, 0, 3, fallback.gap),
     cuts,
-    joint: jointDefaults,
+    frame: frameJoint,
     seam: legacySeam ? { ...seamDefaults, position: 0.5 } : seamDefaults,
   };
 }

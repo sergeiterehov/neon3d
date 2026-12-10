@@ -1,5 +1,4 @@
 import type {
-  CutJointSettings,
   CutSeamSettings,
   CutSettings,
   FrameSettings,
@@ -36,21 +35,6 @@ export interface CutCellPlan {
   centroid: Vec2;
 }
 
-export interface JointPlacement {
-  cutId: string;
-  /** Index of the base seam this fastening belongs to. */
-  seam: number;
-  mode: 'pins' | 'screws';
-  center: Vec2;
-  angle: number;
-  length: number;
-  width: number;
-  thickness: number;
-  /** Points for base holes and plate pins/screws, in world XY. */
-  points: Vec2[];
-  settings: CutJointSettings;
-}
-
 export interface DovetailPlacement {
   cutId: string;
   /** Index of the base seam this tab belongs to. */
@@ -71,8 +55,6 @@ export interface DovetailPlacement {
 export interface FrameCutSegment {
   a: Vec2;
   b: Vec2;
-  /** Cut made to keep a frame segment bridging the base seam. */
-  bridge: boolean;
 }
 
 /** One plate seam: a run of material along a cut. */
@@ -90,18 +72,16 @@ export interface SeamPlacement {
   start: number;
   end: number;
   hasTab: boolean;
-  hasJoint: boolean;
 }
 
 export interface CutPlan {
   bounds: Bounds;
   cells: CutCellPlan[];
-  joints: JointPlacement[];
   dovetails: DovetailPlacement[];
   /** Cuts used to split the frame separately from the base. */
   frameCuts: FrameCutSegment[];
-  /** True when at least one cut keeps a frame segment as the fastener. */
-  frameBridge: boolean;
+  /** True when the back wall is split on its own, beside the base seams. */
+  frameSplit: boolean;
   /** Cuts whose seams were all merged away: they separate no pieces. */
   inactiveCuts: string[];
   /** Every plate seam of every cut, placed or not. */
@@ -525,8 +505,8 @@ export function labelCells(cells: Vec2[][]): CutCellPlan[] {
 }
 
 export function autoCutLines(bounds: Bounds, printer: CutSettings['printer']): { a: Vec2; b: Vec2 }[] {
-  const usableX = Math.max(40, printer.bedX - printer.margin * 2);
-  const usableY = Math.max(40, printer.bedY - printer.margin * 2);
+  const usableX = Math.max(40, printer.bedX);
+  const usableY = Math.max(40, printer.bedY);
   const width = bounds.maxX - bounds.minX;
   const height = bounds.maxY - bounds.minY;
   const nx = Math.max(1, Math.ceil(width / usableX));
@@ -588,37 +568,6 @@ function distanceToHoles(point: Vec2, holes: BuildHole[], radius: number): numbe
   return best;
 }
 
-function isSolidPoint(
-  point: Vec2,
-  baseFaces: FacePoly[],
-  channelFaces: FacePoly[],
-  holes: BuildHole[],
-  holeRadius: number,
-  frameRing: FacePoly[],
-  margin: number,
-  probeRadius = 0,
-): boolean {
-  const probes: Vec2[] = [point];
-  if (probeRadius > 0) {
-    for (let index = 0; index < 8; index += 1) {
-      const angle = (index / 8) * Math.PI * 2;
-      probes.push({
-        x: point.x + Math.cos(angle) * probeRadius,
-        y: point.y + Math.sin(angle) * probeRadius,
-      });
-    }
-  }
-  for (const probe of probes) {
-    if (!pointInFaces(baseFaces, probe)) return false;
-    if (pointInFaces(channelFaces, probe)) return false;
-    if (frameRing.length > 0 && pointInFaces(frameRing, probe)) return false;
-  }
-  if (holes.length > 0 && distanceToHoles(point, holes, holeRadius) < margin + probeRadius) {
-    return false;
-  }
-  return true;
-}
-
 function baseIntervals(
   a: Vec2,
   b: Vec2,
@@ -663,221 +612,6 @@ function baseIntervals(
   if (start !== null) intervals.push({ start, end: total });
   return intervals.filter((interval) => interval.end - interval.start > 2);
 }
-
-function plateCorners(center: Vec2, angle: number, length: number, width: number): Vec2[] {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const halfLength = length / 2;
-  const halfWidth = width / 2;
-  return [
-    { x: center.x - cos * halfLength + sin * halfWidth, y: center.y - sin * halfLength - cos * halfWidth },
-    { x: center.x + cos * halfLength + sin * halfWidth, y: center.y + sin * halfLength - cos * halfWidth },
-    { x: center.x + cos * halfLength - sin * halfWidth, y: center.y + sin * halfLength + cos * halfWidth },
-    { x: center.x - cos * halfLength - sin * halfWidth, y: center.y - sin * halfLength + cos * halfWidth },
-  ];
-}
-
-function plateContained(
-  center: Vec2,
-  angle: number,
-  length: number,
-  width: number,
-  baseFaces: FacePoly[],
-  frameRing: FacePoly[],
-): boolean {
-  const corners = plateCorners(center, angle, length, width);
-  const plate: FacePoly = { outer: corners, holes: [] };
-  const plateArea = Math.abs(signedArea(corners));
-  const inBase = intersectFaces([plate], baseFaces);
-  if (Math.abs(areaOfFaces(inBase)) < plateArea - 0.1) return false;
-  if (frameRing.length > 0) {
-    const onFrame = intersectFaces([plate], frameRing);
-    if (Math.abs(areaOfFaces(onFrame)) > 0.02) return false;
-  }
-  return true;
-}
-
-function plateCoversHole(center: Vec2, angle: number, length: number, width: number, hole: BuildHole, margin: number): boolean {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const dx = hole.x - center.x;
-  const dy = hole.y - center.y;
-  const u = dx * cos + dy * sin;
-  const v = -dx * sin + dy * cos;
-  return Math.abs(u) <= length / 2 + margin && Math.abs(v) <= width / 2 + margin;
-}
-
-function placeJoint(
-  cut: { id: string; a: Vec2; b: Vec2; joint: CutJointSettings },
-  runs: CutRuns,
-  others: { a: Vec2; b: Vec2 }[],
-  baseFaces: FacePoly[],
-  channelFaces: FacePoly[],
-  holes: BuildHole[],
-  holeRadius: number,
-  frameRing: FacePoly[],
-  seamIndex?: number,
-): JointPlacement | null {
-  const settings = cut.joint;
-  if (settings.kind === 'frame-bridge') return null;
-  const dx = runs.extendedUx;
-  const dy = runs.extendedUy;
-  if (Math.hypot(dx, dy) < 1) return null;
-  const angle = Math.atan2(dy, dx);
-  const ux = dx;
-  const uy = dy;
-  const extended = { a: runs.extendedA };
-  const allIntervals = runs.runs;
-  const intervals =
-    seamIndex !== undefined && allIntervals[seamIndex] ? [allIntervals[seamIndex]] : allIntervals;
-  const maxInterval = intervals.reduce(
-    (max, interval) => Math.max(max, interval.end - interval.start),
-    0,
-  );
-  if (maxInterval < 18) return null;
-  const lengths = [
-    settings.plateLength,
-    52,
-    44,
-    36,
-    30,
-    28,
-    26,
-    24,
-    22,
-    20,
-    18,
-    16,
-  ].filter(
-    (value, index, all) =>
-      value >= 16 && value <= maxInterval - 2 && all.indexOf(value) === index,
-  );
-  const widths = [settings.plateWidth, 22, 20, 18, 16, 14, 12, 10].filter(
-    (value, index, all) => value >= 10 && all.indexOf(value) === index,
-  );
-  if (lengths.length === 0 || widths.length === 0) return null;
-  const manual =
-    typeof settings.position === 'number' && Number.isFinite(settings.position)
-      ? Math.max(0, Math.min(1, settings.position))
-      : null;
-  const requestedCenter =
-    manual === null
-      ? null
-      : {
-          x: cut.a.x + (cut.b.x - cut.a.x) * manual,
-          y: cut.a.y + (cut.b.y - cut.a.y) * manual,
-        };
-  // Snap the requested spot into the seam it belongs to, then probe both
-  // directions so an impossible spot still lands as close as possible.
-  const seamCenters: { center: Vec2; maxLength: number }[] = [];
-  if (requestedCenter) {
-    for (const interval of intervals) {
-      const span = interval.end - interval.start;
-      if (span < 4) continue;
-      const along = Math.max(
-        interval.start + Math.min(span / 2, 12),
-        Math.min(
-          interval.end - Math.min(span / 2, 12),
-          (requestedCenter.x - extended.a.x) * ux + (requestedCenter.y - extended.a.y) * uy,
-        ),
-      );
-      const limit = Math.max(0, span / 2 - Math.min(span / 2, 12));
-      const steps: number[] = [0];
-      for (let step = 3; step <= limit; step += 3) steps.push(step, -step);
-      for (const offset of steps) {
-        const position = Math.max(interval.start, Math.min(interval.end, along + offset));
-        seamCenters.push({
-          center: { x: extended.a.x + ux * position, y: extended.a.y + uy * position },
-          maxLength: span,
-        });
-      }
-    }
-  }
-  const candidates: { center: Vec2; maxLength: number }[] =
-    requestedCenter
-      ? seamCenters
-      : intervals.map((interval) => ({
-          center: {
-            x: extended.a.x + ux * ((interval.start + interval.end) / 2),
-            y: extended.a.y + uy * ((interval.start + interval.end) / 2),
-          },
-          maxLength: interval.end - interval.start,
-        }));
-
-  for (const candidate of candidates) {
-    for (const tentLength of lengths) {
-      if (tentLength > candidate.maxLength - 2) continue;
-      for (const tentWidth of widths) {
-        for (const relative of requestedCenter !== null ? [0] : [0.5, 0.38, 0.62, 0.3, 0.7]) {
-          const center = requestedCenter !== null
-            ? candidate.center
-            : {
-                x: candidate.center.x + ux * ((candidate.maxLength - 2) * relative - (candidate.maxLength - 2) / 2),
-                y: candidate.center.y + uy * ((candidate.maxLength - 2) * relative - (candidate.maxLength - 2) / 2),
-              };
-          if (!plateContained(center, angle, tentLength, tentWidth, baseFaces, frameRing)) continue;
-          if (cutCrosses(plateCorners(center, angle, tentLength, tentWidth), others)) continue;
-          if (holes.some((hole) => plateCoversHole(center, angle, tentLength, tentWidth, hole, 2))) continue;
-          const along = Math.max(4, tentLength / 2 - 4);
-          const across = Math.max(4, tentWidth / 2 - 5);
-          const toWorld = (u: number, v: number): Vec2 => ({
-            x: center.x + ux * u - uy * v,
-            y: center.y + uy * u + ux * v,
-          });
-          const probe =
-            (settings.kind === 'plate-screw'
-              ? settings.screwPilot / 2
-              : (settings.pinDiameter + settings.clearance) / 2) + 1;
-          const solid = (points: Vec2[]): boolean =>
-            points.every((point) =>
-              isSolidPoint(
-                point,
-                baseFaces,
-                channelFaces,
-                holes,
-                holeRadius,
-                frameRing,
-                1.2,
-                probe,
-              ),
-            );
-          const four = [
-            toWorld(-along, -across),
-            toWorld(-along, across),
-            toWorld(along, -across),
-            toWorld(along, across),
-          ];
-          let points = four;
-          if (!solid(four)) {
-            points = [];
-            for (const side of [-1, 1]) {
-              const two = [toWorld(side * along, -across), toWorld(side * along, across)];
-              if (solid(two)) {
-                points = two;
-                break;
-              }
-            }
-            if (points.length === 0) continue;
-          }
-          return {
-            cutId: cut.id,
-            seam: seamIndex ?? 0,
-            mode: settings.kind === 'plate-screw' ? 'screws' : 'pins',
-            center,
-            angle,
-            length: tentLength,
-            width: tentWidth,
-            thickness: settings.plateThickness,
-            points,
-            settings,
-          };
-        }
-      }
-    }
-  }
-  return null;
-}
-
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -1340,13 +1074,13 @@ export function balanceRingCuts(
 }
 
 /**
- * Frame cuts for the frame-bridge joint: the frame stays continuous across the base
- * seam and is cut once at every crossing, `bridgeLength / 2` away from the seam along
- * its profile — the side is picked so the frame pieces stay even. A crossing only
- * splits the frame when the plates on either side of it differ.
+ * Cuts that split the back wall on its own, so its parts span the base seams. Every
+ * crossing is moved `offset` away from the seam along the frame profile, towards the
+ * bigger piece: the offset always trims the larger part and never leaves the wall with
+ * a thin sliver on the small one.
  */
 export function buildFrameCuts(
-  cuts: { id: string; a: Vec2; b: Vec2; joint: CutJointSettings }[],
+  cuts: { id: string; a: Vec2; b: Vec2; offset: number }[],
   frameRing: FacePoly[],
   frameThickness: number,
   cells: CutCellPlan[] = [],
@@ -1362,7 +1096,7 @@ export function buildFrameCuts(
     const info = ringInfo(ring);
     if (info.total < 1e-6) continue;
 
-    const add = (distance: number, bridge: boolean) => {
+    const add = (distance: number) => {
       const at = ringPointAt(info, distance);
       if (!at) return;
       const nx = -at.tangent.y;
@@ -1376,46 +1110,44 @@ export function buildFrameCuts(
         x: at.point.x + ix * (frameThickness + 1.5),
         y: at.point.y + iy * (frameThickness + 1.5),
       };
-      const key = `${Math.round(a.x * 10)}:${Math.round(a.y * 10)}:${bridge ? 1 : 0}`;
+      const key = `${Math.round(a.x * 10)}:${Math.round(a.y * 10)}`;
       if (seen.has(key)) return;
       seen.add(key);
-      result.push({ a, b, bridge });
+      result.push({ a, b });
     };
 
-    const cellLabelAt = (point: Vec2): string | null => {
+    const cellAt = (point: Vec2): CutCellPlan | null => {
       for (const cell of cells) {
-        if (pointInPolygon(point, cell.polygon)) return cell.label;
+        if (pointInPolygon(point, cell.polygon)) return cell;
       }
       return null;
     };
-
-    const singles: number[] = [];
-    const pairs: [number, number][] = [];
-    for (const cut of cuts) {
-      const hits = ringCrossings(ring, cut.a, cut.b);
-      for (const hit of hits) {
-        if (cut.joint.kind !== 'frame-bridge') {
-          singles.push(hit.distance);
-          continue;
-        }
-        const before = ringPointAt(info, hit.distance - 2);
-        const after = ringPointAt(info, hit.distance + 2);
-        const labelBefore = before && cells.length ? cellLabelAt(before.point) : null;
-        const labelAfter = after && cells.length ? cellLabelAt(after.point) : null;
-        if (labelBefore && labelAfter && labelBefore === labelAfter) continue;
-        const half = Math.max(4, cut.joint.bridgeLength / 2);
-        pairs.push([hit.distance - half, hit.distance + half]);
-      }
-    }
+    const areaOf = (cell: CutCellPlan | null) =>
+      cell ? Math.abs(signedArea(cell.polygon)) : 0;
 
     const wrap = (distance: number) => ((distance % info.total) + info.total) % info.total;
-    const placed = balanceRingCuts(
-      singles.map(wrap),
-      pairs.map(([a, b]) => [wrap(a), wrap(b)]),
-      info.total,
-    );
-    // `balanceRingCuts` returns the single cuts first, then one position per pair.
-    placed.forEach((distance, index) => add(distance, index >= singles.length));
+    const singles: number[] = [];
+    for (const cut of cuts) {
+      for (const hit of ringCrossings(ring, cut.a, cut.b)) {
+        const offset = Math.max(0, Math.min(cut.offset, info.total / 4));
+        if (offset < 0.5) {
+          singles.push(wrap(hit.distance));
+          continue;
+        }
+        // Offset towards the bigger piece: probing just before and after the crossing
+        // tells which cell sits on each side of the wall.
+        const before = cellAt(ringPointAt(info, hit.distance - 2)?.point ?? { x: 0, y: 0 });
+        const after = cellAt(ringPointAt(info, hit.distance + 2)?.point ?? { x: 0, y: 0 });
+        if (before && after && before.label === after.label) {
+          singles.push(wrap(hit.distance));
+          continue;
+        }
+        const shift = areaOf(after) >= areaOf(before) ? offset : -offset;
+        singles.push(wrap(hit.distance + shift));
+      }
+    }
+    const placed = balanceRingCuts(singles, [], info.total);
+    for (const distance of placed) add(distance);
   }
   return result;
 }
@@ -1547,7 +1279,6 @@ export function createCutPlan(
         other !== index && extent !== null && !inactive.includes(doc.cut.cuts[other].id),
     ) as { a: Vec2; b: Vec2 }[];
   const channelFaces = request.channelFaces ?? buildChannelFaces(request.paths, channelWidthFor(request.tape));
-  const joints: JointPlacement[] = [];
   const dovetails: DovetailPlacement[] = [];
   const holeRadius = request.tape.holeDiameter / 2;
   const seams: SeamPlacement[] = [];
@@ -1567,38 +1298,11 @@ export function createCutPlan(
         start: Math.min(start, end),
         end: Math.max(start, end),
         hasTab: false,
-        hasJoint: false,
       });
     });
   });
   const seamKey = (cutId: string, index: number) => `${cutId}:${index}`;
   const seamByKey = new Map(seams.map((seam) => [seamKey(seam.cutId, seam.index), seam]));
-  doc.cut.cuts.forEach((cut, cutIndex) => {
-    const runs = runOf[cutIndex];
-    const template = cut.joints?.[0] ?? cut.joint;
-    if (!runs || template.kind === 'frame-bridge') return;
-    const seamCount = Math.max(1, runs.runs.length);
-    for (let index = 0; index < seamCount; index += 1) {
-      const settings = cut.joints?.[index] ?? cut.joint;
-      if (settings.kind === 'frame-bridge') continue;
-      const placement = placeJoint(
-        { ...cut, joint: settings },
-        runs,
-        otherExtents(cutIndex),
-        baseFaces,
-        channelFaces,
-        request.holes,
-        holeRadius,
-        frameRing,
-        seamCount > 1 ? index : undefined,
-      );
-      if (placement && separatesCells(placement.center, placement.angle, labeled)) {
-        joints.push(placement);
-      } else if (!placement) {
-        warnings.push(`No room for the joint on cut ${cut.id} (seam ${index + 1})`);
-      }
-    }
-  });
   doc.cut.cuts.forEach((cut, cutIndex) => {
     const runs = runOf[cutIndex];
     if (!runs) return;
@@ -1631,25 +1335,22 @@ export function createCutPlan(
       }
     }
   });
-  // A bridge is a property of the frame around the whole cut: when any seam of a
-  // cut asks for it, that cut keeps a frame segment spanning the seam.
-  const bridged = doc.cut.cuts.map((cut) => {
-    const seams = cut.joints?.length ? cut.joints : [cut.joint];
-    return { cut, settings: seams.find((item) => item.kind === 'frame-bridge') ?? null };
-  });
-  const frameBridge = frameRing.length > 0 && bridged.some((item) => item.settings !== null);
-  const frameCuts = frameBridge
+  // With the back-wall joint the wall is not split by the base planes: it is cut
+  // beside every crossing so its parts span the base seams.
+  const frameSplit = doc.cut.frame.enabled && frameRing.length > 0;
+  const frameCuts = frameSplit
     ? buildFrameCuts(
-        bridged.map(({ cut, settings }) => ({ ...cut, joint: settings ?? cut.joint })),
+        doc.cut.cuts.map((cut) => ({
+          id: cut.id,
+          a: cut.a,
+          b: cut.b,
+          offset: cut.frameOffset ?? doc.cut.frame.offset,
+        })),
         frameRing,
         request.frame.thickness,
         labeled,
       )
     : [];
-  for (const joint of joints) {
-    const seam = seamByKey.get(seamKey(joint.cutId, joint.seam));
-    if (seam) seam.hasJoint = true;
-  }
   for (const dovetail of dovetails) {
     const seam = seamByKey.get(seamKey(dovetail.cutId, dovetail.seam));
     if (seam) seam.hasTab = true;
@@ -1657,11 +1358,10 @@ export function createCutPlan(
   return {
     bounds,
     cells: pieceCells(labeled, dovetails, doc.cut.gap),
-    joints,
     dovetails,
     frameCuts,
     gap: doc.cut.gap,
-    frameBridge,
+    frameSplit,
     inactiveCuts: inactive,
     seams,
     extents: doc.cut.cuts.map((cut, index) => ({

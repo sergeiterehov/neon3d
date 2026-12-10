@@ -39,7 +39,7 @@ export function ChecksSection({ variant }: { variant?: SectionVariant } = {}) {
     setSelectedPiece(null);
     if (target.kind === 'cut') {
       setSelectedCut(target.id);
-      setRightTab('cut');
+      setRightTab('seam');
       return;
     }
     setSelectedCut(null);

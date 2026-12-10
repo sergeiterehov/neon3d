@@ -23,7 +23,6 @@ export function Scene() {
   const base = useModelStore((state) => state.base);
   const frame = useModelStore((state) => state.frame);
   const pieces = useModelStore((state) => state.pieces);
-  const jointParts = useModelStore((state) => state.jointParts);
   const cutEnabled = useProjectStore((state) => state.doc.cut.enabled);
   const view = useProjectStore((state) => state.doc.view);
   const baseDisplay = view.baseDisplay;
@@ -66,10 +65,8 @@ export function Scene() {
       {mode === '3d' && cutEnabled && pieces && pieces.length > 0 ? (
         <CutPieces
           pieces={pieces}
-          jointParts={jointParts ?? []}
           baseColor={baseColor}
           frameColor={frameColor}
-          plateColor="#d8b36a"
           edgeColor={edgeColor}
           showEdges={showEdges}
           opacity={modelOpacity}

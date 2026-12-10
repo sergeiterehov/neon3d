@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { MeshData, ModelStats, BuildWarning } from '../types/project';
-import type { JointPartPayload, PiecePayload } from '../geometry/types';
+import type { PiecePayload } from '../geometry/types';
 
 interface ModelStore {
   occtReady: boolean;
@@ -11,7 +11,6 @@ interface ModelStore {
   base?: MeshData;
   frame?: MeshData;
   pieces?: PiecePayload[];
-  jointParts?: JointPartPayload[];
   stats?: ModelStats;
   warnings: BuildWarning[];
   lastBuildMs: number | null;
@@ -32,8 +31,7 @@ interface ModelStore {
     base?: MeshData;
     frame?: MeshData;
     pieces?: PiecePayload[];
-    jointParts?: JointPartPayload[];
-    stats?: ModelStats;
+      stats?: ModelStats;
     warnings: BuildWarning[];
     key: string;
     revision?: number;
@@ -58,7 +56,6 @@ export const useModelStore = create<ModelStore>()((set) => ({
       base: undefined,
       frame: undefined,
       pieces: undefined,
-      jointParts: undefined,
       stats: undefined,
       warnings: [],
       building: true,
@@ -76,12 +73,11 @@ export const useModelStore = create<ModelStore>()((set) => ({
             progress: Math.max(state.progress, Math.min(1, percent)),
           },
     ),
-  setResult: ({ base, frame, pieces, jointParts, stats, warnings, key, revision }) =>
+  setResult: ({ base, frame, pieces, stats, warnings, key, revision }) =>
     set({
       base,
       frame,
       pieces,
-      jointParts,
       stats,
       warnings,
       buildKey: key,
@@ -96,7 +92,6 @@ export const useModelStore = create<ModelStore>()((set) => ({
       base: undefined,
       frame: undefined,
       pieces: undefined,
-      jointParts: undefined,
       stats: undefined,
       warnings: [],
       buildKey: null,
