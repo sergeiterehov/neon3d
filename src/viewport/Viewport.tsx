@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import {
   ActionIcon,
@@ -9,6 +9,7 @@ import {
   Stack,
   Text,
   ThemeIcon,
+  Tooltip,
 } from '@mantine/core';
 import {
   IconAlertCircle,
@@ -96,12 +97,25 @@ function EmptyState() {
   const setTool = useUIStore((state) => state.setTool);
   const openModal = useUIStore((state) => state.openModal);
   const tool = useUIStore((state) => state.tool);
+  const [dismissed, setDismissed] = useState(false);
 
-  if (count > 0 || tool === 'pen') return null;
+  if (count > 0 || tool === 'pen' || dismissed) return null;
 
   return (
     <div className="empty-hero">
-      <Paper className="glass empty-card" p="lg" radius="lg">
+      <Paper className="glass empty-card" p="lg" radius="lg" pos="relative">
+        <Tooltip label={t('common.close')} withArrow>
+          <ActionIcon
+            className="empty-card-close"
+            size="sm"
+            variant="subtle"
+            color="gray"
+            aria-label={t('common.close')}
+            onClick={() => setDismissed(true)}
+          >
+            <IconX size={14} />
+          </ActionIcon>
+        </Tooltip>
         <Stack align="center" gap="sm">
           <ThemeIcon size={44} radius="lg" variant="light" color="teal">
             <IconRoute size={24} />
@@ -112,7 +126,7 @@ function EmptyState() {
               {t('path.instructions')}
             </Text>
           </div>
-          <Group gap="xs">
+          <Group gap="xs" wrap="nowrap">
             <Button
               size="xs"
               leftSection={<IconDownload size={14} />}

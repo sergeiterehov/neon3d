@@ -137,6 +137,8 @@ Russian/English localization, light/dark themes, and trackpad-friendly navigatio
   part** with a tongue and a cavity for wiring/driver. Live profile diagram in the panel.
 - **Export:** STEP/STL (all cut pieces in one file, solid bodies, per-piece ZIP) and a JSON
   project.
+- **Empty project:** the viewport shows a start card with import, pen and sample buttons in one
+  row; the card can be closed.
 - **Project:** autosave to localStorage, open/save `.neon3d.json`, undo/redo, keyboard shortcuts.
   Undo and redo keep the current selection while the restored document still holds it, so undoing
   a node edit leaves that node selected.

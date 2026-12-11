@@ -189,8 +189,14 @@ textarea {
 
 .empty-card {
   pointer-events: auto;
-  max-width: 420px;
+  max-width: 460px;
   text-align: center;
+}
+
+.empty-card-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 
 .strip-ruler {
